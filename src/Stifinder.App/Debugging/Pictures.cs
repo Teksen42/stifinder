@@ -79,6 +79,7 @@ internal sealed partial class Pictures(string folder, string[]? scenes, ThemeKin
         {
             // The first frame of a window outside the screen comes late, so the window shows something else first.
             Main.Go(Location.Settings);
+            await Task.Delay(700);
             await Settle();
             foreach (var (name, scene) in Scenes())
             {

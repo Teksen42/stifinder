@@ -22,7 +22,7 @@
     <Grid x:Name="Root" Background="{DynamicResource PaperTint}">
         <c:ContourMap x:Name="Map" Height="470" VerticalAlignment="Top">
             <c:ContourMap.OpacityMask>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,470">
                     <GradientStop Color="#FF000000" Offset="0" />
                     <GradientStop Color="#E0000000" Offset="0.45" />
                     <GradientStop Color="#00000000" Offset="1" />

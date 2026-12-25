@@ -103,8 +103,14 @@ internal sealed partial class MainWindow : Window
         _placement.Restore();
     }
 
-    private void OnThemeChanged(object? sender, EventArgs e) =>
-        Root.SetResourceReference(BackgroundProperty, WindowFrame.ApplyBackdrop(this) ? "PaperTint" : "Paper");
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        // Started in the background, the window has no frame to colour before it is shown the first time.
+        if (new WindowInteropHelper(this).Handle != 0)
+        {
+            Root.SetResourceReference(BackgroundProperty, WindowFrame.ApplyBackdrop(this) ? "PaperTint" : "Paper");
+        }
+    }
 
     private void OnStateChanged()
     {

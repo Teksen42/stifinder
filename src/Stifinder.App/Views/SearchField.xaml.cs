@@ -15,6 +15,7 @@ internal sealed partial class SearchField : UserControl
     {
         InitializeComponent();
         Box.PreviewKeyDown += OnKeyDown;
+        Box.TextChanged += OnTextChanged;
     }
 
     private SearchViewModel? Search => DataContext as SearchViewModel;
@@ -42,6 +43,15 @@ internal sealed partial class SearchField : UserControl
         Box.FontSize = 14 + (hero * 5);
         Lens.FontSize = 14 + (hero * 5);
         Inside.Margin = new Thickness(13 + (hero * 9), 0, 4 + (hero * 10), 0);
+    }
+
+    /// <summary>A text put in by the program, such as an example, leaves the cursor at the start. It belongs at the end.</summary>
+    private void OnTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (Box.CaretIndex == 0 && Box.SelectionLength == 0 && e.Changes.Any(change => change.AddedLength > 1 && change.AddedLength == Box.Text.Length))
+        {
+            Box.CaretIndex = Box.Text.Length;
+        }
     }
 
     private async void OnKeyDown(object sender, KeyEventArgs e)

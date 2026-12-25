@@ -119,7 +119,10 @@ internal sealed class DemoTidy(DemoWorld world) : ITidyService
         return true switch
         {
             _ when Has("aftale", "cv", "loenseddel") => ("Job", words.Contains("loen", StringComparison.Ordinal) ? "Lønseddel" : "Papirer om job"),
-            _ when Has("oevelse", "slides", "forelaesning", "eksamen", "kursus", "projekt", "praesentation", "noter") => ("Studie", "Materiale fra semestret"),
+            _ when Has("oevelse") => ("Studie", "Øvelsesopgaver"),
+            _ when Has("slides", "praesentation") => ("Studie", "Slides fra undervisningen"),
+            _ when Has("projekt") => ("Studie", "Aflevering i semesterprojektet"),
+            _ when Has("forelaesning", "eksamen", "kursus", "noter") => ("Studie", "Handler om et kursus"),
             _ when Has("lejekontrakt", "vaskemaskine", "bolig") => ("Bolig", "Handler om værelset"),
             _ when Has("faktura", "kvittering", "budget", "aarsopgoerelse") => ("Økonomi", "Regninger, budget og skat"),
             _ when kind == FileKind.Image => ("Billeder", "Foto"),

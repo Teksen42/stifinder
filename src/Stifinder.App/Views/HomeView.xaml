@@ -6,7 +6,7 @@
              xmlns:vm="clr-namespace:Stifinder.App.ViewModels"
              Focusable="False">
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False" ScrollChanged="OnScroll">
-        <StackPanel Margin="30,0,24,36">
+        <StackPanel Margin="30,0,24,36" MaxWidth="1240">
             <!-- The search field itself lives in the window and comes to rest here. -->
             <Border x:Name="SearchSpot" Height="62" MaxWidth="700" Margin="0,78,0,0" />
             <WrapPanel HorizontalAlignment="Center" Margin="0,16,0,0">
@@ -38,7 +38,7 @@
                 <ItemsControl ItemsSource="{Binding Projects}" Focusable="False" AutomationProperties.Name="Projekter">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <c:CardGrid MinCardWidth="262" Gap="12" />
+                            <c:CardGrid MinCardWidth="262" Gap="12" MaxColumns="3" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>

@@ -123,15 +123,18 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         Arrive();
     }
 
-    public void Open(string path)
+    public void Open(string path) => _ = OpenAsync(path);
+
+    private async Task OpenAsync(string path)
     {
-        switch (_parts.Folders.Look(path))
+        // A network drive that is not there can take half a minute to say so.
+        switch (await Task.Run(() => _parts.Folders.Look(path)))
         {
             case PathKind.Folder:
                 Go(Location.Folder(path));
                 break;
             case PathKind.File:
-                _ = Actions.OpenFileAsync(path);
+                await Actions.OpenFileAsync(path);
                 break;
             default:
                 Tell($"“{Path.GetFileName(path)}” findes ikke længere.");
