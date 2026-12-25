@@ -5,6 +5,7 @@
     <Project Path="src/Stifinder.Core/Stifinder.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Stifinder.App.Tests/Stifinder.App.Tests.csproj" />
     <Project Path="tests/Stifinder.Core.Tests/Stifinder.Core.Tests.csproj" />
   </Folder>
 </Solution>

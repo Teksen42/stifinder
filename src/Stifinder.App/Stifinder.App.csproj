@@ -6,8 +6,12 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>Stifinder</AssemblyName>
     <RootNamespace>Stifinder.App</RootNamespace>
-    <!-- WPF0001: Application.ThemeMode is marked experimental. -->
-    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <!-- Program.Main runs before WPF is loaded, so opening an editor costs no window. -->
+    <StartupObject>Stifinder.App.Program</StartupObject>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Stifinder.ico</ApplicationIcon>
+    <AssemblyTitle>Stifinder</AssemblyTitle>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -16,6 +20,18 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Stifinder.Core\Stifinder.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\Stifinder.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Stifinder.App.Tests" />
   </ItemGroup>
 
 </Project>
