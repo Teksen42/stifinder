@@ -51,6 +51,8 @@
     <SolidColorBrush x:Key="Thumb" Color="#4D1D222A" />
     <SolidColorBrush x:Key="ThumbHover" Color="#8C1D222A" />
     <SolidColorBrush x:Key="CloseHover" Color="#C42B1C" />
+    <!-- Keywords in code in the preview. Its own choice is the accent, which here is the colour of text in quotes. -->
+    <SolidColorBrush x:Key="Stifinder.Preview.Keyword" Color="#6440B8" />
     <!-- The light that follows the cursor: inside a card, and along its edge. -->
     <Color x:Key="GlowColor">#8CFFFFFF</Color>
     <Color x:Key="EdgeGlowColor">#CCAB4B16</Color>

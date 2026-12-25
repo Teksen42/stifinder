@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Stifinder.App.Demo;
 using Stifinder.App.Navigation;
+using Stifinder.App.Platform;
 using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
 using Stifinder.App.Views;
@@ -105,28 +106,47 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Main.Go(Location.Home);
             Window.Light.Place(new Point(size.Width * 0.72, 210));
             return Task.Delay(1200);
-        });
+        }
+        );
         yield return ("mappe", async () =>
         {
             Index.Freeze(3800);
             Main.Go(Location.Folder(DemoWorld.User + @"\Downloads"));
             Window.Light.Place(new Point(600, 300));
             await Main.Folder.Idle;
-        });
+        }
+        );
         yield return ("mappe-valgt", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
             await Main.Folder.Idle;
             await Settle();
             Window.FolderPage.Mark(1, 2);
-        });
+        }
+        );
+        yield return ("visning", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
+            await Main.Folder.Idle;
+            await Settle();
+            Window.FolderPage.Mark(Main.Folder.Items.IndexOf(Main.Folder.Items.First(item => item.Name == "README.md")));
+            await Task.Delay(400);
+        }
+        );
+        yield return ("hurtigt-kig", async () =>
+        {
+            Main.Preview.ToggleQuick();
+            await Task.Delay(400);
+        }
+        );
         yield return ("mappe-peg", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
             await Main.Folder.Idle;
             await Settle();
             Window.FolderPage.HoverForPicture(2);
-        });
+        }
+        );
         yield return ("omdoeb", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\Projekter"));
@@ -135,13 +155,15 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Window.FolderPage.Mark(1);
             await Settle();
             Main.Folder.RenameCommand.Execute(null);
-        });
+        }
+        );
         yield return ("sti", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\3. semester\Databaser"));
             await Main.Folder.Idle;
             Main.EditPathCommand.Execute(null);
-        });
+        }
+        );
         yield return ("menu", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
@@ -150,12 +172,14 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Window.FolderPage.Mark(0);
             await Settle();
             _menu = Window.FolderPage.MakeMenuForPicture();
-        });
+        }
+        );
         yield return ("tom", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar\docs"));
             await Main.Folder.Idle;
-        });
+        }
+        );
         yield return ("soegning", async () =>
         {
             Main.Go(Location.Home);
@@ -163,68 +187,102 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await Main.Search.Idle;
             Main.Search.MoveDown();
             Main.Search.MoveDown();
-        });
+        }
+        );
         yield return ("taenker", async () =>
         {
             Main.Search.Question = "find min kontrakt fra novafikt";
             await Main.Search.Idle;
             _ = Main.Search.EnterAsync();
             await Task.Delay(300);
-        });
+        }
+        );
         yield return ("svar", async () =>
         {
             Main.Search.Question = "";
             Main.Search.Question = "find min kontrakt fra novafikt";
             await Main.Search.EnterAsync();
-        });
+        }
+        );
+        yield return ("passer-ikke", async () =>
+        {
+            _app.Parts!.Services.Keys.Remove();
+            Main.AiHintDismissed = false;
+            Main.Search.Question = "";
+            Main.Search.Question = "find min kontrakt fra fjordværk";
+            await Main.Search.EnterAsync();
+        }
+        );
+        yield return ("passer-ikke-claude", async () =>
+        {
+            _app.Parts!.Services.Keys.Save("demo-8K2q");
+            Main.Search.Question = "";
+            Main.Search.Question = "find min kontrakt fra fjordværk";
+            await Main.Search.EnterAsync();
+        }
+        );
         yield return ("ingen", async () =>
         {
             Main.Search.Question = "blæksprutte opskrift";
             await Main.Search.Idle;
-        });
+        }
+        );
         yield return ("uden-noegle", async () =>
         {
             _app.Parts!.Services.Keys.Remove();
             Main.Search.Question = "lønseddel";
             await Main.Search.EnterAsync();
             await Settle();
-        });
+        }
+        );
         yield return ("ryd-op-valg", () =>
         {
             _app.Parts!.Services.Keys.Save("demo-8K2q");
             Main.Go(Location.Tidy());
             return Main.Tidy.Idle;
-        });
+        }
+        );
         yield return ("ryd-op", async () =>
         {
             Main.Go(Location.Tidy(DemoWorld.User + @"\Downloads"));
             Main.Tidy.UseClaude = true;
             await Main.Tidy.Idle;
             Main.Tidy.Groups[0].Items[1].IsSelected = false;
-        });
-        yield return ("ryd-op-gjort", () => Main.Tidy.ExecuteCommand.ExecuteAsync(null));
+        }
+        );
+        yield return ("ryd-op-gjort", async () =>
+        {
+            Main.Go(Location.Tidy(DemoWorld.User + @"\Downloads"));
+            await Main.Tidy.Idle;
+            await Main.Tidy.ExecuteCommand.ExecuteAsync(null);
+        }
+        );
         yield return ("ryd-op-nej", async () =>
         {
             Main.Go(Location.Tidy(DemoWorld.User + @"\Documents\GitHub\skakmotor"));
             await Main.Tidy.Idle;
-        });
+        }
+        );
         yield return ("indstillinger", () =>
         {
             Main.Go(Location.Settings);
             return Task.CompletedTask;
-        });
+        }
+        );
         yield return ("indstillinger-ned", async () =>
         {
             await Settle();
             Window.SettingsPage.ScrollForPicture(1);
-        });
+        }
+        );
         yield return ("mange", MeasureManyFilesAsync);
         yield return ("besked", async () =>
         {
             Main.Go(Location.Home);
             await Settle();
             Main.Tell("“boligradar” åbner i VS Code (demo)");
-        });
+        }
+        );
     }
 
     /// <summary>Opens a folder with 12.000 files and writes how long the window was busy at a time.</summary>
@@ -270,14 +328,26 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await _app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Task.Delay(90);
         }
+
+        for (var waited = 0; waited < 100 && !((FileIcons)_app.Parts!.Icons).IsIdle; waited++)
+        {
+            await Task.Delay(100);
+        }
+
+        await _app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
     }
 
     private void Save(string name)
     {
         var suffix = $"{(theme == ThemeKind.Dark ? "" : "-" + theme.ToString().ToLowerInvariant())}{(size.Width == 1240 ? "" : $"-{size.Width:0}")}{(scale == 1 ? "" : $"-{scale * 100:0}pct")}";
-        var picture = Draw();
-        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
-        using var file = File.Create(Path.Combine(folder, name + suffix + ".png"));
+        Save(Window, theme, scale, Path.Combine(folder, name + suffix + ".png"), _menu);
+        _menu = null;
+    }
+
+    internal static void Save(Window window, ThemeKind theme, double scale, string path, System.Windows.Controls.ContextMenu? menu = null)
+    {
+        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(Draw((FrameworkElement)window.Content, theme, scale, menu)) } };
+        using var file = File.Create(path);
         encoder.Save(file);
     }
 
@@ -285,31 +355,29 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
     /// Draws the window without the screen, so it also works on a desktop nobody looks at. What is missing is the wallpaper
     /// that Mica lets through; its usual grey is put in instead. An open menu would be a window of its own, so it is laid on top.
     /// </summary>
-    private RenderTargetBitmap Draw()
+    private static RenderTargetBitmap Draw(FrameworkElement root, ThemeKind theme, double scale, System.Windows.Controls.ContextMenu? menu)
     {
-        var root = (FrameworkElement)Window.Content;
         var area = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
             context.DrawRectangle(theme == ThemeKind.Dark ? new SolidColorBrush(Color.FromRgb(0x20, 0x21, 0x24)) : Brushes.WhiteSmoke, null, area);
-            context.DrawImage(DrawElement(root), area);
-            if (_menu is { } menu)
+            context.DrawImage(DrawElement(root, scale), area);
+            if (menu is not null)
             {
                 menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 menu.Arrange(new Rect(menu.DesiredSize));
                 menu.UpdateLayout();
-                context.DrawImage(DrawElement(menu), new Rect(380, 150, menu.ActualWidth, menu.ActualHeight));
-                _menu = null;
+                context.DrawImage(DrawElement(menu, scale), new Rect(380, 150, menu.ActualWidth, menu.ActualHeight));
             }
         }
 
-        return DrawVisual(visual, area.Width, area.Height);
+        return DrawVisual(visual, area.Width, area.Height, scale);
     }
 
-    private RenderTargetBitmap DrawElement(FrameworkElement element) => DrawVisual(element, element.ActualWidth, element.ActualHeight);
+    private static RenderTargetBitmap DrawElement(FrameworkElement element, double scale) => DrawVisual(element, element.ActualWidth, element.ActualHeight, scale);
 
-    private RenderTargetBitmap DrawVisual(Visual visual, double width, double height)
+    private static RenderTargetBitmap DrawVisual(Visual visual, double width, double height, double scale)
     {
         var target = new RenderTargetBitmap((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         target.Render(visual);

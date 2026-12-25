@@ -20,6 +20,7 @@ internal sealed partial class FolderView : UserControl
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
         List.SizeChanged += (_, e) => Columns.Fit(e.NewSize.Width);
+        List.QuickLookRequested += (_, _) => OnQuickLook();
     }
 
     private ListColumns Columns => (ListColumns)Resources["Columns"];
@@ -85,7 +86,9 @@ internal sealed partial class FolderView : UserControl
             },
             DispatcherPriority.Loaded);
 
-    private bool IsPathBeingWritten => (Window.GetWindow(this)?.DataContext as MainViewModel)?.IsEditingPath == true;
+    private MainViewModel? Main => Window.GetWindow(this)?.DataContext as MainViewModel;
+
+    private bool IsPathBeingWritten => Main?.IsEditingPath == true;
 
     private void FocusRow(FolderItemViewModel? row)
     {
@@ -100,6 +103,17 @@ internal sealed partial class FolderView : UserControl
     }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => _folder?.SetSelection([.. List.SelectedItems.Cast<FolderItemViewModel>()]);
+
+    private void OnQuickLook()
+    {
+        // After a file is recycled the keyboard stands on a row that is not marked yet.
+        if (List.SelectedItems.Count == 0 && Keyboard.FocusedElement is FileRow { DataContext: FolderItemViewModel row })
+        {
+            List.SelectedItems.Add(row);
+        }
+
+        Main?.Preview.ToggleQuick();
+    }
 
     private void OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
@@ -199,6 +213,7 @@ internal sealed partial class FolderView : UserControl
         }
 
         _pressedAt = null;
+        folder.Actions.Host.LetGoOfFiles(); // whoever they are dropped on may move them
         var data = new DataObject(DataFormats.FileDrop, folder.Selection.Select(item => item.Path).ToArray());
         var effect = DragDrop.DoDragDrop(List, data, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link);
         if (effect != DragDropEffects.None)

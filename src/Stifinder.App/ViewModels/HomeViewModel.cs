@@ -29,6 +29,9 @@ internal sealed class ProjectViewModel(ProjectInfo project, string folderText)
     };
 
     public string SpokenName => $"Projekt {Name}, ændret {WhenText}";
+
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => SpokenName;
 }
 
 internal sealed class RecentFileViewModel(FileEntry entry, string folderText)
@@ -44,9 +47,16 @@ internal sealed class RecentFileViewModel(FileEntry entry, string folderText)
     public string WhenText => Danish.When(entry.ModifiedUtc);
 
     public string SpokenName => $"{Name}, i {FolderText}, {WhenText}";
+
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => SpokenName;
 }
 
-internal sealed record QuickFolderViewModel(string Name, string Path);
+internal sealed record QuickFolderViewModel(string Name, string Path)
+{
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>The first thing the user sees: projects, the latest files and his own folders.</summary>
 internal sealed partial class HomeViewModel : ObservableObject, IDisposable
@@ -71,7 +81,7 @@ internal sealed partial class HomeViewModel : ObservableObject, IDisposable
         UpdateIndexLine();
     }
 
-    public static IReadOnlyList<string> Examples { get; } = ["find min kontrakt fra novafikt", "pdf'er fra sidste uge"];
+    public static IReadOnlyList<string> Examples { get; } = ["find min ansættelseskontrakt", "pdf'er fra sidste uge"];
 
     public ItemActions Actions { get; }
 

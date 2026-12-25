@@ -15,6 +15,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     private readonly IWindowHost _host;
     private CancellationTokenSource _planning = new();
     private string? _journalId;
+    private string? _outcomeRoot;
 
     public TidyViewModel(ITidyService tidy, IAssistant assistant, IWindowHost host)
     {
@@ -48,6 +49,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<TidyHistoryViewModel> History { get; } = [];
 
+    /// <summary>What to know about single files after a tidy-up or an undo.</summary>
     public ObservableCollection<string> Failures { get; } = [];
 
     public bool HasHistory => History.Count > 0;
@@ -85,6 +87,9 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     [NotifyCanExecuteChangedFor(nameof(UndoCommand))]
     public partial bool CanUndo { get; private set; }
 
+    [ObservableProperty]
+    public partial string UndoText { get; private set; } = "Fortryd";
+
     public bool HasPlan => Groups.Count > 0;
 
     public string ButtonText
@@ -111,6 +116,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         OutcomeText = null;
         CanUndo = false;
         Failures.Clear();
+        _outcomeRoot = null;
         OnPropertyChanged(nameof(CanUseClaude));
         LoadHistory();
         Folder = folder;
@@ -149,9 +155,9 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ShowFolder()
     {
-        if (Folder is not null)
+        if ((_outcomeRoot ?? Folder) is { } folder)
         {
-            _host.Go(Location.Folder(Folder));
+            _host.Go(Location.Folder(folder));
         }
     }
 
@@ -163,6 +169,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         var items = Groups.SelectMany(group => group.Items).Where(item => item.IsSelected).Select(item => item.Item).ToList();
         IsWorking = true;
         Progress = 0;
+        _host.LetGoOfFiles();
         try
         {
             var progress = new Progress<int>(done => Progress = (double)done / items.Count);
@@ -170,14 +177,13 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             var outcome = await Task.Run(() => _tidy.ExecuteAsync(root, items, progress));
             _journalId = outcome.JournalId;
             Reset();
-            foreach (var failure in outcome.Failures)
-            {
-                Failures.Add($"{Path.GetFileName(failure.Path)}: {failure.Message}");
-            }
-
+            ShowFailures(outcome.Failures);
             OutcomeText = Describe(outcome);
-            CanUndo = outcome.Moved + outcome.Recycled > 0;
+            UndoText = "Fortryd";
             LoadHistory();
+
+            // A file Windows never answered about is not counted as moved, but the undo looks for it too.
+            CanUndo = History.Any(entry => entry.JournalId == _journalId && !entry.IsUndone);
         }
         catch (Exception e)
         {
@@ -192,41 +198,55 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
-    private async Task UndoAsync()
-    {
-        CanUndo = false;
-        if (await UndoJournalAsync(_journalId!))
-        {
-            OutcomeText = "Fortrudt. Filerne ligger, hvor de lå før.";
-        }
-    }
+    private Task UndoAsync() => UndoJournalAsync(_journalId!, _outcomeRoot ?? Folder!);
 
     [RelayCommand]
-    private async Task UndoEarlierAsync(TidyHistoryViewModel entry) => await UndoJournalAsync(entry.JournalId);
+    private Task UndoEarlierAsync(TidyHistoryViewModel entry) => UndoJournalAsync(entry.JournalId, entry.Root);
 
-    private async Task<bool> UndoJournalAsync(string journalId)
+    /// <summary>
+    /// The tidy-up stays open until the core says that everything is back, so the user can find the file that is missing
+    /// and undo once more.
+    /// </summary>
+    private async Task UndoJournalAsync(string journalId, string root)
     {
+        var couldUndo = CanUndo;
+        CanUndo = false;
+        _host.LetGoOfFiles();
         try
         {
             var outcome = await Task.Run(() => _tidy.UndoAsync(journalId));
-            Failures.Clear();
-            foreach (var failure in outcome.Failures)
+            LoadHistory();
+            var isUndone = History.All(entry => entry.JournalId != journalId || entry.IsUndone);
+            (_journalId, _outcomeRoot) = (journalId, root);
+            ShowFailures(outcome.Failures);
+            OutcomeText = (isUndone, outcome.Failures.Count) switch
             {
-                Failures.Add($"{Path.GetFileName(failure.Path)}: {failure.Message}");
+                (true, 0) => "Fortrudt. Filerne ligger, hvor de lå før.",
+                (true, _) => "Fortrudt, men læs lige det her:",
+                _ => "Ikke alt er lagt tilbage endnu",
+            };
+            UndoText = "Fortryd igen";
+            CanUndo = !isUndone;
+            if (outcome.Restored > 0)
+            {
+                _host.Tell($"{Danish.Count(outcome.Restored, "fil er", "filer er")} lagt tilbage");
             }
-
-            _host.Tell($"{Danish.Count(outcome.Restored, "fil er", "filer er")} lagt tilbage");
-            return true;
         }
         catch (Exception e)
         {
             Log.Error("Fortryd", e);
-            _host.Tell("Kunne ikke fortryde. " + (e is IOException ? e.Message : ""));
-            return false;
-        }
-        finally
-        {
+            _host.Tell("Kunne ikke fortryde. " + (e is IOException ? e.Message : "Prøv igen."));
+            CanUndo = couldUndo;
             LoadHistory();
+        }
+    }
+
+    private void ShowFailures(IReadOnlyList<TidyFailure> failures)
+    {
+        Failures.Clear();
+        foreach (var failure in failures)
+        {
+            Failures.Add(Path.GetFileName(failure.Path) is { Length: > 0 } name ? $"{name}: {failure.Message}" : failure.Message);
         }
     }
 

@@ -9,7 +9,7 @@ internal sealed class DemoIndex : IIndexControl
     private readonly DemoWorld _world;
     private readonly CancellationTokenSource _stop = new();
     private IReadOnlyList<FileEntry> _entries = [];
-    private volatile IndexProgress _progress = new(0, 0, 0, false, DateTime.UtcNow.AddMinutes(-12));
+    private volatile IndexProgress _progress = new(0, 0, 0, false, null);
     private int _version;
 
     public DemoIndex(DemoWorld world)
@@ -39,7 +39,14 @@ internal sealed class DemoIndex : IIndexControl
         return Task.CompletedTask;
     }
 
-    public Task RescanAsync(CancellationToken cancellationToken = default) => CountAsync(3300, 125);
+    /// <summary>How many times the folders have been gone through again, for the tests.</summary>
+    public int Rescans { get; private set; }
+
+    public Task RescanAsync(CancellationToken cancellationToken = default)
+    {
+        Rescans++;
+        return CountAsync(3300, 125);
+    }
 
     public Task RebuildAsync(CancellationToken cancellationToken = default) => CountAsync(0, 95);
 

@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.App.ViewModels;
 
@@ -13,6 +14,7 @@ internal sealed partial class SearchHitViewModel : ObservableObject
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Path), nameof(Name), nameof(ShownName), nameof(IsDisguised), nameof(NameHighlights))]
     [NotifyPropertyChangedFor(nameof(DateText), nameof(DateInFull), nameof(HasSnippet), nameof(SpokenName))]
     public partial SearchHit Hit { get; private set; }
 
@@ -26,6 +28,14 @@ internal sealed partial class SearchHitViewModel : ObservableObject
 
     public string Name => Hit.Entry.Name;
 
+    /// <summary>A program with a name that looks like a document. It is told in the row, before anybody opens it.</summary>
+    public bool IsDisguised => !IsFolder && DisguisedProgram.Is(Name);
+
+    /// <summary>The name without characters and long rows of spaces that hide how it ends.</summary>
+    public string ShownName => IsDisguised ? DisguisedProgram.PlainName(Name) : Name;
+
+    public IReadOnlyList<TextSpan> NameHighlights => ShownName == Name ? Hit.NameHighlights : [];
+
     public bool IsFolder => Hit.Entry.IsFolder;
 
     public string FolderText { get; }
@@ -37,7 +47,7 @@ internal sealed partial class SearchHitViewModel : ObservableObject
     public bool HasSnippet => !string.IsNullOrWhiteSpace(Hit.Snippet);
 
     /// <summary>What a screen reader says about the row.</summary>
-    public string SpokenName => $"{Name}, i {FolderText}, {DateText}. {Hit.Reason}";
+    public string SpokenName => $"{ShownName}, {(IsDisguised ? "er et program og ikke et dokument, " : "")}i {FolderText}, {DateText}. {Hit.Reason}";
 
     public void Update(SearchHit hit)
     {

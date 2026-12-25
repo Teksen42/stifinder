@@ -12,9 +12,11 @@ namespace Stifinder.App.Platform;
 /// thousands of files only costs a handful of questions.
 /// </summary>
 /// <param name="filesExist">False in the demo: the icon is then found from the name alone.</param>
-internal sealed partial class FileIcons(bool filesExist) : IFileIcons, IDisposable
+/// <param name="load">Gets one icon, or null when there is none to have right now.</param>
+internal sealed partial class FileIcons(bool filesExist, Func<IconRequest, ImageSource?> load) : IFileIcons, IDisposable
 {
     private const int MostOwnIcons = 1500;
+    private const int MostAttempts = 4;
     private const FileAttributes OnlyInCloud = (FileAttributes)0x00400000 | (FileAttributes)0x00040000 | FileAttributes.Offline;
 
     // These files carry an icon of their own. A shortcut is looked at first: see ShortcutIcon.
@@ -24,20 +26,29 @@ internal sealed partial class FileIcons(bool filesExist) : IFileIcons, IDisposab
     // The newest question first: when the user scrolls, the rows on screen matter, not the ones that passed by.
     private readonly BlockingCollection<Question> _questions = new(new ConcurrentStack<Question>());
     private Thread? _thread;
+    private int _unanswered;
+
+    /// <summary>True when nobody is waiting for an icon.</summary>
+    public bool IsIdle => Volatile.Read(ref _unanswered) == 0;
+
+    public FileIcons(bool filesExist)
+        : this(filesExist, request => Load(request, filesExist))
+    {
+    }
 
     public ImageSource? TryGet(IconRequest request) => _known.GetValueOrDefault(KeyFor(request));
 
     public void Find(IconRequest request, Func<bool> isWanted, Action<ImageSource> done)
     {
-        if (_questions.IsAddingCompleted)
+        if (!Ask(new(request, isWanted, done, 1)))
         {
             return;
         }
 
-        _questions.Add(new(request, isWanted, done));
         if (_thread is null)
         {
-            _thread = new Thread(Work) { IsBackground = true, Name = "Ikoner", Priority = ThreadPriority.BelowNormal };
+            // Normal priority: a lower one gets no time at all while the index is being built, and the icons stay away for seconds.
+            _thread = new Thread(Work) { IsBackground = true, Name = "Ikoner" };
             _thread.SetApartmentState(ApartmentState.STA);
             _thread.Start();
         }
@@ -51,44 +62,82 @@ internal sealed partial class FileIcons(bool filesExist) : IFileIcons, IDisposab
         _questions.Dispose();
     }
 
+    private bool Ask(Question question)
+    {
+        try
+        {
+            Interlocked.Increment(ref _unanswered);
+            _questions.Add(question);
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            // The program is closing.
+            Interlocked.Decrement(ref _unanswered);
+            return false;
+        }
+    }
+
     private void Work()
     {
         foreach (var question in _questions.GetConsumingEnumerable())
         {
-            if (!question.IsWanted())
+            if (question.IsWanted())
             {
-                continue;
-            }
-
-            try
-            {
-                var key = KeyFor(question.Request);
-                if (!_known.TryGetValue(key, out var icon) && Load(question.Request) is { } loaded)
-                {
-                    if (_known.Count > MostOwnIcons)
-                    {
-                        _known.Clear();
-                    }
-
-                    _known[key] = icon = loaded;
-                }
-
-                if (icon is not null)
+                if (Answer(question.Request) is { } icon)
                 {
                     question.Done(icon);
                 }
+                else if (question.Attempt < MostAttempts)
+                {
+                    _ = AskAgainAsync(question);
+                }
             }
-            catch (Exception e) when (e is ExternalException or ArgumentException or IOException or UnauthorizedAccessException)
-            {
-                Log.Error("Ikon", e);
-            }
+
+            Interlocked.Decrement(ref _unanswered);
         }
+    }
+
+    private ImageSource? Answer(IconRequest request)
+    {
+        var key = KeyFor(request);
+        if (_known.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        try
+        {
+            if (load(request) is not { } loaded)
+            {
+                return null;
+            }
+
+            if (_known.Count > MostOwnIcons)
+            {
+                _known.Clear();
+            }
+
+            return _known[key] = loaded;
+        }
+        catch (Exception e) when (e is ExternalException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Ikon", e);
+            return null;
+        }
+    }
+
+    /// <summary>The shell sometimes has no icon to give while it is busy, for example just after signing in.</summary>
+    private async Task AskAgainAsync(Question question)
+    {
+        await Task.Delay(TimeSpan.FromMilliseconds(300 * question.Attempt)).ConfigureAwait(false);
+        Ask(question with { Attempt = question.Attempt + 1 });
     }
 
     private string KeyFor(IconRequest request)
     {
         var size = ListFor(request.Pixels);
-        if (HasOwnIcon(request))
+        if (HasOwnIcon(request, filesExist))
         {
             return $"{size}|{request.Path}";
         }
@@ -96,14 +145,14 @@ internal sealed partial class FileIcons(bool filesExist) : IFileIcons, IDisposab
         return request.Subject == IconSubject.Folder ? $"{size}|mappe" : $"{size}|{Path.GetExtension(request.Path)}";
     }
 
-    private bool HasOwnIcon(IconRequest request) =>
+    private static bool HasOwnIcon(IconRequest request, bool filesExist) =>
         request.Subject == IconSubject.Program
         || (filesExist && request.Subject == IconSubject.File && OwnIcon.Contains(Path.GetExtension(request.Path)));
 
-    private BitmapSource? Load(IconRequest request)
+    private static BitmapSource? Load(IconRequest request, bool filesExist)
     {
         // Reading the icon out of a file that is only in OneDrive's cloud would download it.
-        var useFile = HasOwnIcon(request) && File.Exists(request.Path) && (File.GetAttributes(request.Path) & OnlyInCloud) == 0 &&
+        var useFile = HasOwnIcon(request, filesExist) && File.Exists(request.Path) && (File.GetAttributes(request.Path) & OnlyInCloud) == 0 &&
             ShortcutIcon.MayAskWindows(request.Path);
         var attributes = request.Subject == IconSubject.Folder ? FileAttributeDirectory : FileAttributeNormal;
         var info = default(ShellFileInfo);
@@ -148,7 +197,7 @@ internal sealed partial class FileIcons(bool filesExist) : IFileIcons, IDisposab
         _ => 4, // jumbo, 256
     };
 
-    private sealed record Question(IconRequest Request, Func<bool> IsWanted, Action<ImageSource> Done);
+    private sealed record Question(IconRequest Request, Func<bool> IsWanted, Action<ImageSource> Done, int Attempt);
 
     private const uint FileAttributeDirectory = 0x10;
     private const uint FileAttributeNormal = 0x80;

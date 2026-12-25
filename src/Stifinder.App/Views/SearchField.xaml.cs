@@ -71,6 +71,10 @@ internal sealed partial class SearchField : UserControl
                 search.MoveUp();
                 e.Handled = true;
                 break;
+            case Key.Space when search.IsPicked && Keyboard.Modifiers == ModifierKeys.None:
+                e.Handled = true;
+                (Window.GetWindow(this)?.DataContext as MainViewModel)?.Preview.ToggleQuick();
+                break;
             case Key.Enter when Keyboard.Modifiers == ModifierKeys.Control:
                 e.Handled = true;
                 if (search.ShowInFolderCommand.CanExecute(null))

@@ -17,18 +17,29 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     private readonly IAssistant _assistant;
     private readonly IWindowHost _host;
     private readonly TimeSpan _debounce;
+    private readonly TimeSpan _calm;
     private CancellationTokenSource _typing = new();
     private CancellationTokenSource _asking = new();
     private string _shownFor = "";
+    private string? _answeredFor;
     private bool _isRestoring;
 
-    public SearchViewModel(ISmartSearch search, IAssistant assistant, IWindowHost host, TimeSpan? debounce = null)
+    /// <param name="search">Finds the files.</param>
+    /// <param name="assistant">Tells whether Claude can be asked.</param>
+    /// <param name="host">The window.</param>
+    /// <param name="debounce">The pause in the typing before the search starts.</param>
+    /// <param name="calm">The further pause before it is said that nothing fits.</param>
+    public SearchViewModel(ISmartSearch search, IAssistant assistant, IWindowHost host, TimeSpan? debounce = null, TimeSpan? calm = null)
     {
         _search = search;
         _assistant = assistant;
         _host = host;
         _debounce = debounce ?? TimeSpan.FromMilliseconds(60);
+        _calm = calm ?? _debounce * 8;
     }
+
+    /// <summary>Raised when there are other hits, or another one is chosen.</summary>
+    public event EventHandler? HitsChanged;
 
     /// <summary>The text in the search field.</summary>
     [ObservableProperty]
@@ -38,13 +49,17 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
 
     /// <summary>Claude's pick, lifted out of the list.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasBest))]
+    [NotifyPropertyChangedFor(nameof(HasBest), nameof(LooseExplanation))]
     public partial SearchHitViewModel? Best { get; private set; }
 
     public bool HasBest => Best is not null;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LooseExplanation))]
     public partial string? Explanation { get; private set; }
+
+    /// <summary>What Claude said when he did not pick a file.</summary>
+    public string? LooseExplanation => HasBest ? null : Explanation;
 
     [ObservableProperty]
     public partial string? Notice { get; private set; }
@@ -63,14 +78,24 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsEmptyHanded { get; private set; }
 
+    /// <summary>True when the hits are only the nearest there is, and Claude has not picked one of them.</summary>
+    public bool FitsBadly { get; private set; }
+
+    /// <summary>True when the window says so. That comes a little later than <see cref="FitsBadly"/>.</summary>
+    [ObservableProperty]
+    public partial bool IsUnsure { get; private set; }
+
     [ObservableProperty]
     public partial bool ShowAiHint { get; private set; }
 
     /// <summary>True when Enter would send the question to Claude, so the window can say so.</summary>
-    public bool CanAskClaude => _assistant.IsReady && !IsThinking && !HasBest && _shownFor.Length > 0;
+    public bool CanAskClaude => _assistant.IsReady && !IsThinking && !HasBest && _shownFor.Length > 0 && _answeredFor != _shownFor;
 
     [ObservableProperty]
     public partial SearchHitViewModel? Selected { get; set; }
+
+    /// <summary>True when the user has chosen the hit himself. Space then belongs to the hit and not to the text.</summary>
+    public bool IsPicked { get; private set; }
 
     /// <summary>Completes when the hits for the present text are shown.</summary>
     public Task Idle { get; private set; } = Task.CompletedTask;
@@ -85,6 +110,10 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         if (newValue is not null)
         {
             newValue.IsChosen = true;
+        }
+        else
+        {
+            IsPicked = false;
         }
 
         OpenCommand.NotifyCanExecuteChanged();
@@ -123,9 +152,9 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         return AskAsync();
     }
 
-    public void MoveDown() => Selected = Selected is null
+    public void MoveDown() => Pick(Selected is null
         ? Best ?? Hits.FirstOrDefault()
-        : Hits.ElementAtOrDefault(Hits.IndexOf(Selected) + 1) ?? Selected;
+        : Hits.ElementAtOrDefault(Hits.IndexOf(Selected) + 1) ?? Selected);
 
     public void MoveUp()
     {
@@ -136,7 +165,15 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         }
 
         var index = Hits.IndexOf(Selected);
-        Selected = index > 0 ? Hits[index - 1] : Best;
+        Pick(index > 0 ? Hits[index - 1] : Best);
+    }
+
+    /// <summary>The user chooses a hit with the arrows or the mouse.</summary>
+    public void Pick(SearchHitViewModel? hit)
+    {
+        IsPicked = hit is not null;
+        Selected = hit;
+        HitsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Empties the field but keeps the hits, so <see cref="Return"/> finds the same answer.</summary>
@@ -179,11 +216,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void DismissAiHint()
-    {
-        _host.AiHintDismissed = true;
-        ShowAiHint = false;
-    }
+    private void DismissAiHint() => ShowAiHint = false;
 
     [RelayCommand]
     private void OpenSettings() => _host.Go(Location.Settings);
@@ -202,6 +235,12 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         {
             await Task.Delay(_debounce, cancellationToken);
             await SearchNowAsync(question, cancellationToken);
+            if (FitsBadly && !IsUnsure)
+            {
+                // Half a word seldom fits, so whoever is still typing is not told.
+                await Task.Delay(_calm, cancellationToken);
+                IsUnsure = FitsBadly && !IsThinking;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -228,6 +267,8 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         Best = null;
         Explanation = null;
         Notice = null;
+        _answeredFor = null;
+        ShowAiHint &= question == _shownFor;
         Show(question, result, best: null);
     }
 
@@ -242,11 +283,12 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         Renew(ref _asking);
         var token = _asking.Token;
         IsThinking = _assistant.IsReady;
+        IsUnsure &= !IsThinking; // Claude may find it
 
         // The local hits are shown first, also when Enter comes before the pause after typing is over.
+        Renew(ref _typing);
         if (_shownFor != question)
         {
-            Renew(ref _typing);
             Idle = SearchAtOnceAsync(question, _typing.Token);
         }
 
@@ -256,11 +298,20 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             await Idle;
             token.ThrowIfCancellationRequested();
             var best = answer.BestFileId is { } id ? answer.Result.Hits.FirstOrDefault(hit => hit.Entry.Id == id) : null;
+            _answeredFor = answer.UsedAi ? question : null;
             Show(question, answer.Result, best);
             Explanation = answer.Explanation;
             Notice = answer.Notice;
-            ShowAiHint = !answer.UsedAi && !_assistant.IsReady && !_host.AiHintDismissed;
+            IsUnsure = FitsBadly;
+            if (answer.Result.NothingFits && !_assistant.IsReady && !_host.AiHintDismissed)
+            {
+                // Once is enough. It stays until the next question.
+                ShowAiHint = true;
+                _host.AiHintDismissed = true;
+            }
+
             Selected ??= Best;
+            HitsChanged?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException)
         {
@@ -272,6 +323,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             if (!token.IsCancellationRequested)
             {
                 Notice = "Claude kunne ikke svare. Her er det, Stifinder selv fandt.";
+                IsUnsure = FitsBadly;
             }
         }
         finally
@@ -319,7 +371,10 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             : result.TotalMatches > result.Hits.Count ? $"{Danish.Files(result.TotalMatches)}, de {Danish.Number(result.Hits.Count)} bedste vises"
             : Danish.Files(result.TotalMatches);
         IsEmptyHanded = result.Hits.Count == 0;
+        FitsBadly = result.NothingFits && best is null && !IsEmptyHanded;
+        IsUnsure &= FitsBadly;
         OnPropertyChanged(nameof(CanAskClaude));
+        HitsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private SearchHitViewModel Create(SearchHit hit) => new(hit, _host.FriendlyPath(hit.Entry.Directory));
@@ -334,6 +389,8 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         Understood = null;
         Summary = "";
         IsEmptyHanded = false;
+        FitsBadly = false;
+        IsUnsure = false;
         ShowAiHint = false;
         _shownFor = "";
         OnPropertyChanged(nameof(CanAskClaude));
@@ -364,17 +421,14 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         var parts = query.Groups.Select(group => group.Label).ToList();
         parts.AddRange(query.Kinds.Select(FileKinds.DanishName));
         parts.AddRange(query.Extensions.Select(extension => "." + extension));
-        switch (query.FromUtc, query.ToUtc)
+        if (Danish.SizeRange(query.MinSize, query.MaxSize) is { } size)
         {
-            case ({ } from, { } to):
-                parts.Add($"{Day(from)} til {Day(to)}");
-                break;
-            case ({ } from, null):
-                parts.Add($"siden {Day(from)}");
-                break;
-            case (null, { } to):
-                parts.Add($"før {Day(to)}");
-                break;
+            parts.Add(size);
+        }
+
+        if (Danish.Period(query.FromUtc, query.ToUtc, DateTime.Now) is { } period)
+        {
+            parts.Add(period);
         }
 
         if (query.FolderHint is { Length: > 0 } folder)
@@ -382,13 +436,19 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             parts.Add($"i {folder}");
         }
 
-        if (query.Sort is SortOrder.Newest or SortOrder.Oldest or SortOrder.Largest)
+        var order = query.Sort switch
         {
-            parts.Add(query.Sort switch { SortOrder.Newest => "nyeste først", SortOrder.Oldest => "ældste først", _ => "største først" });
+            SortOrder.Newest => "nyeste først",
+            SortOrder.Oldest => "ældste først",
+            SortOrder.Largest => "største først",
+            SortOrder.Smallest => "mindste først",
+            _ => null,
+        };
+        if (order is not null)
+        {
+            parts.Add(order);
         }
 
         return parts.Count == 0 ? null : string.Join("  ·  ", parts);
-
-        static string Day(DateTime utc) => utc.ToLocalTime().ToString("d. MMM", Danish.Culture);
     }
 }
