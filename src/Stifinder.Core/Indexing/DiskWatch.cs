@@ -31,7 +31,12 @@ internal sealed class DiskWatch(
     private readonly List<PathChange> _renames = [];
     private readonly Dictionary<string, BusyFile> _busy = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, FolderWatcher> _watchers = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Those that have missed something since the last full scan.</summary>
     private readonly HashSet<FolderWatcher> _lost = [];
+
+    /// <summary>Those the scan that has begun makes up for. They are made anew, because some errors stop them for good.</summary>
+    private readonly List<FolderWatcher> _forgotten = [];
 
     private Thread? _thread;
     private CancellationToken _stop;
@@ -40,6 +45,8 @@ internal sealed class DiskWatch(
     private bool _startOver;
     private long _firstChange;
     private long _lastChange;
+    private long _firstLoss;
+    private long _lastLoss;
     private bool _isStopped;
 
     private sealed class BusyFile
@@ -151,6 +158,11 @@ internal sealed class DiskWatch(
         {
             while (!_isStopped && !_stop.IsCancellationRequested)
             {
+                if (_lost.Count > 0 && TimeUntilRecovery() == TimeSpan.Zero)
+                {
+                    _ = RequestFullScan(startOver: false);
+                }
+
                 if (_fullScan is not null)
                 {
                     fullScan = _fullScan;
@@ -160,6 +172,13 @@ internal sealed class DiskWatch(
                     if (TakeChanges().Count > 0)
                     {
                         tracker.End(); // the scan sees them too
+                    }
+
+                    if (_lost.Count > 0)
+                    {
+                        _forgotten.AddRange(_lost);
+                        _lost.Clear();
+                        tracker.End();
                     }
 
                     return true;
@@ -190,13 +209,11 @@ internal sealed class DiskWatch(
     /// <summary>Null when there is nothing to wait for.</summary>
     private TimeSpan? TimeUntilDue()
     {
-        TimeSpan? wait = null;
+        TimeSpan? wait = _lost.Count > 0 ? TimeUntilRecovery() : null;
         if (_changes.Count > 0)
         {
-            var quiet = options.WatchDelay - Stopwatch.GetElapsedTime(_lastChange);
-            var longest = options.LongestWatchDelay - Stopwatch.GetElapsedTime(_firstChange);
-            var left = quiet < longest ? quiet : longest;
-            wait = left > TimeSpan.Zero ? left : TimeSpan.Zero;
+            var left = TimeLeft(options.WatchDelay, _lastChange, options.LongestWatchDelay, _firstChange);
+            wait = wait is null || left < wait ? left : wait;
         }
 
         foreach (var busy in _busy.Values.Where(busy => busy.IsWaiting))
@@ -206,6 +223,19 @@ internal sealed class DiskWatch(
         }
 
         return wait;
+    }
+
+    /// <summary>
+    /// When Windows loses count, a lot is going on, such as a program being installed. Looking at everything can wait until it is over.
+    /// </summary>
+    private TimeSpan TimeUntilRecovery() => TimeLeft(options.WatchDelay * 2, _lastLoss, options.LongestWatchDelay * 5, _firstLoss);
+
+    private static TimeSpan TimeLeft(TimeSpan quiet, long last, TimeSpan longest, long first)
+    {
+        var untilQuiet = quiet - Stopwatch.GetElapsedTime(last);
+        var untilLongest = longest - Stopwatch.GetElapsedTime(first);
+        var left = untilQuiet < untilLongest ? untilQuiet : untilLongest;
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
     }
 
     private List<PathChange> TakeChanges()
@@ -337,9 +367,9 @@ internal sealed class DiskWatch(
         List<FolderWatcher> old;
         lock (_gate)
         {
-            old = [.. _watchers.Values.Where(watcher => _lost.Contains(watcher) || !scope.Roots.Contains(watcher.Root, StringComparer.OrdinalIgnoreCase))];
+            old = [.. _watchers.Values.Where(watcher => _forgotten.Contains(watcher) || !scope.Roots.Contains(watcher.Root, StringComparer.OrdinalIgnoreCase))];
             old.ForEach(watcher => _watchers.Remove(watcher.Root));
-            _lost.Clear();
+            _forgotten.Clear();
         }
 
         old.ForEach(watcher => watcher.Dispose());
@@ -377,10 +407,16 @@ internal sealed class DiskWatch(
                 return;
             }
 
-            _lost.Add(watcher);
-        }
+            _lastLoss = Stopwatch.GetTimestamp();
+            if (_lost.Count == 0)
+            {
+                _firstLoss = _lastLoss;
+                tracker.Begin();
+                log.Write("Windows nåede ikke at fortælle om alle ændringer. Mapperne gennemgås igen.");
+            }
 
-        log.Write("Windows nåede ikke at fortælle om alle ændringer. Mapperne gennemgås igen.");
-        _ = RequestFullScan(startOver: false);
+            _lost.Add(watcher);
+            Monitor.PulseAll(_gate);
+        }
     }
 }
