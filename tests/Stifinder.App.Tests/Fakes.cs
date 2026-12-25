@@ -21,6 +21,9 @@ internal sealed class FakeSearch : ISmartSearch
 {
     public Dictionary<string, long[]> Local { get; } = [];
 
+    /// <summary>How the questions are understood, when it matters.</summary>
+    public SearchQuery? Query { get; set; }
+
     public ConcurrentDictionary<string, ManualResetEventSlim> Gates { get; } = [];
 
     public ConcurrentDictionary<string, CancellationToken> LocalTokens { get; } = [];
@@ -41,7 +44,8 @@ internal sealed class FakeSearch : ISmartSearch
             gate.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
 
-        return Make.Result(question, Local.GetValueOrDefault(question, []));
+        var result = Make.Result(question, Local.GetValueOrDefault(question, []));
+        return Query is null ? result : result with { Query = Query with { Raw = question } };
     }
 
     public Task<SmartAnswer> AskAsync(string question, CancellationToken cancellationToken = default)
@@ -63,7 +67,9 @@ internal sealed class FakeAssistant : IAssistant
 
     public Task<TidySuggestion> SuggestTidyAsync(string folderName, IReadOnlyList<TidyFile> files, IReadOnlyList<string> existingFolders, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-    public Task TestAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Exception? TestError { get; set; }
+
+    public Task TestAsync(CancellationToken cancellationToken = default) => TestError is null ? Task.CompletedTask : Task.FromException(TestError);
 }
 
 internal sealed class FakeHost : IWindowHost

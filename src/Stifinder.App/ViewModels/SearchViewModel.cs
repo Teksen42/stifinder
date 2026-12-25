@@ -364,17 +364,9 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         var parts = query.Groups.Select(group => group.Label).ToList();
         parts.AddRange(query.Kinds.Select(FileKinds.DanishName));
         parts.AddRange(query.Extensions.Select(extension => "." + extension));
-        switch (query.FromUtc, query.ToUtc)
+        if (Danish.Period(query.FromUtc, query.ToUtc, DateTime.Now) is { } period)
         {
-            case ({ } from, { } to):
-                parts.Add($"{Day(from)} til {Day(to)}");
-                break;
-            case ({ } from, null):
-                parts.Add($"siden {Day(from)}");
-                break;
-            case (null, { } to):
-                parts.Add($"før {Day(to)}");
-                break;
+            parts.Add(period);
         }
 
         if (query.FolderHint is { Length: > 0 } folder)
@@ -388,7 +380,5 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         }
 
         return parts.Count == 0 ? null : string.Join("  ·  ", parts);
-
-        static string Day(DateTime utc) => utc.ToLocalTime().ToString("d. MMM", Danish.Culture);
     }
 }

@@ -340,4 +340,17 @@ public sealed class SearchViewModelTests
         Assert.Equal(2, search.Best!.Id);
         Assert.Single(_search.LocalCalls);
     });
+
+    [Fact]
+    public void Yesterday_is_one_day_in_what_was_understood() => UiThread.Run(async () =>
+    {
+        var today = DateTime.Today;
+        _search.Query = SearchQuery.Empty with { FromUtc = today.AddDays(-1).ToUniversalTime(), ToUtc = today.ToUniversalTime() };
+        var search = Create();
+
+        search.Question = "filer fra i går";
+        await search.Idle;
+
+        Assert.Equal("i går", search.Understood);
+    });
 }
