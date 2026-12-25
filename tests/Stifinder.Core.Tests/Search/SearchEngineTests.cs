@@ -117,6 +117,41 @@ public class SearchEngineTests
         Assert.Equal(["Årsopgrelser", "2024.pdf"], Names(Search(files, "årsopgørelser")).Order(StringComparer.Ordinal).Reverse());
     }
 
+    /// <summary>A job search as it looks on a real computer: every application lies together with the advert it answers.</summary>
+    private static FakeFiles JobSearch()
+    {
+        var files = new FakeFiles()
+            .Add(@"Job\Ansøgning_Alma_Studenterstudievejleder_Nordby.pdf", "2026-10-01", "Kære ansættelsesudvalg. Jeg søger jobbet som studenterstudievejleder, fordi jeg gerne vil hjælpe andre studerende.")
+            .Add(@"Job\Jobopslag Studievejleder Nordby.pdf", "2026-10-02", "Studievejleder søges. Send din ansøgning og dit cv senest den 1. november. Som studievejleder skal du vejlede studerende. Ansøgningen sendes digitalt.")
+            .Add(@"Job\Jobopslag Studievejleder Sydby.docx", "2026-11-10", "Vi søger en studievejleder. Din ansøgning skal vedlægges eksamensudskrift. Jobbet som studievejleder er på 15 timer.")
+            .Add(@"Job\CV_Alma_Studievejleder.pdf", "2026-10-01", "Alma. Erfaring som mentor.");
+        for (var i = 0; i < 30; i++)
+        {
+            // So many that "ansøgning" is a common word and says little about which file it is.
+            files.Add($@"Job\Ansøgning_Alma_Firma{i}.pdf", "2026-09-01", "Jeg søger jobbet hos jer.")
+                .Add($@"Job\Jobopslag Firma{i}.pdf", "2026-09-01", "Send din ansøgning til os.");
+        }
+
+        for (var i = 1; i <= 60; i++)
+        {
+            files.Add($@"Studie\Forelæsning {i}.pdf", "2026-05-01", "Noter fra forelæsningen.");
+        }
+
+        return files;
+    }
+
+    [Theory]
+    [InlineData("ansøgning til studievejleder")]
+    [InlineData("find min ansøgning som studievejleder")]
+    [InlineData("studievejleder ansøgning")]
+    [InlineData("ansøgningen til jobbet som studievejleder")]
+    public void The_word_that_was_written_beats_a_related_one(string question) =>
+        Assert.Equal("Ansøgning_Alma_Studenterstudievejleder_Nordby.pdf", Names(Search(JobSearch(), question))[0]);
+
+    [Fact]
+    public void The_related_word_is_found_when_that_is_what_was_written() =>
+        Assert.StartsWith("Jobopslag Studievejleder", Names(Search(JobSearch(), "jobopslag studievejleder"))[0], StringComparison.Ordinal);
+
     [Fact]
     public void Extension_is_not_part_of_the_name() =>
         Assert.Equal(["Pdf guide.docx"], Names(Search(new FakeFiles().Add("Ferie.pdf").Add("Pdf guide.docx"), "\"pdf\"")));

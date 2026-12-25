@@ -9,6 +9,10 @@ internal static class WordMatch
     public const double End = 0.72;
     public const double Inside = 0.62;
 
+    /// <summary>For each letter over eight in a word at the end of a longer one: a "studenterstudievejleder" is a studievejleder.</summary>
+    private const double LongWord = 0.03;
+    private const double MostForLongWord = 0.18;
+
     /// <param name="term">What is looked for.</param>
     /// <param name="word">The word in the name, which has the term at <paramref name="at"/>.</param>
     /// <param name="at">Where the term is in the word.</param>
@@ -46,7 +50,7 @@ internal static class WordMatch
 
         // The last part says what a compound is: a lejekontrakt is a kontrakt.
         return ends
-            ? term.Length switch { < 3 => 0, 3 => 0.4, _ => End }
+            ? term.Length switch { < 3 => 0, 3 => 0.4, _ => End + Math.Clamp((term.Length - 8) * LongWord, 0, MostForLongWord) }
             : term.Length switch { < 4 => 0, 4 => 0.3, _ => Inside };
     }
 

@@ -22,6 +22,12 @@ internal sealed class Ranking : IDisposable
     private const double BothHalves = 0.1;
     private const double MostForHalves = 0.92;
 
+    /// <summary>
+    /// For a name with every word that was asked for, and less for one with most of them. "Ansøgning til studievejleder" is the application, and not the advert
+    /// that is called studievejleder and tells how to apply, however common the word "ansøgning" is.
+    /// </summary>
+    private const double AllInName = 0.15;
+
     private const double MissingPower = 1.5;
     private const double GoodMatch = 0.75; // of the best score, to be sorted by date among the best
     private const double NoMatch = 0.0001;
@@ -859,6 +865,7 @@ internal sealed class Ranking : IDisposable
             var missing = 0.0;
             var missed = 0;
             var inName = 0.0;
+            var named = 0;
             foreach (var evidence in evidences)
             {
                 var match = Match(evidence, i);
@@ -876,7 +883,12 @@ internal sealed class Ranking : IDisposable
                 }
 
                 sum += match * evidence.Weight;
-                inName += Math.Min(1, evidence.Name[i] / evidence.TopWeight);
+                var nameHas = Math.Min(1, evidence.Name[i] / evidence.TopWeight);
+                if (nameHas > Synonyms.Related)
+                {
+                    inName += nameHas;
+                    named += evidence.IsDemand ? 1 : 0;
+                }
             }
 
             if (sum <= 0 || (demands > 0 && missed == demands))
@@ -890,7 +902,8 @@ internal sealed class Ranking : IDisposable
                 continue;
             }
 
-            var score = sum / total * (missed == 0 ? 1 : Math.Pow(1 - (missing / total), MissingPower)) * fit * Prior(i, inName);
+            var score = sum / total * (missed == 0 ? 1 : Math.Pow(1 - (missing / total), MissingPower)) * fit * Prior(i, inName) *
+                (demands > 1 ? 1 + (AllInName * named * named / (demands * demands)) : 1);
 
             // Files with everything first: their half of the scale is above the others'.
             scores[i] = Math.Clamp((score / 2.5) + (missed == 0 ? 0.5 : 0), NoMatch, 1);
