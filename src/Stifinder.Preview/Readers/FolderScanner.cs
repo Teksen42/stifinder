@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.IO;
 using System.IO.Enumeration;
 using Stifinder.Core.Windows;
-using Stifinder.Preview.Files;
 
 namespace Stifinder.Preview.Readers;
 
