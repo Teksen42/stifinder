@@ -1,0 +1,538 @@
+using Stifinder.Core.Evaluation;
+using Stifinder.Core.Model;
+using Stifinder.Core.Search;
+
+namespace Stifinder.Core.Tests.Search;
+
+public class SearchEngineTests
+{
+    private static readonly QueryParser Parser = new(QueryParserTests.Copenhagen);
+
+    private static SearchResult Search(FakeFiles files, string question, int limit = 200) => Search(files.Build(), question, limit);
+
+    private static SearchResult Search(InMemoryFileIndex index, string question, int limit = 200)
+    {
+        var time = new FixedTime(FakeFiles.Now);
+        return new SearchEngine(index, time).Search(Parser.Parse(question, time.GetLocalNow().DateTime), limit, TestContext.Current.CancellationToken);
+    }
+
+    private static string[] Names(SearchResult result) => [.. result.Hits.Select(hit => hit.Entry.Name)];
+
+    private static string[] Marked(string text, IReadOnlyList<TextSpan> spans) => [.. spans.Select(span => text.Substring(span.Start, span.Length))];
+
+    // ---- Names ----
+
+    [Theory]
+    [InlineData("KontraktNovafikt2026.pdf", "kontrakt novafikt")]
+    [InlineData("KontraktNovafikt2026.pdf", "novafikt 2026")]
+    [InlineData("kontrakt_novafikt-2026.pdf", "novafikt kontrakt")]
+    [InlineData("P3 Rapport.pdf", "p3")]
+    [InlineData("p3rapport.pdf", "p3 rapport")]
+    [InlineData("HTMLParserNoter.pdf", "parser")]
+    [InlineData("uge47.pdf", "uge 47")]
+    [InlineData("scan_0012.pdf", "scan 0012")]
+    [InlineData("Medarbejder-håndbog.pdf", "medarbejderhåndbogen")]
+    [InlineData("Ha\u030Andbog.pdf", "håndbog")] // å as a + ring, from a Mac
+    [InlineData("Cykler.pdf", "cykel")]
+    [InlineData("Cyklen.pdf", "cykel")]
+    public void Names_are_found_however_they_are_written(string name, string question) =>
+        Assert.Equal([name], Names(Search(new FakeFiles().Add(name).Add("Noget andet.pdf"), question)));
+
+    [Fact]
+    public void Extension_is_not_part_of_the_name() =>
+        Assert.Equal(["Pdf guide.docx"], Names(Search(new FakeFiles().Add("Ferie.pdf").Add("Pdf guide.docx"), "\"pdf\"")));
+
+    [Fact]
+    public void Exact_word_then_start_then_compound_then_text()
+    {
+        var files = new FakeFiles()
+            .Add("a.pdf", text: "Her står ordet kontrakt.")
+            .Add("Lejekontrakt.pdf")
+            .Add("Kontraktforslag.pdf")
+            .Add("Kontrakt.pdf");
+
+        Assert.Equal(["Kontrakt.pdf", "Kontraktforslag.pdf", "Lejekontrakt.pdf", "a.pdf"], Names(Search(files, "kontrakt")));
+    }
+
+    [Fact]
+    public void Typed_word_beats_its_synonym()
+    {
+        var files = new FakeFiles().Add("Invoice.pdf").Add("Faktura.pdf");
+
+        Assert.Equal(["Faktura.pdf", "Invoice.pdf"], Names(Search(files, "faktura")));
+        Assert.Equal(["Invoice.pdf", "Faktura.pdf"], Names(Search(files, "invoice")));
+    }
+
+    // ---- Typing mistakes ----
+
+    [Theory]
+    [InlineData("kontarkt")]
+    [InlineData("kontrat")]
+    [InlineData("kontrrakt")]
+    public void A_typing_mistake_is_forgiven(string question) =>
+        Assert.Equal(["Kontrakt.pdf"], Names(Search(new FakeFiles().Add("Kontrakt.pdf").Add("Ferie.pdf"), question)));
+
+    [Fact]
+    public void A_typing_mistake_still_leads_to_the_synonyms() =>
+        Assert.Equal(["Ansættelsesaftale.pdf"], Names(Search(new FakeFiles().Add("Ansættelsesaftale.pdf").Add("Ferie.pdf"), "kontarkt")));
+
+    [Fact]
+    public void Mistakes_are_only_considered_when_nothing_matches_as_written()
+    {
+        var files = new FakeFiles().Add("Lissabon.pdf").Add("Lisabon.pdf");
+
+        Assert.Equal(["Lisabon.pdf"], Names(Search(files, "lisabon")));
+    }
+
+    [Theory]
+    [InlineData("pasx")] // too short to guess
+    [InlineData("kontakt")] // a real word that is not there
+    public void No_guessing_when_it_would_be_wild(string question) =>
+        Assert.Empty(Search(new FakeFiles().Add("Pas.pdf").Add("Kontrakt.pdf"), question).Hits);
+
+    // ---- Several words ----
+
+    [Fact]
+    public void Owners_contract_is_found_under_another_name()
+    {
+        var files = new FakeFiles()
+            .Add(@"Job\Novafikt\Ansøgning Novafikt.pdf")
+            .Add(@"Job\Novafikt\Ansættelsesaftale underskrevet.pdf")
+            .Add(@"Job\Café\Kontrakt tjener.pdf")
+            .Add(@"Bolig\Lejekontrakt.pdf");
+
+        Assert.Equal("Ansættelsesaftale underskrevet.pdf", Names(Search(files, "find min kontrakt fra novafikt"))[0]);
+    }
+
+    [Fact]
+    public void Owners_handbook_is_found_in_english()
+    {
+        var files = new FakeFiles()
+            .Add(@"Job\Employee_Handbook_2026.pdf")
+            .Add(@"Job\Håndbog i keramik.pdf")
+            .Add(@"Job\Medarbejdere.xlsx");
+
+        Assert.Equal("Employee_Handbook_2026.pdf", Names(Search(files, "find medarbejderhåndbogen"))[0]);
+    }
+
+    [Fact]
+    public void Files_with_everything_come_before_files_with_a_part()
+    {
+        var files = new FakeFiles()
+            .Add("Kontrakt.pdf")
+            .Add("Novafikt.pdf")
+            .Add("scan_01.pdf", text: "En kontrakt, skrevet i en lang tekst. Firmaet hedder Novafikt.");
+
+        Assert.Equal("scan_01.pdf", Names(Search(files, "kontrakt novafikt"))[0]);
+    }
+
+    [Fact]
+    public void Files_with_a_part_are_shown_when_none_has_everything()
+    {
+        var names = Names(Search(new FakeFiles().Add("Kontrakt.pdf").Add("Novafikt.pdf").Add("Ferie.pdf"), "kontrakt novafikt"));
+
+        Assert.Equal(["Kontrakt.pdf", "Novafikt.pdf"], names.Order());
+    }
+
+    [Fact]
+    public void The_rare_word_counts_more_than_the_common_one()
+    {
+        var files = new FakeFiles();
+        for (var i = 0; i < 20; i++)
+        {
+            files.Add($"Kontrakt {(char)('a' + i)}.pdf");
+        }
+
+        files.Add("Novafikt.pdf");
+
+        Assert.Equal("Novafikt.pdf", Names(Search(files, "kontrakt novafikt"))[0]);
+    }
+
+    [Fact]
+    public void A_word_that_is_nowhere_does_not_spoil_the_rest() =>
+        Assert.Equal(["Kontrakt.pdf"], Names(Search(new FakeFiles().Add("Kontrakt.pdf").Add("Ferie.pdf"), "kontrakt zebrafinke")));
+
+    [Fact]
+    public void A_numbered_thing_is_found_by_its_number()
+    {
+        var files = new FakeFiles()
+            .Add(@"Studie\3. semester\Rapport.pdf")
+            .Add(@"Studie\4. semester\Rapport endelig.pdf")
+            .Add(@"Studie\4. semester\Noter uge47.pdf")
+            .Add(@"Studie\4. semester\Noter uge 46.pdf");
+
+        Assert.Equal(@"C:\Users\test\Studie\3. semester\Rapport.pdf", Search(files, "endelig rapport fra tredje semester").Hits[0].Entry.Path);
+        Assert.Equal("Noter uge47.pdf", Names(Search(files, "noter uge 47"))[0]);
+    }
+
+    [Fact]
+    public void Quoted_words_must_stand_together()
+    {
+        var files = new FakeFiles()
+            .Add("Rapport om den lange vinter.pdf")
+            .Add("Den lange rapport.pdf")
+            .Add("a.pdf", text: "Det er den lange rapport fra marts.");
+
+        Assert.Equal(["Den lange rapport.pdf", "a.pdf"], Names(Search(files, "\"den lange rapport\"")));
+    }
+
+    // ---- Folder and text ----
+
+    [Fact]
+    public void The_folder_counts_and_is_given_as_the_reason()
+    {
+        var hit = Search(new FakeFiles().Add(@"Job\Novafikt\Velkomst.pdf").Add(@"Job\Andet\Velkomst.pdf"), "novafikt").Hits[0];
+
+        Assert.Equal(@"C:\Users\test\Job\Novafikt\Velkomst.pdf", hit.Entry.Path);
+        Assert.Equal("Ligger i mappen Novafikt", hit.Reason);
+        Assert.Empty(hit.NameHighlights);
+    }
+
+    [Fact]
+    public void Text_is_found_with_a_snippet_and_a_reason()
+    {
+        const string text = "Første linje handler om noget andet.\r\n\r\nLejemålet på Kvistgade\tbegynder den 1. september, og depositum er tre måneders leje.";
+        var hit = Search(new FakeFiles().Add("document(3).pdf", text: text).Add("document(4).pdf", text: "Ingenting"), "kvistgade depositum").Hits[0];
+
+        Assert.Equal("document(3).pdf", hit.Entry.Name);
+        Assert.Equal("Står inde i filen", hit.Reason);
+        Assert.NotNull(hit.Snippet);
+        Assert.DoesNotContain('\n', hit.Snippet);
+        Assert.DoesNotContain('\t', hit.Snippet);
+        Assert.Equal(["Kvistgade", "depositum"], Marked(hit.Snippet, hit.SnippetHighlights));
+    }
+
+    [Fact]
+    public void Snippet_is_short_and_from_the_best_place()
+    {
+        var filler = string.Join(' ', Enumerable.Repeat("Intet særligt står i denne sætning.", 200));
+        var text = $"Depositum nævnes her. {filler} Depositum for lejemålet på Kvistgade er 11.700 kr. {filler}";
+        var hit = Search(new FakeFiles().Add("a.pdf", text: text), "depositum kvistgade").Hits[0];
+
+        Assert.InRange(hit.Snippet!.Length, 60, 225);
+        Assert.Contains("Depositum for lejemålet på Kvistgade", hit.Snippet, StringComparison.Ordinal);
+        Assert.StartsWith("…", hit.Snippet, StringComparison.Ordinal);
+        Assert.EndsWith("…", hit.Snippet, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Highlights_point_into_the_original_name()
+    {
+        var files = new FakeFiles().Add("Ansættelsesaftale_NovafiktKØBENHAVN (underskrevet).pdf");
+        var hit = Search(files, "ansættelsesaftale københavn").Hits[0];
+
+        Assert.Equal(["Ansættelsesaftale", "KØBENHAVN"], Marked(hit.Entry.Name, hit.NameHighlights));
+        Assert.Equal("Navnet passer", hit.Reason);
+    }
+
+    [Theory]
+    [InlineData("Lejekontrakt.pdf", "kontrakt", "kontrakt")]
+    [InlineData("Kontrakterne.pdf", "kontrakt", "Kontrakterne")]
+    [InlineData("Kontrakt.pdf", "kontarkt", "Kontrakt")]
+    public void Highlights_cover_the_part_that_matched(string name, string question, string marked)
+    {
+        var hit = Search(new FakeFiles().Add(name), question).Hits[0];
+
+        Assert.Equal([marked], Marked(hit.Entry.Name, hit.NameHighlights));
+    }
+
+    // ---- Small signals ----
+
+    [Fact]
+    public void Newer_is_a_little_better()
+    {
+        var files = new FakeFiles().Add("Budget a.xlsx", "2023-01-01").Add("Budget b.xlsx", "2026-11-01").Add("Budget c.xlsx", "2025-01-01");
+
+        Assert.Equal(["Budget b.xlsx", "Budget c.xlsx", "Budget a.xlsx"], Names(Search(files, "budget")));
+    }
+
+    [Fact]
+    public void Newer_does_not_beat_a_better_name() =>
+        Assert.Equal("Budget.xlsx", Names(Search(new FakeFiles().Add("Madbudget.xlsx", "2026-11-19").Add("Budget.xlsx", "2020-01-01"), "budget"))[0]);
+
+    [Fact]
+    public void Documents_come_before_code_with_the_same_words()
+    {
+        var files = new FakeFiles()
+            .Add(@"GitHub\klub\pom.xml")
+            .Add(@"GitHub\klub\src\main\Contract.java", "2026-11-19")
+            .Add(@"GitHub\klub\node_modules\contract\contract.js", "2026-11-19")
+            .Add(@"Dokumenter\Kontrakt med klubben.pdf", "2024-01-01");
+
+        Assert.Equal(["Kontrakt med klubben.pdf", "Contract.java", "contract.js"], Names(Search(files, "kontrakt")).Where(name => name != "contract"));
+    }
+
+    [Fact]
+    public void Code_is_not_held_back_when_code_is_asked_for()
+    {
+        var files = new FakeFiles()
+            .Add(@"GitHub\klub\src\Contract.java")
+            .Add(@"Dokumenter\Kontrakt.pdf");
+
+        Assert.Equal(["Contract.java"], Names(Search(files, "java-filer med kontrakt")));
+    }
+
+    [Theory]
+    [InlineData("Kontrakt (1).pdf")]
+    [InlineData("Kontrakt - Kopi.pdf")]
+    [InlineData("Kontrakt - Copy (2).pdf")]
+    [InlineData("Kopi af Kontrakt.pdf")]
+    public void A_copy_comes_just_below_the_original(string copy)
+    {
+        var files = new FakeFiles().Add(copy, "2026-11-19").Add("Kontrakt.pdf", "2026-01-01").Add("Lejekontrakt.pdf", "2026-11-19");
+
+        Assert.Equal(["Kontrakt.pdf", copy, "Lejekontrakt.pdf"], Names(Search(files, "kontrakt")));
+    }
+
+    [Fact]
+    public void A_copy_in_name_only_is_judged_on_its_own_text()
+    {
+        var files = new FakeFiles()
+            .Add("document.pdf", text: "Menukort for en café.")
+            .Add("document(3).pdf", text: "Lejeaftale for et værelse på Kvistgade.");
+
+        Assert.Equal(["document(3).pdf"], Names(Search(files, "kvistgade")));
+    }
+
+    // ---- Filters ----
+
+    [Fact]
+    public void Kinds_and_extensions_leave_the_others_out()
+    {
+        var files = new FakeFiles().Add("Budget.pdf").Add("Budget.xlsx").Add("Budget.docx").Add("Budget");
+
+        Assert.Equal(["Budget.pdf"], Names(Search(files, "budget pdf")));
+        Assert.Equal(["Budget.docx"], Names(Search(files, "budget word")));
+        Assert.Equal(["Budget"], Names(Search(files, "mappen budget")));
+    }
+
+    [Fact]
+    public void Filters_work_alone_with_the_newest_first()
+    {
+        var files = new FakeFiles()
+            .Add("a.pdf", "2026-11-19T08:00")
+            .Add("b.pdf", "2026-11-19T12:00")
+            .Add("c.docx", "2026-11-19T12:00")
+            .Add("d.pdf", "2026-11-18T12:00")
+            .Add("e.pdf", "2026-11-19T23:30"); // half past midnight on the 20th in Copenhagen
+
+        Assert.Equal(["b.pdf", "a.pdf"], Names(Search(files, "pdf fra i går")));
+    }
+
+    [Fact]
+    public void A_file_that_came_yesterday_counts_even_when_it_was_changed_long_ago()
+    {
+        var files = new FakeFiles().Add("a.pdf", "2020-01-01", created: "2026-11-19T10:00").Add("b.pdf", "2020-01-01");
+
+        Assert.Equal(["a.pdf"], Names(Search(files, "pdf fra i går")));
+    }
+
+    [Fact]
+    public void Folders_do_not_answer_a_question_about_time_or_size()
+    {
+        var files = new FakeFiles().Add("Job", "2026-11-19T10:00").Add(@"Job\a.pdf", "2026-11-19T10:00");
+
+        Assert.Equal(["a.pdf"], Names(Search(files, "filer fra i går")));
+        Assert.Equal(["a.pdf"], Names(Search(files, "største filer")));
+    }
+
+    [Fact]
+    public void Largest_in_a_folder()
+    {
+        var files = new FakeFiles()
+            .Add(@"Downloads\lille.zip", size: 10)
+            .Add(@"Downloads\stor.iso", size: 5000)
+            .Add(@"Downloads\under\mellem.zip", size: 500)
+            .Add(@"Andet\kæmpe.iso", size: 90000);
+
+        Assert.Equal(["stor.iso", "mellem.zip", "lille.zip"], Names(Search(files, "største filer i downloads")));
+    }
+
+    [Theory]
+    [InlineData("pdf i downloads")]
+    [InlineData("pdf i overførsler")]
+    public void Windows_folders_go_by_their_danish_and_english_names(string question)
+    {
+        Assert.Equal(["a.pdf"], Names(Search(new FakeFiles().Add(@"Overførsler\a.pdf").Add(@"Andet\b.pdf"), question)));
+        Assert.Equal(["a.pdf"], Names(Search(new FakeFiles().Add(@"Downloads\a.pdf").Add(@"Andet\b.pdf"), question)));
+    }
+
+    [Fact]
+    public void A_folder_by_exactly_that_name_wins_over_longer_names()
+    {
+        var files = new FakeFiles().Add(@"Studie\P3\a.pdf").Add(@"Studie\P3 gammel\b.pdf").Add(@"Studie\P5\c.pdf");
+
+        Assert.Equal(["a.pdf"], Names(Search(files, "pdf i mappen P3")));
+        Assert.Equal(["b.pdf"], Names(Search(files, "pdf i mappen gammel")));
+    }
+
+    [Fact]
+    public void A_folder_that_does_not_exist_hides_nothing() =>
+        Assert.Equal(["Kontrakt.pdf"], Names(Search(new FakeFiles().Add("Kontrakt.pdf"), "kontrakt i mappen Zanzibar")));
+
+    [Fact]
+    public void A_path_from_claude_is_understood()
+    {
+        var files = new FakeFiles().Add(@"Dokumenter\Job\a.pdf").Add(@"Job\b.pdf").Add(@"Dokumenter\c.pdf");
+        var query = SearchQuery.Empty with { FolderHint = @"Dokumenter\Job" };
+
+        Assert.Equal(["a.pdf"], Names(new SearchEngine(files.Build()).Search(query, cancellationToken: TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public void When_the_filters_leave_nothing_the_words_still_count()
+    {
+        var result = Search(new FakeFiles().Add("Kontrakt.docx").Add("Ferie.pdf"), "kontrakt pdf");
+
+        Assert.Equal(["Kontrakt.docx"], Names(result));
+        Assert.Contains("men ikke", result.Hits[0].Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Newest_is_the_order_among_the_good_matches()
+    {
+        var files = new FakeFiles()
+            .Add("CV 2024.pdf", "2024-01-01")
+            .Add("CV 2026.pdf", "2026-01-01")
+            .Add("CV 2025.pdf", "2025-01-01")
+            .Add("Noter.docx", "2026-11-19", text: "Husk at rette cv.");
+
+        Assert.Equal(["CV 2026.pdf", "CV 2025.pdf", "CV 2024.pdf", "Noter.docx"], Names(Search(files, "nyeste cv")));
+        Assert.Equal("CV 2024.pdf", Names(Search(files, "ældste cv"))[0]);
+    }
+
+    [Fact]
+    public void A_name_that_says_the_period_counts_as_being_from_it()
+    {
+        var files = new FakeFiles()
+            .Add("Lønseddel 2025-12.pdf", "2026-01-02")
+            .Add("Lønseddel november 2025.pdf", "2025-12-01T10:00")
+            .Add("Lønseddel 2026-01.pdf", "2026-01-30");
+
+        Assert.Equal("Lønseddel 2025-12.pdf", Names(Search(files, "lønseddel fra december"))[0]);
+        Assert.DoesNotContain("Lønseddel 2026-01.pdf", Names(Search(files, "lønseddel fra december")));
+    }
+
+    [Fact]
+    public void A_name_that_says_another_year_comes_after()
+    {
+        var files = new FakeFiles().Add("Årsopgørelse 2024.pdf", "2025-03-10").Add("Årsopgørelse 2025.pdf", "2026-03-10");
+
+        Assert.Equal(["Årsopgørelse 2025.pdf", "Årsopgørelse 2024.pdf"], Names(Search(files, "årsopgørelse fra 2025")));
+    }
+
+    [Fact]
+    public void A_bare_year_or_month_ranks_without_hiding()
+    {
+        var files = new FakeFiles()
+            .Add("Eksamen.pdf", "2026-06-01")
+            .Add("Eksamen forår.pdf", "2025-06-01")
+            .Add("Eksamen 2025.pdf", "2026-06-01")
+            .Add("Lønseddel 2026-09.pdf", "2026-10-02")
+            .Add("Lønseddel 2026-10.pdf", "2026-11-02");
+
+        Assert.Equal(["Eksamen 2025.pdf", "Eksamen forår.pdf", "Eksamen.pdf"], Names(Search(files, "eksamen 2025"))[..3]);
+        Assert.Equal(["Lønseddel 2026-10.pdf", "Lønseddel 2026-09.pdf"], Names(Search(files, "lønseddel oktober"))[..2]);
+    }
+
+    // ---- The result ----
+
+    [Fact]
+    public void Nothing_asked_gives_nothing() => Assert.Empty(Search(new FakeFiles().Add("a.pdf"), "").Hits);
+
+    [Fact]
+    public void Limit_cuts_the_list_but_not_the_count()
+    {
+        var files = new FakeFiles();
+        for (var i = 0; i < 30; i++)
+        {
+            files.Add($"Kontrakt {i}.pdf");
+        }
+
+        var result = Search(files, "kontrakt", limit: 7);
+
+        Assert.Equal(7, result.Hits.Count);
+        Assert.Equal(30, result.TotalMatches);
+        Assert.True(result.Elapsed > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void Scores_fall_and_stay_between_0_and_1()
+    {
+        var scores = Search(new FakeFiles().Add("Kontrakt.pdf").Add("Lejekontrakt.pdf").Add("Kontrakt med novafikt.pdf"), "kontrakt novafikt")
+            .Hits.Select(hit => hit.Score).ToList();
+
+        Assert.Equal(scores.OrderDescending(), scores);
+        Assert.All(scores, score => Assert.InRange(score, 0.0001, 1));
+    }
+
+    [Fact]
+    public void New_files_are_found_after_a_change()
+    {
+        var before = new FakeFiles().Add("Kontrakt.pdf").Build();
+        var engine = new SearchEngine(before);
+        var query = Parser.Parse("ferieplan", DateTime.Now);
+        Assert.Empty(engine.Search(query, cancellationToken: TestContext.Current.CancellationToken).Hits);
+
+        before.Replace(new FakeFiles().Add("Kontrakt.pdf").Add("Ferieplan.pdf").Build().Snapshot());
+
+        Assert.Equal(["Ferieplan.pdf"], Names(engine.Search(query, cancellationToken: TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public void A_file_that_grows_is_seen_with_its_new_size()
+    {
+        var index = new FakeFiles().Add("a.pdf", size: 10).Add("b.pdf", size: 20).Build();
+        var engine = new SearchEngine(index);
+        engine.Prepare();
+        var query = Parser.Parse("største filer", DateTime.Now);
+        Assert.Equal(["b.pdf", "a.pdf"], Names(engine.Search(query, cancellationToken: TestContext.Current.CancellationToken)));
+
+        index.Replace([.. index.Snapshot().Select(file => file.Name == "a.pdf" ? file with { Size = 30 } : file)]);
+
+        Assert.Equal(["a.pdf", "b.pdf"], Names(engine.Search(query, cancellationToken: TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public void The_folder_that_holds_everything_says_nothing() =>
+        Assert.Empty(Search(new FakeFiles().Add(@"Job\a.pdf").Add(@"Job\b.pdf"), "test").Hits); // the user is called "test"
+
+    [Fact]
+    public void The_reason_owns_up_to_a_word_that_is_nowhere()
+    {
+        var hit = Search(new FakeFiles().Add("Kontrakt.pdf").Add("Noter.docx"), "find min kontrakt fra novafikt").Hits[0];
+
+        Assert.Equal("Kontrakt.pdf", hit.Entry.Name);
+        Assert.Equal("Navnet passer, men ikke novafikt", hit.Reason);
+    }
+
+    [Fact]
+    public void Can_be_cancelled()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+
+        Assert.ThrowsAny<OperationCanceledException>(() =>
+            new SearchEngine(new FakeFiles().Add("Kontrakt.pdf").Build()).Search(Parser.Parse("kontrakt", DateTime.Now), 10, source.Token));
+    }
+
+    [Fact]
+    public void Can_be_used_from_many_threads_while_files_change()
+    {
+        var index = new FakeFiles().Add("Kontrakt.pdf").Add("Ferie.pdf").Build();
+        var other = new FakeFiles().Add("Kontrakt.pdf").Add("Kontrakt to.pdf").Add("Budget.xlsx").Build().Snapshot();
+        var first = index.Snapshot();
+        var engine = new SearchEngine(index);
+        var query = Parser.Parse("kontrakt", DateTime.Now);
+
+        Parallel.For(0, 400, i =>
+        {
+            if (i % 10 == 0)
+            {
+                index.Replace(i % 20 == 0 ? other : first);
+            }
+
+            Assert.Equal("Kontrakt.pdf", engine.Search(query, 10, CancellationToken.None).Hits[0].Entry.Name);
+        });
+    }
+}
