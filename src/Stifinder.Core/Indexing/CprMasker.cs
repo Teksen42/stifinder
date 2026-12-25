@@ -216,7 +216,7 @@ public static class CprMasker
         {
             if (i == Split)
             {
-                var gap = ReadGap(text, ref position);
+                var gap = ReadGap(text, ref position, isSplit: true);
                 if (gap.Kind != GapKind.Dash)
                 {
                     return 0;
@@ -251,7 +251,7 @@ public static class CprMasker
         var position = start;
         for (var i = 1; i < Digits; i++)
         {
-            if (i == Split && ReadGap(text, ref position).Kind is not (GapKind.Dash or GapKind.None or GapKind.Space))
+            if (i == Split && ReadGap(text, ref position, isSplit: true).Kind is not (GapKind.Dash or GapKind.None or GapKind.Space))
             {
                 return 0;
             }
@@ -274,7 +274,7 @@ public static class CprMasker
         end = start;
         for (var i = 0; i < Digits; i++)
         {
-            gaps[i] = i == 0 ? default : ReadGap(text, ref end);
+            gaps[i] = i == 0 ? default : ReadGap(text, ref end, i == Split);
             if (end >= text.Length)
             {
                 return false;
@@ -292,7 +292,8 @@ public static class CprMasker
         return true;
     }
 
-    private static Gap ReadGap(string text, ref int position)
+    /// <param name="isSplit">Between the date and the serial number a soft hyphen is the hyphen. Elsewhere it cannot be seen.</param>
+    private static Gap ReadGap(string text, ref int position, bool isSplit)
     {
         var length = 0;
         int spaces = 0, dashes = 0, dots = 0, others = 0;
@@ -306,7 +307,7 @@ public static class CprMasker
                 break;
             }
 
-            if (IsInvisible(c))
+            if (IsInvisible(c) || (c == '\u00AD' && !isSplit))
             {
                 continue;
             }

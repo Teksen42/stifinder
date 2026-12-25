@@ -80,9 +80,17 @@ internal sealed class MaskedText
     private static bool IsBetweenLetters(string text, int i) =>
         i > 0 && char.IsLetter(text[i - 1]) && (i + 1 == text.Length || !char.IsDigit(text[i + 1]));
 
-    /// <summary>PDFs print "fi" and "fl" as one sign, and nobody searches for that sign.</summary>
+    /// <summary>PDFs print "fi" and "fl" as one sign, and nobody searches for that sign. Some of them write å as a ring and an a.</summary>
     private static void AppendLetter(StringBuilder result, char c)
     {
+        const char Ring = '\u02DA';
+        if (c is 'a' or 'A' && result.Length > 0 && (result[^1] == Ring || (result[^1] == ' ' && result.Length > 1 && result[^2] == Ring)))
+        {
+            result.Length -= result[^1] == Ring ? 1 : 2;
+            result.Append(c == 'a' ? 'å' : 'Å');
+            return;
+        }
+
         switch (c)
         {
             case '\uFB00': result.Append("ff"); break;

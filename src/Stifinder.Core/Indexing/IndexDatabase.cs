@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Stifinder.Core.Model;
 using Stifinder.Core.Text;
@@ -35,7 +36,7 @@ internal sealed record StoredFile(
     int Crashes);
 
 /// <summary>A text made ready for the database: packed for showing, normalized for searching. Made on the reading threads, because it takes time.</summary>
-internal sealed class StoredText
+internal sealed partial class StoredText
 {
     private StoredText(byte[] packed, string normalized)
     {
@@ -48,7 +49,7 @@ internal sealed class StoredText
     public string Normalized { get; }
 
     /// <summary>Null when there is no text. Only takes <see cref="MaskedText"/>, so nothing unmasked can get here.</summary>
-    public static StoredText? From(MaskedText text) => text.HasContent ? new StoredText(Pack(text.Value), TextNormalizer.Normalize(text.Value)) : null;
+    public static StoredText? From(MaskedText text) => text.HasContent ? new StoredText(Pack(text.Value), TextNormalizer.Normalize(WithWholeWords(text.Value))) : null;
 
     public static string Unpack(byte[] packed)
     {
@@ -56,6 +57,24 @@ internal sealed class StoredText
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();
     }
+
+    /// <summary>
+    /// Adds the words that are divided at the end of a line once more in one piece. Only for searching: we cannot
+    /// know whether the hyphen belongs there, so the text itself is left alone.
+    /// </summary>
+    private static string WithWholeWords(string text)
+    {
+        var whole = new StringBuilder();
+        foreach (Match word in DividedWord().Matches(text))
+        {
+            whole.Append('\n').Append(word.Groups["start"].ValueSpan).Append(word.Groups["end"].ValueSpan);
+        }
+
+        return whole.Length == 0 ? text : text + whole;
+    }
+
+    [GeneratedRegex(@"(?<start>\p{L}{2,40})[-\u2010\u00AD]\n(?<end>\p{Ll}{2,40})", RegexOptions.ExplicitCapture)]
+    private static partial Regex DividedWord();
 
     private static byte[] Pack(string text)
     {

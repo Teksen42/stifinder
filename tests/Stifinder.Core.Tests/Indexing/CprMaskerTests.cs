@@ -31,6 +31,7 @@ public class CprMaskerTests
     [InlineData("010203\u00A01234")]
     [InlineData("010203\u200B-\u200B1234")] // zero-width spaces
     [InlineData("0102\u200B031234")]
+    [InlineData("0102\u00AD03-1234")]
     [InlineData("010203\u00021234")] // a control character, seen when a font has no name for its hyphen
     [InlineData("010203\uFFFD1234")] // unknown character
     [InlineData("010203--1234")] // en dash in LaTeX
