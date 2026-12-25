@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Stifinder.Core.Model;
@@ -212,24 +213,35 @@ internal sealed partial class NameIndex
                 }
             }
 
-            // Splitting the names is the slow part and can be shared out. Numbering the words cannot.
-            var names = new (List<NameWord> Words, NameDate Date, string? CopyOf)[fresh.Count];
-            Parallel.For(0, fresh.Count, i => names[i] = Read(entries[fresh[i]]));
-            for (var i = 0; i < fresh.Count; i++)
-            {
-                var entry = entries[fresh[i]];
-                var (words, date, copyOf) = names[i];
-                known[entry.Id] = documents[fresh[i]] = new NameDocument(
-                    entry.Path, Ids(words.Select(word => word.Text)), Math.Max(1, words.Count(word => word.IsPart)), date, copyOf);
-            }
+            // Someone who asks one question from the command line waits for all of this, so what can be done at the same
+            // time is. The folders have nothing to do with the names, and splitting the names can be shared out. Numbering
+            // the words cannot.
+            FolderNode[] folders = [];
+            int[] folderOf = [];
+            Parallel.Invoke(
+                () => (folders, folderOf) = ReadFolders(entries),
+                () =>
+                {
+                    var names = new (List<NameWord> Words, NameDate Date, string? CopyOf)[fresh.Count];
+                    Parallel.For(0, fresh.Count, i => names[i] = Read(entries[fresh[i]]));
+                    for (var i = 0; i < fresh.Count; i++)
+                    {
+                        var entry = entries[fresh[i]];
+                        var (words, date, copyOf) = names[i];
+                        known[entry.Id] = documents[fresh[i]] = new NameDocument(entry.Path, Ids(words), Math.Max(1, words.Count(word => word.IsPart)), date, copyOf);
+                    }
+                });
 
             _known = known;
-            var (folders, folderOf) = ReadFolders(entries);
-            var folderWords = folders.Select(folder => folder.HoldsAll ? [] : Ids(folder.Words)).ToArray();
-            JoinWords();
-            return new NameIndex(
-                entries, version, documents, folders, folderOf, FindOriginals(entries, documents, folderOf), byId, _text, _starts,
-                Postings(documents.Length, i => documents[i].Words), Postings(folders.Length, i => folderWords[i]));
+            var folderWords = Array.ConvertAll(folders, folder => folder.HoldsAll ? [] : folder.Words.Select(Id).Distinct().ToArray());
+            int[] originals = [];
+            (int[] Starts, int[] Items) entryPostings = default, folderPostings = default;
+            Parallel.Invoke(
+                JoinWords,
+                () => originals = FindOriginals(entries, documents, folderOf),
+                () => entryPostings = Postings(documents.Length, i => documents[i].Words),
+                () => folderPostings = Postings(folders.Length, i => folderWords[i]));
+            return new NameIndex(entries, version, documents, folders, folderOf, originals, byId, _text, _starts, entryPostings, folderPostings);
         }
 
         private static (List<NameWord> Words, NameDate Date, string? CopyOf) Read(FileEntry entry)
@@ -246,15 +258,30 @@ internal sealed partial class NameIndex
             return (words, NameDate.Read(words), string.IsNullOrEmpty(original) ? null : original);
         }
 
-        private int[] Ids(IEnumerable<string> words) => [.. words.Select(Id).Distinct()];
+        /// <summary>The number of each different word. A name has few, so looking through them is the fastest way to see if one is there.</summary>
+        private int[] Ids(List<NameWord> words)
+        {
+            var ids = new int[words.Count];
+            var count = 0;
+            foreach (var word in words)
+            {
+                var id = Id(word.Text);
+                if (Array.IndexOf(ids, id, 0, count) < 0)
+                {
+                    ids[count++] = id;
+                }
+            }
+
+            return count == ids.Length ? ids : ids[..count];
+        }
 
         private int Id(string word)
         {
-            if (!_ids.TryGetValue(word, out var id))
+            ref var id = ref CollectionsMarshal.GetValueRefOrAddDefault(_ids, word, out var isKnown);
+            if (!isKnown)
             {
                 id = _words.Count;
                 _words.Add(word);
-                _ids.Add(word, id);
             }
 
             return id;

@@ -48,6 +48,8 @@ public class DanishWordsTests
     [InlineData("huslejekontrakt", "hus", "lejekontrakt")] // the longest known ending wins
     [InlineData("eksamensplan", "eksamen", "plan")]
     [InlineData("skattepapirer", "skat", "papir")]
+    [InlineData("elaftale", "el", "aftale")] // two letters are enough when it is a word
+    [InlineData("tvlicens", "tv", "licens")]
     public void Compound_is_split_into_its_two_words(string word, string first, string second)
     {
         var split = DanishWords.SplitCompound(word);
@@ -61,6 +63,8 @@ public class DanishWordsTests
     [InlineData("kontrakt")]
     [InlineData("rapport")]
     [InlineData("password")]
+    [InlineData("italien")]
+    [InlineData("eleven")]
     public void Words_that_are_not_compounds_stay_whole(string word) => Assert.Null(DanishWords.SplitCompound(word));
 
     [Theory]
