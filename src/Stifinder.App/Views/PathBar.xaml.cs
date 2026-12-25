@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Stifinder.App.Text;
 using Stifinder.App.ViewModels;
@@ -40,8 +41,8 @@ internal sealed partial class PathBar : UserControl
 
     private void OnPathBoxLeft(object sender, KeyboardFocusChangedEventArgs e)
     {
-        // Another program in front is not the same as leaving the field.
-        if (e.NewFocus is not null)
+        // Another program in front is not the same as leaving the field, and neither is the field's own menu.
+        if (e.NewFocus is not (null or MenuBase or MenuItem))
         {
             Main.CancelPathCommand.Execute(null);
         }

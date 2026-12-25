@@ -30,7 +30,7 @@
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" t:Enter.IsOn="True"
                             Visibility="{Binding IndexLine, Converter={x:Static c:ShowWhen.Instance}}">
                     <c:Trail Width="76" Height="18" Value="{Binding IndexShare}" VerticalAlignment="Center" />
-                    <TextBlock Style="{StaticResource Caption}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding IndexLine}" AutomationProperties.LiveSetting="Off" />
+                    <TextBlock Style="{StaticResource Caption}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding IndexLine}" />
                 </StackPanel>
             </Grid>
 

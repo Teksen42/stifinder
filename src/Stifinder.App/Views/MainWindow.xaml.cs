@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Stifinder.App.Controls;
 using Stifinder.App.Navigation;
@@ -29,6 +30,7 @@ internal sealed partial class MainWindow : Window
     private Rect _heroPlace;
     private CaptionHit? _captionHit;
     private IInputElement? _beforeQuick;
+    private double _textSize = TextSize.Wanted();
 
     public MainWindow(MainViewModel main, UiStateStore state)
     {
@@ -42,6 +44,7 @@ internal sealed partial class MainWindow : Window
         SourceInitialized += OnSourceInitialized;
         StateChanged += (_, _) => OnStateChanged();
         SizeChanged += (_, _) => Fit();
+        Activated += (_, _) => OnActivated();
         PreviewKeyDown += OnPreviewKeyDown;
         KeyDown += OnKeyDown;
         PreviewMouseDown += OnMouseButton;
@@ -214,17 +217,32 @@ internal sealed partial class MainWindow : Window
         static double Mix(double from, double to, double share) => from + ((to - from) * share);
     }
 
+    /// <summary>Whoever has just asked Windows for bigger text comes back from another window.</summary>
+    private void OnActivated()
+    {
+        if (_textSize != TextSize.Wanted())
+        {
+            _textSize = TextSize.Wanted();
+            Fit();
+        }
+    }
+
+    /// <summary>The width as the content sees it. With bigger text there is room for less.</summary>
+    private double InnerWidth => ActualWidth / TextSize.Current;
+
     private void Fit()
     {
-        SideColumn.Width = new GridLength(ActualWidth < 1000 ? 188 : 222);
-        var room = ActualWidth - SideColumn.Width.Value;
+        TextSize.Use(TextSize.Fit(_textSize, RenderSize, new Size(MinWidth, MinHeight)));
+        WindowChrome.GetWindowChrome(this).CaptionHeight = 52 * TextSize.Current;
+        SideColumn.Width = new GridLength(InnerWidth < 1000 ? 188 : 222);
+        var room = InnerWidth - SideColumn.Width.Value;
         _main.Preview.HasRoom = room >= 820;
         PreviewPanel.Width = PreviewWidth(_state.Current.PreviewWidth ?? room * 0.31);
         PlaceSearch();
     }
 
     /// <summary>The list keeps at least 460, so its names can still be read.</summary>
-    private double PreviewWidth(double wanted) => Math.Clamp(wanted, 260, Math.Max(260, Math.Min(620, ActualWidth - SideColumn.Width.Value - 460)));
+    private double PreviewWidth(double wanted) => Math.Clamp(wanted, 260, Math.Max(260, Math.Min(620, InnerWidth - SideColumn.Width.Value - 460)));
 
     private void OnPreviewResize(object sender, DragDeltaEventArgs e) => PreviewPanel.Width = PreviewWidth(PreviewPanel.Width - e.HorizontalChange);
 

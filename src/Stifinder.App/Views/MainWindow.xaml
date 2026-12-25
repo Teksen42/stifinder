@@ -20,7 +20,7 @@
         <KeyBinding Key="Home" Modifiers="Alt" Command="{Binding GoHomeCommand}" />
         <KeyBinding Key="P" Modifiers="Alt" Command="{Binding Preview.TogglePanelCommand}" />
     </Window.InputBindings>
-    <Grid x:Name="Root" Background="{DynamicResource PaperTint}">
+    <Grid x:Name="Root" Background="{DynamicResource PaperTint}" LayoutTransform="{DynamicResource TextScale}">
         <c:ContourMap x:Name="Map" Height="470" VerticalAlignment="Top">
             <c:ContourMap.OpacityMask>
                 <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,470">
@@ -42,7 +42,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Title bar -->
-            <Button x:Name="Brand" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Margin="12,0,0,0" Height="36" Padding="8,0,12,0" Command="{Binding GoHomeCommand}"
+            <Button x:Name="Brand" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Margin="12,0,0,0" Height="36" Padding="8,0,12,0" Command="{Binding GoHomeCommand}" TabIndex="1"
                     WindowChrome.IsHitTestVisibleInChrome="True" AutomationProperties.Name="Stifinder, gå til Hjem">
                 <StackPanel Orientation="Horizontal">
                     <Canvas Width="20" Height="20">
@@ -59,14 +59,14 @@
                     <ColumnDefinition Width="40" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="2">
                     <Button Style="{StaticResource IconButton}" Content="&#xE72B;" Command="{Binding BackCommand}" ToolTip="Tilbage (Alt+venstre)" AutomationProperties.Name="Tilbage" />
                     <Button Style="{StaticResource IconButton}" Content="&#xE72A;" Command="{Binding ForwardCommand}" ToolTip="Frem (Alt+højre)" AutomationProperties.Name="Frem" />
                     <Button Style="{StaticResource IconButton}" Content="&#xE74A;" Command="{Binding UpCommand}" ToolTip="Op (Alt+op)" AutomationProperties.Name="En mappe op" />
                 </StackPanel>
                 <!-- Where the search field rests when it is not on the front page -->
                 <Border x:Name="DockSpot" Grid.Column="1" Height="36" MaxWidth="600" Margin="14,0,12,0" />
-                <Button Grid.Column="2" Content="&#xE90D;" Command="{Binding Preview.TogglePanelCommand}" ToolTip="Visning (Alt+P)" AutomationProperties.Name="Visning ved siden af filerne"
+                <Button Grid.Column="2" TabIndex="4" Content="&#xE90D;" Command="{Binding Preview.TogglePanelCommand}" ToolTip="Forhåndsvisning (Alt+P)" AutomationProperties.Name="Forhåndsvisning ved siden af filerne"
                         WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding Preview.CanShowPanel, Converter={x:Static c:ShowWhen.Instance}}">
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
@@ -85,9 +85,10 @@
                 </StackPanel>
             </Grid>
 
-            <v:SidebarView x:Name="Side" Grid.Row="1" DataContext="{Binding Sidebar}" />
+            <!-- One stop for Tab, and the arrows go from place to place, so the page is not ten presses away. -->
+            <v:SidebarView x:Name="Side" Grid.Row="1" DataContext="{Binding Sidebar}" KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" TabIndex="5" />
 
-            <Grid x:Name="Pages" Grid.Row="1" Grid.Column="1">
+            <Grid x:Name="Pages" Grid.Row="1" Grid.Column="1" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="6">
                 <v:HomeView x:Name="HomePage" DataContext="{Binding Home}" Visibility="{Binding DataContext.Page, ElementName=Root, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Home}" t:Enter.IsOn="True" />
 
                 <c:GlassCard IsLit="False" Corner="14" Margin="4,2,10,10" Fill="{DynamicResource PanelFill}" Edge="{DynamicResource PanelEdge}"
@@ -123,7 +124,7 @@
                                         </Style>
                                     </v:PreviewSlot.Style>
                                 </v:PreviewSlot>
-                                <Thumb Width="9" Margin="-5,0,0,0" HorizontalAlignment="Left" Cursor="SizeWE" Focusable="False" DragDelta="OnPreviewResize" DragCompleted="OnPreviewResized" AutomationProperties.Name="Bredden på visningen">
+                                <Thumb Width="9" Margin="-5,0,0,0" HorizontalAlignment="Left" Cursor="SizeWE" Focusable="False" DragDelta="OnPreviewResize" DragCompleted="OnPreviewResized" AutomationProperties.Name="Bredden på forhåndsvisningen">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate>
                                     </Thumb.Template>
@@ -135,8 +136,8 @@
             </Grid>
         </Grid>
 
-        <!-- The one search field. Its place is worked out in PlaceSearch. -->
-        <v:SearchField x:Name="Search" DataContext="{Binding Search}" HorizontalAlignment="Left" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True" />
+        <!-- The one search field. Its place is worked out in PlaceSearch. TabIndex puts it where it is seen: in the title bar. -->
+        <v:SearchField x:Name="Search" KeyboardNavigation.TabNavigation="Local" TabIndex="3" DataContext="{Binding Search}" HorizontalAlignment="Left" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True" />
 
         <!-- Space: a quick look at the chosen file. The keyboard stays in the list, so the arrows go on to the next one. -->
         <Grid x:Name="Quick" DataContext="{Binding Preview}" Background="{DynamicResource PaperTint}" WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonDown="OnQuickBackground" KeyboardNavigation.TabNavigation="Cycle"
@@ -164,9 +165,9 @@
         <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="230,0,24,34" CornerRadius="12" Background="{DynamicResource PopFill}" BorderBrush="{DynamicResource PopEdge}" BorderThickness="1"
                 Padding="18,0,8,0" MinHeight="46" DataContext="{Binding Toast}" Visibility="{Binding IsShown, Converter={x:Static c:ShowWhen.Instance}}" t:Enter.IsOn="True">
             <StackPanel Orientation="Horizontal">
-                <TextBlock Style="{StaticResource Body}" FontSize="13.5" Text="{Binding Message}" VerticalAlignment="Center" MaxWidth="560" TextWrapping="Wrap" TextTrimming="None" Margin="0,10" AutomationProperties.LiveSetting="Assertive" />
+                <TextBlock Style="{StaticResource Body}" FontSize="13.5" Text="{Binding Message}" VerticalAlignment="Center" MaxWidth="560" TextWrapping="Wrap" TextTrimming="None" Margin="0,10" AutomationProperties.LiveSetting="Assertive" t:Spoken.On="{Binding Told}" />
                 <Button Style="{StaticResource LinkButton}" Content="{Binding ActionText}" Command="{Binding ActCommand}" Margin="12,0,0,0" VerticalAlignment="Center" Visibility="{Binding ActionText, Converter={x:Static c:ShowWhen.Instance}}" />
-                <Button Style="{StaticResource IconButton}" FontSize="10" Width="30" Height="30" MinHeight="30" Margin="10,0,0,0" Content="&#xE711;" Command="{Binding CloseCommand}" AutomationProperties.Name="Luk beskeden" />
+                <Button Style="{StaticResource IconButton}" FontSize="10" Width="32" Height="32" Margin="10,0,0,0" Content="&#xE711;" Command="{Binding CloseCommand}" AutomationProperties.Name="Luk beskeden" />
             </StackPanel>
         </Border>
     </Grid>

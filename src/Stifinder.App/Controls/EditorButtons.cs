@@ -57,6 +57,7 @@ internal sealed class EditorButtons : StackPanel
             }
 
             var button = new Button { Content = content, Tag = editor.Id, IsTabStop = AreTabStops, ToolTip = $"Åbn i {name}" };
+            System.Windows.Automation.AutomationProperties.SetName(button, $"Åbn i {name}");
             button.SetResourceReference(StyleProperty, ShowNames ? "GlassButton" : "IconButton");
             if (ShowNames)
             {
