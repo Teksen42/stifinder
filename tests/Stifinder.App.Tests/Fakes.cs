@@ -15,11 +15,16 @@ internal static class Make
 
     public static SearchResult Result(string question, params long[] ids) =>
         new(SearchQuery.Empty with { Raw = question }, [.. ids.Select(id => Hit(id))], ids.Length, TimeSpan.FromMilliseconds(3));
+
+    public static SearchResult WithFit(this SearchResult result, double? fit) => result with { Hits = [.. result.Hits.Select(hit => hit with { Fit = fit })] };
 }
 
 internal sealed class FakeSearch : ISmartSearch
 {
     public Dictionary<string, long[]> Local { get; } = [];
+
+    /// <summary>How well the first file answers the question. Null when it does not matter.</summary>
+    public double? Fit { get; set; }
 
     /// <summary>How the questions are understood, when it matters.</summary>
     public SearchQuery? Query { get; set; }
@@ -44,7 +49,7 @@ internal sealed class FakeSearch : ISmartSearch
             gate.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
 
-        var result = Make.Result(question, Local.GetValueOrDefault(question, []));
+        var result = Make.Result(question, Local.GetValueOrDefault(question, [])).WithFit(Fit);
         return Query is null ? result : result with { Query = Query with { Raw = question } };
     }
 

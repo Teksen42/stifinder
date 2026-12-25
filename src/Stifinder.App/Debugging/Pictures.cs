@@ -191,6 +191,21 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Main.Search.Question = "find min kontrakt fra novafikt";
             await Main.Search.EnterAsync();
         });
+        yield return ("passer-ikke", async () =>
+        {
+            _app.Parts!.Services.Keys.Remove();
+            Main.AiHintDismissed = false;
+            Main.Search.Question = "";
+            Main.Search.Question = "find min kontrakt fra fjordværk";
+            await Main.Search.EnterAsync();
+        });
+        yield return ("passer-ikke-claude", async () =>
+        {
+            _app.Parts!.Services.Keys.Save("demo-8K2q");
+            Main.Search.Question = "";
+            Main.Search.Question = "find min kontrakt fra fjordværk";
+            await Main.Search.EnterAsync();
+        });
         yield return ("ingen", async () =>
         {
             Main.Search.Question = "blæksprutte opskrift";

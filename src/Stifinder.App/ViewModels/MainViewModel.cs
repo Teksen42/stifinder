@@ -375,8 +375,11 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
             case Page.Folder when Folder is { Folder: { } path, Error: null } && Crumbs.Count > 0:
                 Preview.Show(new(path, Crumbs[^1].Name, IsFolder: true, FriendlyPath(PathText.Parent(path) ?? path), "Mappe", Folder.StatusText, ""), null, isPicked: false);
                 break;
-            case Page.Search when (Search.Selected ?? Search.Best ?? Search.Hits.FirstOrDefault()) is { } hit:
+            case Page.Search when (Search.Selected ?? Search.Best ?? (Search.FitsBadly ? null : Search.Hits.FirstOrDefault())) is { } hit:
                 Preview.Show(new(hit.Hit.Entry, hit.FolderText), null, Search.IsPicked);
+                break;
+            case Page.Search when Search.Hits.Count > 0:
+                Preview.Show(null, "Vælg en fil for at se den her", isPicked: false);
                 break;
             case Page.Folder or Page.Search:
                 Preview.Show(null, null, isPicked: false);

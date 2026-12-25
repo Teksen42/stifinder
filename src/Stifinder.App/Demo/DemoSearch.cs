@@ -21,18 +21,20 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
     {
         var started = TimeProvider.System.GetTimestamp();
         var query = Understand(question);
-        var hits = new List<SearchHit>();
-        foreach (var entry in index.Snapshot())
+        var hits = Find(mayMiss: false);
+        if (hits.Count == 0 && query.Groups.Count > 1)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (Match(entry, query) is { } hit)
-            {
-                hits.Add(hit);
-            }
+            hits = Find(mayMiss: true);
         }
 
         hits.Sort((a, b) => a.Score == b.Score ? b.Entry.ModifiedUtc.CompareTo(a.Entry.ModifiedUtc) : b.Score.CompareTo(a.Score));
         return new(query, [.. hits.Take(limit)], hits.Count, TimeProvider.System.GetElapsedTime(started));
+
+        List<SearchHit> Find(bool mayMiss)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return [.. index.Snapshot().Select(entry => Match(entry, query, mayMiss)).OfType<SearchHit>()];
+        }
     }
 
     public async Task<SmartAnswer> AskAsync(string question, CancellationToken cancellationToken = default)
@@ -47,6 +49,11 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
         if (result.Hits.Count == 0)
         {
             return new(result, true, null, null, "Claude fandt heller ikke noget, der passer.");
+        }
+
+        if (result.NothingFits)
+        {
+            return new(result, true, "Ingen af filerne nævner det, du spørger om.", null, null);
         }
 
         var best = result.Hits.FirstOrDefault(hit => index.GetText(hit.Entry.Id)?.StartsWith("Ansættelseskontrakt", StringComparison.Ordinal) == true && question.Contains("kontrakt", StringComparison.OrdinalIgnoreCase)) ?? result.Hits[0];
@@ -95,7 +102,8 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
     private static string Original(string question, string word) =>
         question.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(part => TextNormalizer.Normalize(part).Contains(word, StringComparison.Ordinal)) ?? word;
 
-    private SearchHit? Match(FileEntry entry, SearchQuery query)
+    /// <summary>A hit has every word in the question. With <paramref name="mayMiss"/> one word is enough, but then it does not fit well.</summary>
+    private SearchHit? Match(FileEntry entry, SearchQuery query, bool mayMiss)
     {
         if (query.IsEmpty
             || (query.Kinds.Count > 0 && !query.Kinds.Contains(entry.Kind))
@@ -135,12 +143,17 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
                 }
             }
 
-            if (best == 0)
+            if (best == 0 && !mayMiss)
             {
                 return null;
             }
 
             score += best;
+        }
+
+        if (score == 0 && query.Groups.Count > 0)
+        {
+            return null;
         }
 
         var reason = (inName, inText) switch
@@ -150,7 +163,7 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
             (false, true) => "Står i filen",
             _ => query.Groups.Count == 0 ? "Fra den sidste uge" : "Mappen passer",
         };
-        return new(entry, score, Merge(nameSpans), original, Merge(textSpans), reason);
+        return new(entry, score, Merge(nameSpans), original, Merge(textSpans), reason) { Fit = mayMiss ? 0.2 : 1 };
     }
 
     private static bool Mark(MappedText text, string term, List<TextSpan> spans)

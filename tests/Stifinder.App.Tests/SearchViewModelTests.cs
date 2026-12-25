@@ -298,26 +298,155 @@ public sealed class SearchViewModelTests
     });
 
     [Fact]
-    public void Without_a_key_the_hint_is_shown_until_it_is_dismissed() => UiThread.Run(async () =>
+    public void When_nothing_fits_it_is_said_and_the_hits_stay() => UiThread.Run(async () =>
     {
-        _assistant.IsReady = false;
+        _search.Local["a"] = [1, 2];
+        _search.Fit = 0.2;
+        var search = Create();
+
+        search.Question = "a";
+        await search.Idle;
+
+        Assert.True(search.IsUnsure);
+        Assert.False(search.HasBest);
+        Assert.Equal([1, 2], Ids(search));
+
+        _search.Local["ab"] = [1];
+        _search.Fit = 0.9;
+        search.Question = "ab";
+        await search.Idle;
+        Assert.False(search.IsUnsure);
+    });
+
+    [Fact]
+    public void Nothing_fits_is_not_said_in_the_middle_of_a_word() => UiThread.Run(async () =>
+    {
         _search.Local["a"] = [1];
+        _search.Fit = 0.2;
+        var search = new SearchViewModel(_search, _assistant, _host, debounce: TimeSpan.FromMilliseconds(1), calm: TimeSpan.FromSeconds(30));
+
+        search.Question = "a";
+        while (search.Hits.Count == 0)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Assert.False(search.IsUnsure);
+        Assert.False(search.Idle.IsCompleted);
+    });
+
+    [Fact]
+    public void Nothing_fits_is_not_said_while_claude_looks_nor_when_he_has_picked_a_file() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2];
+        _search.Fit = 0.2;
         var answer = _search.Expect("a");
         var search = Create();
         search.Question = "a";
         await search.Idle;
+        Assert.True(search.IsUnsure);
 
         var enter = search.EnterAsync();
-        Assert.False(search.IsThinking);
-        answer.SetResult(new SmartAnswer(Make.Result("a", 1), false, null, null, null));
+        Assert.False(search.IsUnsure);
+        answer.SetResult(new(Make.Result("a", 2, 1).WithFit(0.2), true, "Det er den.", 2, null));
         await enter;
+
+        Assert.False(search.IsUnsure);
+        Assert.Equal(2, search.Best!.Id);
+    });
+
+    [Fact]
+    public void When_claude_picks_nothing_his_reason_is_shown() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2];
+        _search.Fit = 0.2;
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        var enter = search.EnterAsync();
+        answer.SetResult(new(Make.Result("a", 1, 2).WithFit(0.2), true, "Ingen af filerne er en vielsesattest.", null, null));
+        await enter;
+
+        Assert.True(search.IsUnsure);
+        Assert.False(search.HasBest);
+        Assert.Equal("Ingen af filerne er en vielsesattest.", search.LooseExplanation);
+        Assert.False(search.CanAskClaude); // he has just answered
+        Assert.False(search.ShowAiHint);
+    });
+
+    [Fact]
+    public void Nothing_fits_is_said_when_claude_fails() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1];
+        _search.Fit = 0.2;
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        var enter = search.EnterAsync();
+        answer.SetException(new InvalidOperationException("boom"));
+        await enter;
+
+        Assert.True(search.IsUnsure);
+    });
+
+    [Fact]
+    public void Without_hits_the_empty_page_says_it_alone() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [];
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+
+        Assert.True(search.IsEmptyHanded);
+        Assert.False(search.IsUnsure);
+    });
+
+    [Fact]
+    public void Without_a_key_the_hint_about_claude_comes_once_and_only_when_nothing_fits() => UiThread.Run(async () =>
+    {
+        _assistant.IsReady = false;
+        _search.Local["a"] = [1];
+
+        var search = await AskWithoutClaudeAsync(fit: 0.9);
+        Assert.False(search.ShowAiHint);
+        Assert.False(_host.AiHintDismissed);
+
+        search = await AskWithoutClaudeAsync(fit: 0.2);
         Assert.True(search.ShowAiHint);
+        Assert.True(_host.AiHintDismissed);
+
+        search.Question = "ab";
+        await search.Idle;
+        Assert.False(search.ShowAiHint);
+
+        search = await AskWithoutClaudeAsync(fit: 0.2);
+        Assert.False(search.ShowAiHint);
+    });
+
+    [Fact]
+    public void The_hint_about_claude_can_be_closed() => UiThread.Run(async () =>
+    {
+        _assistant.IsReady = false;
+        _search.Local["a"] = [1];
+        var search = await AskWithoutClaudeAsync(fit: 0.2);
 
         search.DismissAiHintCommand.Execute(null);
+
         Assert.False(search.ShowAiHint);
-        Assert.True(_host.AiHintDismissed);
-        Assert.False(Create().ShowAiHint);
     });
+
+    private async Task<SearchViewModel> AskWithoutClaudeAsync(double fit)
+    {
+        _search.Fit = fit;
+        _search.Expect("a").SetResult(new SmartAnswer(Make.Result("a", 1).WithFit(fit), false, null, null, null));
+        var search = Create();
+        search.Question = "a";
+        await search.EnterAsync();
+        Assert.False(search.IsThinking);
+        return search;
+    }
 
     [Fact]
     public void Coming_back_to_a_search_finds_claudes_answer_again() => UiThread.Run(async () =>

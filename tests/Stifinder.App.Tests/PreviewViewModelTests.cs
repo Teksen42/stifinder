@@ -212,6 +212,22 @@ public sealed class PreviewViewModelTests
     });
 
     [Fact]
+    public void The_nearest_file_is_not_shown_as_if_it_were_the_answer() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        var main = setup.Main;
+
+        main.Search.Question = "find min kontrakt fra fjordværk";
+        await main.Search.Idle;
+        Assert.NotEmpty(main.Search.Hits);
+        Assert.Null(main.Preview.Subject);
+        Assert.Equal("Vælg en fil for at se den her", main.Preview.Message);
+
+        main.Search.MoveDown();
+        Assert.Equal(main.Search.Hits[0].Path, main.Preview.Subject?.Path);
+    });
+
+    [Fact]
     public void A_link_in_a_file_is_only_opened_after_a_yes() => UiThread.Run(async () =>
     {
         using var setup = new DemoSetup();
