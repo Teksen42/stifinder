@@ -22,9 +22,9 @@ public sealed class SettingsStore(AppPaths paths)
     {
         lock (_gate)
         {
-            if (!File.Exists(paths.SettingsFile))
+            if (!File.Exists(paths.SettingsFile) && !File.Exists(Copy))
             {
-                return Defaults();
+                return Defaults(); // the first start
             }
 
             if (Read(paths.SettingsFile) is { } settings)
@@ -32,8 +32,9 @@ public sealed class SettingsStore(AppPaths paths)
                 return settings;
             }
 
-            File.Copy(paths.SettingsFile, paths.SettingsFile + ".ødelagt", overwrite: true);
-            if (Read(Copy) is { } copy)
+            var copy = Read(Copy);
+            Repair(copy is not null);
+            if (copy is not null)
             {
                 return copy;
             }
@@ -71,6 +72,26 @@ public sealed class SettingsStore(AppPaths paths)
                 other.Length < folder.Length &&
                 folder.StartsWith(Path.TrimEndingDirectorySeparator(other) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))),
         ];
+    }
+
+    /// <summary>Puts the broken file aside and the copy in its place. The disk may be full, and then it is tried again next time.</summary>
+    private void Repair(bool hasCopy)
+    {
+        try
+        {
+            if (File.Exists(paths.SettingsFile))
+            {
+                File.Copy(paths.SettingsFile, paths.SettingsFile + ".ødelagt", overwrite: true);
+            }
+
+            if (hasCopy)
+            {
+                Write(paths.SettingsFile, File.ReadAllBytes(Copy));
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+        }
     }
 
     /// <summary>Null when the file is missing or is not settings.</summary>

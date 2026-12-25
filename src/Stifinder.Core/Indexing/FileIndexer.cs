@@ -239,16 +239,23 @@ public sealed class FileIndexer : IIndexControl
         _disk.Start(_stop.Token);
     }
 
-    /// <summary>Only one indexer at a time may write to the index.</summary>
+    /// <summary>Only one indexer at a time may write to the index. Null when there is another one.</summary>
     private FileStream? TakeOwnership()
     {
-        try
+        for (var attempt = 1; ; attempt++)
         {
-            return new FileStream(_paths.IndexDatabase + ".laas", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return null;
+            try
+            {
+                return new FileStream(_paths.IndexDatabase + ".laas", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException e) when (e.HResult == SharingViolation)
+            {
+                return null;
+            }
+            catch (UnauthorizedAccessException) when (attempt < 5)
+            {
+                Thread.Sleep(100); // it is also what Windows says while another one is closing the file
+            }
         }
     }
 
@@ -525,6 +532,7 @@ public sealed class FileIndexer : IIndexControl
     }
 
     private const int NoCodec = unchecked((int)0x88982F50); // WINCODEC_ERR_COMPONENTNOTFOUND, for example HEIC without the add-on from the Store
+    private const int SharingViolation = unchecked((int)0x8007_0020);
 
     /// <summary>The file itself is the problem, so trying again will not help.</summary>
     private static bool IsBroken(Exception e) =>

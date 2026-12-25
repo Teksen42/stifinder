@@ -662,6 +662,16 @@ public sealed class FileIndexerTests : IAsyncDisposable
     [Fact]
     public async Task Closing_without_starting_is_fine() => await Index.DisposeAsync();
 
+    /// <summary>Taken for a second one, it would go on quietly with no files, and every search would be empty.</summary>
+    [Fact]
+    public async Task A_data_folder_that_says_no_is_an_error_and_not_a_second_one()
+    {
+        Directory.CreateDirectory(_fixture.Paths.IndexDatabase + ".laas");
+        await using var index = _fixture.Create();
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => index.StartAsync(Token));
+    }
+
     [Fact]
     public async Task A_second_one_only_reads()
     {

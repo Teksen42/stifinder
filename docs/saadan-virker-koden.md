@@ -11,13 +11,13 @@ navnet. De regler, programmet aldrig må bryde, står i [design.md](design.md). 
 
 Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne alle filer, hver gang du søger.
 
-1. [FileIndexer.cs:307](../src/Stifinder.Core/Indexing/FileIndexer.cs#L307) går mapperne igennem med
+1. [FileIndexer.cs:314](../src/Stifinder.Core/Indexing/FileIndexer.cs#L314) går mapperne igennem med
    [FolderScanner.cs:40](../src/Stifinder.Core/Indexing/FolderScanner.cs#L40). Navnene kan findes med det samme, også før teksten er læst.
 2. Hver fil bliver læst i en anden proces, altså et program for sig:
    [ReadingHost.cs:45](../src/Stifinder.Core/Indexing/Reading/ReadingHost.cs#L45). Billeder og skannede sider læses af Windows' egen
    tekstgenkendelse.
 3. CPR-numre bliver til `[CPR]`, før noget gemmes: [MaskedText.cs:25](../src/Stifinder.Core/Indexing/Reading/MaskedText.cs#L25).
-4. [FileIndexer.cs:544](../src/Stifinder.Core/Indexing/FileIndexer.cs#L544) gemmer teksten i databasen. Tabellerne står i
+4. [FileIndexer.cs:552](../src/Stifinder.Core/Indexing/FileIndexer.cs#L552) gemmer teksten i databasen. Tabellerne står i
    [IndexDatabase.cs:104](../src/Stifinder.Core/Indexing/IndexDatabase.cs#L104).
 
 ### Når du skriver

@@ -55,6 +55,31 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal([_temp.Path], settings.IndexedFolders);
         Assert.False(store.AreLost);
         Assert.Equal(broken, File.ReadAllText(paths.SettingsFile + ".ødelagt"));
+        Assert.Equal(File.ReadAllText(paths.SettingsFile + ".kopi"), File.ReadAllText(paths.SettingsFile)); // so there are two good ones again
+    }
+
+    [Fact]
+    public void A_missing_file_is_replaced_by_the_copy()
+    {
+        var paths = new AppPaths(_temp.Path);
+        new SettingsStore(paths).Save(new AppSettings { IndexedFolders = [_temp.Path], ExcludedFolders = [_temp.Combine("privat")] });
+        File.Delete(paths.SettingsFile);
+
+        Assert.Equal([_temp.Combine("privat")], new SettingsStore(paths).Load().ExcludedFolders);
+        Assert.True(File.Exists(paths.SettingsFile));
+    }
+
+    /// <summary>A full disk must not keep the program from starting.</summary>
+    [Fact]
+    public void The_copy_counts_even_when_the_file_cannot_be_repaired()
+    {
+        var paths = new AppPaths(_temp.Path);
+        new SettingsStore(paths).Save(new AppSettings { IndexedFolders = [_temp.Path], ExcludedFolders = [_temp.Combine("privat")] });
+        File.WriteAllText(paths.SettingsFile, "{ ikke json");
+        Directory.CreateDirectory(paths.SettingsFile + ".ødelagt");
+        Directory.CreateDirectory(paths.SettingsFile + ".ny");
+
+        Assert.Equal([_temp.Combine("privat")], new SettingsStore(paths).Load().ExcludedFolders);
     }
 
     [Fact]
