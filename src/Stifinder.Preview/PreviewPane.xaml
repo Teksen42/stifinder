@@ -83,7 +83,7 @@
             </Grid>
 
             <!-- Room for four facts, so the picture above does not jump when the next file has one more. -->
-            <ItemsControl x:Name="Facts" Grid.Row="3" MinHeight="88" Margin="2,6,2,0" Focusable="False" />
+            <ItemsControl x:Name="Facts" Grid.Row="3" MinHeight="88" Margin="2,6,2,0" Focusable="False" ItemContainerStyle="{StaticResource PreviewRow}" />
 
             <Grid Grid.Row="2" Margin="2,4,0,0">
                 <Grid.ColumnDefinitions>

@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -57,6 +58,23 @@ internal static class Ui
         }
 
         Assert.True(condition());
+    }
+
+    /// <summary>The name of everything a screen reader finds from here and down.</summary>
+    public static List<string> SpokenIn(UIElement root)
+    {
+        var names = new List<string>();
+        var waiting = new Stack<AutomationPeer>([UIElementAutomationPeer.CreatePeerForElement(root)]);
+        while (waiting.TryPop(out var peer))
+        {
+            names.Add(peer.GetName() ?? "");
+            foreach (var child in peer.GetChildren() ?? [])
+            {
+                waiting.Push(child);
+            }
+        }
+
+        return names;
     }
 
     public static IEnumerable<T> All<T>(DependencyObject parent)

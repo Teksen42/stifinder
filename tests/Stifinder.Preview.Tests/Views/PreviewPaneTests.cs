@@ -52,6 +52,50 @@ public sealed partial class PreviewPaneTests : IDisposable
         }, width);
     });
 
+    /// <summary>
+    /// From the first user test, 25 December 2026: a screen reader said "CodeLine { Text = ..." and
+    /// "<>z__ReadOnlyArray`1[System.String]", because a row without a name is read as what C# calls it.
+    /// </summary>
+    [Theory]
+    [InlineData("a.cs", "var x = 1;", "Tom linje", "Linjer: 3")]
+    [InlineData("a.txt", "Kære Mette", "Tom linje", "Linjer: 3")]
+    [InlineData("a.md", "Overskrift", "punkt", "Skillelinje", "Vare; Pris")]
+    [InlineData("a.csv", "Vare; Pris", "Mælk; 12", "Tom række")]
+    [InlineData("a.xlsx", "Januar", "Februar", "1; 7")]
+    [InlineData("a.zip", "mappe/brev.txt, 3 byte")]
+    [InlineData("a.pdf", "Side 1", "Side 2", "Sider: 2")]
+    [InlineData("mappe", "ny.txt: i dag kl.")]
+    public Task A_screen_reader_hears_the_text_and_not_the_code(string name, params string[] expected) => Ui.RunAsync(async () =>
+    {
+        var path = _folder.Combine(name);
+        _ = name switch
+        {
+            "a.cs" => _folder.Write(name, "var x = 1;\n\nx++;"),
+            "a.txt" => _folder.Write(name, "Kære Mette\n\nVandhanen drypper."),
+            "a.md" => _folder.Write(name, "# Overskrift\n\n- punkt\n\n---\n\n| Vare | Pris |\n|---|---|\n| Mælk | 12 |\n"),
+            "a.csv" => _folder.Write(name, "Vare;Pris\nMælk;12\n;\nBrød;30\n"),
+            "a.xlsx" => OfficeFiles.Excel(path, ("Januar", "<row r=\"1\"><c r=\"A1\"><v>7</v></c></row>"), ("Februar", "<row r=\"1\"><c r=\"A1\"><v>8</v></c></row>")),
+            "a.zip" => OfficeFiles.Zip(path, ("mappe/brev.txt", "hej")),
+            "a.pdf" => SampleFiles.Pdf(path, "en", "to"),
+            _ => _folder.Write("mappe/ny.txt", "x"),
+        };
+        foreach (var width in new[] { 300, 1000 }) // the facts are one list when it is narrow, and another when it is wide
+        {
+            await Ui.WithPaneAsync(path, pane =>
+            {
+                var names = Ui.SpokenIn(pane);
+                Assert.DoesNotContain(names, spoken => spoken.Contains(" { ", StringComparison.Ordinal) || spoken.Contains('`', StringComparison.Ordinal) || spoken.Contains("Stifinder.", StringComparison.Ordinal) || spoken.Contains("System.", StringComparison.Ordinal));
+                Assert.Contains(names, spoken => spoken.StartsWith("Ændret: i dag kl.", StringComparison.Ordinal));
+                foreach (var text in expected)
+                {
+                    Assert.True(names.Exists(spoken => spoken.StartsWith(text, StringComparison.Ordinal)), $"Ingen siger \"{text}\", men: {string.Join(" | ", names)}");
+                }
+
+                return Task.CompletedTask;
+            }, width);
+        }
+    });
+
     [Fact]
     public Task Every_kind_can_be_shown_after_each_other_and_none_is_locked() => Ui.RunAsync(async () =>
     {
