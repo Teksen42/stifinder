@@ -6,7 +6,10 @@ using Stifinder.Core.Settings;
 
 namespace Stifinder.Core.Evaluation;
 
-/// <param name="Part">"udvikling" for the questions the search is tuned on, "test" for the ones that are kept apart.</param>
+/// <param name="Part">
+/// "udvikling" for the questions the first version was tuned on, "test" for the ones that were kept apart from it. Both
+/// have been tuned on since, so neither says how good the search is on questions nobody has seen.
+/// </param>
 /// <param name="Answers">Full paths. Any of them is a right answer.</param>
 public sealed record EvalQuestion(string Id, string Part, string Category, string Question, IReadOnlyList<string> Answers);
 
@@ -52,11 +55,15 @@ public sealed class EvalSet
             .. questions.Spoergsmaal.Select(question => new EvalQuestion(
                 question.Id, question.Del, question.Kategori, question.Spoergsmaal, [.. question.Svar.Select(answer => Path.Combine(tree.Rod, answer))])),
         ];
+        Unanswerable = questions.UdenSvar ?? [];
     }
 
     public IReadOnlyList<FileEntry> Files { get; }
 
     public IReadOnlyList<EvalQuestion> Questions { get; }
+
+    /// <summary>Questions that none of the files answers, to see whether the search says so.</summary>
+    public IReadOnlyList<string> Unanswerable { get; }
 
     /// <summary>A clock that stands still at the moment the questions are asked.</summary>
     public TimeProvider Time { get; }
@@ -84,7 +91,7 @@ public sealed class EvalSet
 
     private sealed record TreeEntry(string Mappe, string Navn, bool ErMappe, DateTime Aendret, long Stoerrelse, string? Tekst);
 
-    private sealed record QuestionFile([property: JsonPropertyName("spoergsmaal")] List<QuestionEntry> Spoergsmaal);
+    private sealed record QuestionFile([property: JsonPropertyName("spoergsmaal")] List<QuestionEntry> Spoergsmaal, List<string>? UdenSvar);
 
     private sealed record QuestionEntry(string Id, string Del, string Kategori, string Spoergsmaal, List<string> Svar);
 
