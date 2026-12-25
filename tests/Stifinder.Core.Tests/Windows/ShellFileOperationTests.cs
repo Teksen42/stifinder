@@ -8,6 +8,7 @@ namespace Stifinder.Core.Tests.Windows;
 /// </summary>
 public sealed class ShellFileOperationTests : IDisposable
 {
+    private const int SharingViolation = unchecked((int)0x80070020);
     private readonly TempFolder _temp = new();
     private readonly ShellFileOperation _shell = new();
 
@@ -121,6 +122,29 @@ public sealed class ShellFileOperationTests : IDisposable
 
         Assert.Equal("langt nede", File.ReadAllText(_temp.Combine(@"mål\a.txt")));
         Assert.Equal("op", File.ReadAllText(Path.Combine(deep, "b.txt")));
+    }
+
+    /// <summary>
+    /// Windows' copying has its own numbers for its errors, so this must be the real one. The number goes along in the
+    /// error, because others, such as the tidying, choose their own words from it.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(FileOperation.Copy), false)]
+    [InlineData(nameof(FileOperation.Move), false)]
+    [InlineData(nameof(FileOperation.Copy), true)]
+    [InlineData(nameof(FileOperation.Move), true)]
+    public void A_file_open_in_another_program_is_said_to_be_open(string operation, bool inFolder)
+    {
+        var file = _temp.Write(@"mappe\åben.txt", "x");
+        var target = Directory.CreateDirectory(_temp.Combine("mål")).FullName;
+        var item = inFolder ? _temp.Combine("mappe") : file;
+        using var open = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var error = Assert.ThrowsAny<IOException>(() => _shell.Run(new(Enum.Parse<FileOperation>(operation), [item], target, Silent: true)));
+
+        Assert.Equal(SharingViolation, error.HResult);
+        Assert.Equal(inFolder ? "Noget i \"mappe\" er åbent i et andet program. Luk det, og prøv igen." : "\"åben.txt\" er åben i et andet program. Luk den, og prøv igen.", error.Message);
+        Assert.True(File.Exists(file));
     }
 
     [Fact]

@@ -199,6 +199,25 @@ public sealed class PreviewPaneTests : IDisposable
     });
 
     [Fact]
+    public Task A_slow_file_says_that_it_is_being_read() => Ui.RunAsync(async () =>
+    {
+        var files = new Slow();
+        var path = _folder.Write("a.ukendt-endelse", "Vandhanen drypper.");
+        await Ui.WithPaneAsync(null, async pane =>
+        {
+            pane.Path = path;
+            await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Læser filen", StringComparison.Ordinal));
+            Assert.Contains("a.ukendt-endelse", Ui.TextOf(pane), StringComparison.Ordinal);
+            Assert.Contains(Ui.All<ProgressBar>(pane), bar => bar is { IsVisible: true, IsIndeterminate: true, ActualHeight: > 0 });
+
+            files.Go.Set();
+            await Ui.SettleAsync(pane);
+            await Ui.WaitForAsync(() => !Ui.TextOf(pane).Contains("Læser filen", StringComparison.Ordinal));
+            Assert.DoesNotContain(Ui.All<ProgressBar>(pane), bar => bar.IsVisible);
+        }, files: files);
+    });
+
+    [Fact]
     public Task Playing_stops_and_lets_go_when_another_file_is_chosen() => Ui.RunAsync(async () =>
     {
         var sound = SampleFiles.Sound(_folder.Combine("a.wav"), 30);
@@ -277,6 +296,22 @@ public sealed class PreviewPaneTests : IDisposable
         catch (IOException)
         {
             return false;
+        }
+    }
+
+    /// <summary>A drive that is only just waking up.</summary>
+    private sealed class Slow : IPreviewFiles
+    {
+        private readonly DiskFiles _disk = new();
+
+        public ManualResetEventSlim Go { get; } = new();
+
+        public PreviewItem? Look(string path) => _disk.Look(path);
+
+        public Stream OpenRead(string path)
+        {
+            Go.Wait(TimeSpan.FromSeconds(10));
+            return _disk.OpenRead(path);
         }
     }
 

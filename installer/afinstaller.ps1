@@ -14,8 +14,16 @@ param(
 
 . (Join-Path $PSScriptRoot 'faelles.ps1')
 
+# The program as the installation left it. Anything else by that name is not started.
+function Test-VoresProgram([string]$Program) {
+    $mappe = Split-Path $Program -Parent
+    $liste = Read-Filliste $mappe
+    if ($null -eq $liste) { return $false }
+    return @($liste.Filer | Where-Object { $_.Sti -eq 'Stifinder.exe' -and (Get-Nu $mappe $_.Sti) -eq $_.Aftryk }).Count -eq 1
+}
+
 function Remove-Menu([string]$Program) {
-    if (Test-Path -LiteralPath $Program) { [void](Invoke-Stifinder $Program '--fjern-menu') }
+    if (Test-VoresProgram $Program) { [void](Invoke-Stifinder $Program '--fjern-menu') }
 
     # The program normally does it. This is for when it is gone or will not start.
     $klasser = [Microsoft.Win32.Registry]::CurrentUser
@@ -57,9 +65,12 @@ try {
     if ($Proev) { Write-Host '  Prøve: intet bliver ændret.' -ForegroundColor Cyan }
     Write-Host ''
 
-    if (-not $Maalmappe) { $Maalmappe = $StandardMappe }
-    $Maalmappe = [IO.Path]::GetFullPath($Maalmappe).TrimEnd('\')
+    $Maalmappe = Get-Maalmappe $Maalmappe $StandardMappe
     $Program = Join-Path $Maalmappe 'Stifinder.exe'
+    if (-not (Test-VoresMappe $Maalmappe)) {
+        throw "$(Get-Afvisning $Maalmappe) Er det alligevel Stifinder, så slet eller omdøb selv mappen, og kør Afinstaller.cmd igen for at få ryddet resten op."
+    }
+
     if (-not $Proev -and (Test-PrivatKopi)) {
         throw 'Afinstallationen er startet inde fra et andet program, som har sin egen kopi af Windows'' indstillinger. Dobbeltklik på Afinstaller.cmd i stedet.'
     }
@@ -91,9 +102,8 @@ try {
     }
 
     if (Test-Path -LiteralPath $Maalmappe) {
-        if (-not (Test-VoresMappe $Maalmappe)) { throw "Mappen $Maalmappe indeholder noget andet end Stifinder. Den er ikke rørt." }
         Invoke-Trin "fjerne programmet i $Maalmappe" {
-            Remove-Item -LiteralPath $Maalmappe -Recurse -Force
+            Remove-Program $Maalmappe
             Write-Ok 'Programmet er fjernet'
         }
     }
@@ -104,10 +114,8 @@ try {
         Write-Trin "I $data ligger søgeindekset, dine indstillinger, din nøgle til Claude og historikken over oprydninger."
         Write-Trin 'Sletter du det, kan gamle oprydninger ikke længere fortrydes. Dine egne filer røres ikke.'
         if (Read-JaNej 'Skal det også slettes?' $false) {
-            $kendt = @('indeks.db', 'indstillinger.json', 'noegle.bin', 'oprydninger', 'log.txt') | Where-Object { Test-Path -LiteralPath (Join-Path $data $_) }
-            if (@($kendt).Count -eq 0) { throw "Mappen $data ligner ikke Stifinders. Den er ikke rørt." }
-            Invoke-Trin "slette $data" {
-                Remove-Item -LiteralPath $data -Recurse -Force
+            Invoke-Trin "slette Stifinders egne filer i $data" {
+                Remove-Data $data
                 Write-Ok 'Indeks og indstillinger er slettet'
             }
         }
