@@ -2,6 +2,7 @@ using Stifinder.Core.Evaluation;
 using Stifinder.Core.Model;
 using Stifinder.Core.Search;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Tests.Indexing;
 
 namespace Stifinder.Core.Tests.Search;
 
@@ -214,25 +215,32 @@ public class SmartSearchTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Create().AskAsync("kontrakt", source.Token));
     }
 
-    [Fact]
-    public async Task A_cpr_number_never_leaves_the_computer()
+    [Theory]
+    [MemberData(nameof(CprSpellings.Always), MemberType = typeof(CprSpellings))]
+    [MemberData(nameof(CprSpellings.WhenSent), MemberType = typeof(CprSpellings))]
+    public async Task A_cpr_number_never_leaves_the_computer(string number)
     {
-        var index = new FakeFiles().Add("Kontrakt 010203-1234.pdf", text: "Kontrakt").Build();
+        var entry = new FileEntry(
+            1, $@"C:\Sager\{number}\Kontrakt {number}.pdf", $"Kontrakt {number}.pdf", $@"C:\Sager\{number}", "pdf", FileKind.Pdf, 10, DateTime.UnixEpoch, DateTime.UnixEpoch, ContentState.Indexed);
+        var index = new InMemoryFileIndex([entry], new Dictionary<long, string> { [1] = $"Kontrakt med {number}, og så videre" });
         _settings = new AppSettings { AiMaySeeExcerpts = true };
         _assistant.Interpret = Read("kontrakt");
         _assistant.Rank = candidates => new RankedAnswer([1], 1, "");
 
-        var answer = await Create(index).AskAsync("kontrakt 010203-1234", Token);
+        var answer = await Create(index).AskAsync($"kontrakt {number}", Token);
 
         Assert.True(answer.UsedAi);
         Assert.Equal(["kontrakt", "kontrakt"], _assistant.Questions);
-        Assert.DoesNotContain("1234", Assert.Single(_assistant.Candidates).Name, StringComparison.Ordinal);
+        var sent = Assert.Single(_assistant.Candidates);
+        Assert.Equal(("Kontrakt [CPR].pdf", @"C:\Sager\[CPR]"), (sent.Name, sent.Folder));
+        Assert.Contains("[CPR], og så videre", sent.Excerpt, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("")]
     [InlineData("  ")]
     [InlineData("010203-1234")]
+    [InlineData("01-02-2003\u20111234")]
     public async Task Nothing_to_ask_about_means_no_call(string question)
     {
         await Create().AskAsync(question, Token);

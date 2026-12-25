@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using Stifinder.Core.Ai;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Text;
 
 namespace Stifinder.Core.Tidy;
@@ -37,7 +37,7 @@ internal static class FolderNames
     /// </summary>
     public static string? Clean(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 200 || CprNumbers.In(raw))
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 200 || CprMasker.IsIn(raw))
         {
             return null;
         }

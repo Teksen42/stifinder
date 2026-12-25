@@ -1,4 +1,6 @@
 using Stifinder.Core.Model;
+using Stifinder.Core.Tests.Indexing;
+using Stifinder.Core.Tidy;
 
 namespace Stifinder.Core.Tests.Tidy;
 
@@ -48,16 +50,32 @@ public sealed class TidyAiPlanTests : IDisposable
         Assert.Equal((FileKind.Pdf, new FileInfo(Path.Combine(_h.Root, "aftale.pdf")).Length, new DateOnly(2026, 12, 15)), (sent.Kind, sent.Size, sent.Modified));
     }
 
+    [Theory]
+    [MemberData(nameof(CprSpellings.Always), MemberType = typeof(CprSpellings))]
+    [MemberData(nameof(CprSpellings.WhenSent), MemberType = typeof(CprSpellings))]
+    public async Task The_sorter_never_hands_over_a_cpr_number(string number)
+    {
+        var secret = new LooseFile("x", $"Lønseddel {number}.pdf", FileKind.Pdf, 1, TidyHarness.Now, false, true, true);
+        var sorting = await AiSorter.SortAsync(
+            _h.Assistant, $"Papirer {number}", [secret, secret with { Name = "ferie.jpg" }], [$"Alma {number}", "Studie"], TestContext.Current.CancellationToken);
+
+        var (folder, files, existing) = Assert.Single(_h.Assistant.Asked);
+        Assert.Equal("Papirer [CPR]", folder);
+        Assert.Equal(["ferie.jpg"], files.Select(file => file.Name));
+        Assert.Equal(["Studie"], existing);
+        Assert.Equal([secret], sorting.Left);
+    }
+
     [Fact]
     public async Task A_name_with_a_cpr_number_is_sorted_on_the_computer()
     {
-        _h.AddAll("Lønseddel 000000-0000.pdf", "Lønseddel 0000000000.pdf", "a.jpg", "b.jpg");
+        _h.AddAll("Lønseddel 010203-1234.pdf", "Lønseddel 01.02.03 1234.pdf", "a.jpg", "b.jpg");
         _h.Assistant.Answer = (_, _) => Suggest(("a.jpg", "Ferie"), ("b.jpg", "Ferie"));
 
         var plan = await _h.Plan(useAi: true);
 
         Assert.Equal(["a.jpg", "b.jpg"], _h.Assistant.Asked.Single().Files.Select(file => file.Name).Order(StringComparer.Ordinal));
-        Assert.Equal("Dokumenter", plan.Moves()["Lønseddel 000000-0000.pdf"]);
+        Assert.Equal("Dokumenter", plan.Moves()["Lønseddel 010203-1234.pdf"]);
         Assert.Equal("Ferie", plan.Moves()["a.jpg"]);
     }
 

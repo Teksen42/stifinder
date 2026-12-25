@@ -1,3 +1,4 @@
+using Stifinder.Core.Tests.Indexing;
 using Stifinder.Core.Tidy;
 
 namespace Stifinder.Core.Tests.Tidy;
@@ -32,8 +33,12 @@ public sealed class FolderNamesTests
     [InlineData("LPT9 ")]
     [InlineData("$Recycle.Bin")]
     [InlineData("---")]
-    [InlineData("000000-0000")]
     public void A_name_that_cannot_be_trusted_is_dropped(string? raw) => Assert.Null(FolderNames.Clean(raw));
+
+    [Theory]
+    [MemberData(nameof(CprSpellings.Always), MemberType = typeof(CprSpellings))]
+    [MemberData(nameof(CprSpellings.WhenSent), MemberType = typeof(CprSpellings))]
+    public void A_name_with_a_cpr_number_is_dropped(string number) => Assert.Null(FolderNames.Clean("Alma " + number));
 
     [Fact]
     public void A_long_name_is_cut_at_a_word_and_an_absurd_one_is_dropped()

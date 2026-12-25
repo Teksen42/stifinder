@@ -3,6 +3,7 @@ using System.Text.Json;
 using Anthropic;
 using Anthropic.Exceptions;
 using Anthropic.Models.Messages;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
 
@@ -116,7 +117,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
         ArgumentNullException.ThrowIfNull(folderName);
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(existingFolders);
-        IReadOnlyList<TidyFile> shown = [.. files.Where(file => !CprNumbers.In(file.Name))];
+        IReadOnlyList<TidyFile> shown = [.. files.Where(file => !CprMasker.IsIn(file.Name))];
         if (shown.Count == 0)
         {
             return new TidySuggestion([], "");
@@ -124,7 +125,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
 
         // The answer holds a number per file, so it grows slowly. The rest is room for thinking.
         var maxTokens = Math.Min(16_000, 4_000 + (shown.Count * 10));
-        var input = Prompts.TidyInput(folderName, shown, [.. existingFolders.Where(name => !CprNumbers.In(name))]);
+        var input = Prompts.TidyInput(folderName, shown, [.. existingFolders.Where(name => !CprMasker.IsIn(name))]);
         var answer = await AskAsync<TidyAnswer>(Prompts.Tidy, input, Prompts.TidySchema, maxTokens, TimeSpan.FromSeconds(90), cancellationToken).ConfigureAwait(false);
 
         var moves = new List<TidySuggestedMove>();
