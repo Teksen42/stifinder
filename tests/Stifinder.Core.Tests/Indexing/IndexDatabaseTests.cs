@@ -287,7 +287,7 @@ public sealed class IndexDatabaseTests : IDisposable
     [Theory]
     [InlineData(0)] // the header
     [InlineData(5000)] // a page in the middle
-    public void A_damaged_database_is_set_aside(int damageAt)
+    public void A_damaged_database_is_thrown_away_and_made_again(int damageAt)
     {
         using (var database = With([.. Enumerable.Range(0, 200).Select(i => "tekst nummer " + i)]))
         {
@@ -306,11 +306,13 @@ public sealed class IndexDatabaseTests : IDisposable
         Assert.Empty(again.Load());
         Save(again, 1, "ny");
         Assert.Equal([1], Search(again, "ny"));
-        Assert.True(File.Exists(DatabasePath + ".ødelagt"));
+
+        // Nothing is left behind, for it has the text of the user's files.
+        Assert.Equal([DatabasePath], Directory.GetFiles(Path.GetDirectoryName(DatabasePath)!, "indeks.db*").Where(file => file[DatabasePath.Length..] is not ("-wal" or "-shm")));
     }
 
     [Fact]
-    public void A_file_that_is_no_database_is_set_aside()
+    public void A_file_that_is_no_database_is_replaced()
     {
         _folder.Write("indeks.db", string.Concat(Enumerable.Repeat("det her er ikke en database ", 1000)));
 
@@ -339,7 +341,6 @@ public sealed class IndexDatabaseTests : IDisposable
 
         Assert.True(database.StartedOver);
         Assert.Empty(database.Load());
-        Assert.False(File.Exists(DatabasePath + ".ødelagt"));
     }
 
     [Fact]

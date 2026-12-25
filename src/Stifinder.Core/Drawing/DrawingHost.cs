@@ -73,6 +73,12 @@ public sealed class DrawingHost : IDisposable
     private const int JobsBeforeRenewal = 2000;
     private const int Attempts = 2;
 
+    /// <summary>
+    /// The window sets a place aside for every page, so the number is memory in the window itself. Windows counts about a
+    /// million pages in the time a file gets, so a number above this was not counted in a file.
+    /// </summary>
+    internal const int MostPages = 5_000_000;
+
     private readonly string? _program;
     private readonly DrawingLimits _limits;
     private readonly SemaphoreSlim _turn = new(1, 1);
@@ -128,13 +134,16 @@ public sealed class DrawingHost : IDisposable
     /// <exception cref="DrawingException">There are no pages to show.</exception>
     public Task<PdfOutline> OpenPdfAsync(string path, CancellationToken cancellationToken) => AskAsync(
         new DrawingRequest(DrawingKind.PdfOpen, path) { Width = 1, Height = 1, KeepInMemory = _limits.KeepInMemory },
-        reply =>
-        {
-            var pages = reply.Numbers is [>= 1 and <= int.MaxValue and var count, ..] ? (int)count : throw new DrawingException(DrawingProblem.Broken);
-            var heights = reply.Numbers.Skip(1).Select(height => double.IsFinite(height) ? Math.Clamp(height, 0.05, 20) : 1.414).ToArray();
-            return heights.Length > 0 ? new PdfOutline(pages, heights) : throw new DrawingException(DrawingProblem.Broken);
-        },
+        Outline,
         cancellationToken);
+
+    /// <summary>What the process said about a PDF, held to what a file can be.</summary>
+    internal static PdfOutline Outline(DrawingReply reply)
+    {
+        var pages = reply.Numbers is [>= 1 and <= MostPages and var count, ..] ? (int)count : throw new DrawingException(DrawingProblem.Broken);
+        var heights = reply.Numbers.Skip(1).Select(height => double.IsFinite(height) ? Math.Clamp(height, 0.05, 20) : 1.414).ToArray();
+        return heights.Length > 0 ? new PdfOutline(pages, heights) : throw new DrawingException(DrawingProblem.Broken);
+    }
 
     /// <param name="use">Gets the width, the height and the pixels, four bytes each from the top. They are only there until it returns.</param>
     /// <exception cref="DrawingException">The page cannot be drawn.</exception>

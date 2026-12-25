@@ -2,13 +2,21 @@ using System.Text.Json;
 
 namespace Stifinder.Core.Settings;
 
-/// <summary>Reads and writes the settings as JSON. The API key is not here; it is encrypted in a file of its own.</summary>
+/// <summary>
+/// Reads and writes the settings as JSON. The API key is not here; it is encrypted in a file of its own. There is a copy of
+/// the settings, because they say which folders are held out, and that must not be forgotten when a file breaks.
+/// </summary>
 public sealed class SettingsStore(AppPaths paths)
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     private readonly Lock _gate = new();
 
+    private string Copy => paths.SettingsFile + ".kopi";
+
     public event EventHandler<AppSettings>? Saved;
+
+    /// <summary>True when the settings on the disk could not be read, and neither could the copy, so the user starts over.</summary>
+    public bool AreLost { get; private set; }
 
     public AppSettings Load()
     {
@@ -19,16 +27,19 @@ public sealed class SettingsStore(AppPaths paths)
                 return Defaults();
             }
 
-            try
+            if (Read(paths.SettingsFile) is { } settings)
             {
-                var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(paths.SettingsFile), Json);
-                return settings is null || settings.IndexedFolders.Count == 0 ? (settings ?? new()) with { IndexedFolders = DefaultFolders() } : settings;
+                return settings;
             }
-            catch (JsonException)
+
+            File.Copy(paths.SettingsFile, paths.SettingsFile + ".ødelagt", overwrite: true);
+            if (Read(Copy) is { } copy)
             {
-                File.Copy(paths.SettingsFile, paths.SettingsFile + ".ødelagt", overwrite: true);
-                return Defaults();
+                return copy;
             }
+
+            AreLost = true;
+            return Defaults() with { AiEnabled = false };
         }
     }
 
@@ -36,10 +47,10 @@ public sealed class SettingsStore(AppPaths paths)
     {
         lock (_gate)
         {
-            // Write next to the file and swap, so a crash never leaves half a file.
-            var temporary = paths.SettingsFile + ".ny";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(settings, Json));
-            File.Move(temporary, paths.SettingsFile, overwrite: true);
+            var content = JsonSerializer.SerializeToUtf8Bytes(settings, Json);
+            Write(Copy, content);
+            Write(paths.SettingsFile, content);
+            AreLost = false;
         }
 
         Saved?.Invoke(this, settings);
@@ -60,6 +71,37 @@ public sealed class SettingsStore(AppPaths paths)
                 other.Length < folder.Length &&
                 folder.StartsWith(Path.TrimEndingDirectorySeparator(other) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))),
         ];
+    }
+
+    /// <summary>Null when the file is missing or is not settings.</summary>
+    private static AppSettings? Read(string file)
+    {
+        try
+        {
+            return (File.Exists(file) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(file), Json) : null) switch
+            {
+                null or { IndexedFolders: null } or { ExcludedFolders: null } => null,
+                { IndexedFolders.Count: 0 } settings => settings with { IndexedFolders = DefaultFolders() },
+                var settings => settings,
+            };
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Writes next to the file, waits until the disk has it, and swaps. So a power cut never leaves half a file.</summary>
+    private static void Write(string file, byte[] content)
+    {
+        var temporary = file + ".ny";
+        using (var stream = File.Create(temporary))
+        {
+            stream.Write(content);
+            stream.Flush(flushToDisk: true);
+        }
+
+        File.Move(temporary, file, overwrite: true);
     }
 
     private static IReadOnlyList<string> DefaultFolders() =>

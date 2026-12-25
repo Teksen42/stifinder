@@ -48,7 +48,7 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 ### Når du trykker Enter
 
 [SearchViewModel.cs:146](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L146) åbner den fil, du har valgt, gennem
-[MainViewModel.cs:141](../src/Stifinder.App/ViewModels/MainViewModel.cs#L141). Har du ikke valgt en, spørger den
+[MainViewModel.cs:160](../src/Stifinder.App/ViewModels/MainViewModel.cs#L160). Har du ikke valgt en, spørger den
 [SmartSearch.cs:32](../src/Stifinder.Core/Search/SmartSearch.cs#L32). Uden en nøgle til Claude får du det lokale svar. Med en
 nøgle bliver Claude spurgt to gange: først "hvad mener brugeren?", så "hvilken af de her højst 40 filer er det?". Det sker i
 [SmartSearch.cs:70](../src/Stifinder.Core/Search/SmartSearch.cs#L70).

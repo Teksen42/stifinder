@@ -32,16 +32,56 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal([_temp.Path], again.IndexedFolders);
     }
 
+    /// <summary>
+    /// The settings say which folders are held out. Losing them quietly would read those folders, and could send the names
+    /// of the files in them to Claude.
+    /// </summary>
+    [Theory]
+    [InlineData("{ ikke json")]
+    [InlineData("")]
+    [InlineData("\0\0\0\0")]
+    [InlineData("null")]
+    [InlineData("{\"IndexedFolders\":null}")]
+    public void A_broken_file_is_replaced_by_the_copy(string broken)
+    {
+        var paths = new AppPaths(_temp.Path);
+        new SettingsStore(paths).Save(new AppSettings { IndexedFolders = [_temp.Path], ExcludedFolders = [_temp.Combine("privat")] });
+        File.WriteAllText(paths.SettingsFile, broken);
+
+        var store = new SettingsStore(paths);
+        var settings = store.Load();
+
+        Assert.Equal([_temp.Combine("privat")], settings.ExcludedFolders);
+        Assert.Equal([_temp.Path], settings.IndexedFolders);
+        Assert.False(store.AreLost);
+        Assert.Equal(broken, File.ReadAllText(paths.SettingsFile + ".ødelagt"));
+    }
+
     [Fact]
-    public void A_broken_file_gives_defaults_and_is_kept_for_inspection()
+    public void When_the_copy_is_broken_too_claude_is_off_and_it_can_be_told()
     {
         var paths = new AppPaths(_temp.Path);
         File.WriteAllText(paths.SettingsFile, "{ ikke json");
+        File.WriteAllText(paths.SettingsFile + ".kopi", "heller ikke");
 
-        var settings = new SettingsStore(paths).Load();
+        var store = new SettingsStore(paths);
+        var settings = store.Load();
 
         Assert.NotEmpty(settings.IndexedFolders);
-        Assert.True(File.Exists(paths.SettingsFile + ".ødelagt"));
+        Assert.False(settings.AiEnabled);
+        Assert.True(store.AreLost);
+
+        store.Save(settings with { AiEnabled = true });
+        Assert.False(store.AreLost);
+        Assert.True(store.Load().AiEnabled);
+    }
+
+    [Fact]
+    public void The_first_start_has_lost_nothing()
+    {
+        var store = new SettingsStore(new AppPaths(_temp.Path));
+        Assert.True(store.Load().AiEnabled);
+        Assert.False(store.AreLost);
     }
 
     [Fact]

@@ -110,6 +110,25 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         Start(arguments);
     }
 
+    /// <summary>Says so when something is broken. Otherwise every search would just be empty, as if the files were gone.</summary>
+    public async Task StartIndexAsync()
+    {
+        if (_parts.Services.Settings.AreLost)
+        {
+            Tell("Dine indstillinger kunne ikke læses og er sat tilbage. Se efter, hvilke mapper der er med.", "Se efter", () => Go(Location.Settings));
+        }
+
+        try
+        {
+            await Task.Run(() => _parts.Services.Index.StartAsync());
+        }
+        catch (Exception e)
+        {
+            Log.Error("Indekset", e);
+            Tell("Søgningen kunne ikke starte. Se efter, om disken er fuld, og åbn Stifinder igen.");
+        }
+    }
+
     /// <summary>What a start asks for, also when a second start hands its arguments over.</summary>
     public void Start(StartArguments arguments)
     {
