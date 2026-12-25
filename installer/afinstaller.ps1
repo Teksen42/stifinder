@@ -20,6 +20,15 @@ function Remove-Menu([string]$Program) {
     # The program normally does it. This is for when it is gone or will not start.
     $klasser = [Microsoft.Win32.Registry]::CurrentUser
     foreach ($noegle in @(Get-MenuNoegler)) { $klasser.DeleteSubKeyTree($noegle, $false) }
+    $sti = 'Software\Classes\VSCodeContextMenu'
+    $vsCode = $klasser.OpenSubKey($sti)
+    if ($vsCode) {
+        # Our mark is only there when it was Stifinder, and not VS Code's own installer, that switched the entry on.
+        $vores = $null -ne $vsCode.GetValue('Stifinder')
+        $vsCode.Dispose()
+        if ($vores) { $klasser.DeleteSubKeyTree($sti, $false) }
+    }
+
     if (@(Get-MenuNoegler).Count -gt 0) { throw 'Højreklikmenuen kunne ikke fjernes.' }
 }
 

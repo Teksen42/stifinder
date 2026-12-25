@@ -10,6 +10,7 @@ public sealed class ShellMenuTests : IDisposable
     private const string Code = @"C:\Programmer\Microsoft VS Code\Code.exe";
     private const string Idea = @"C:\Program Files\JetBrains\IntelliJ IDEA 2026.2.2\bin\idea64.exe";
     private const string ClassicKey = Classes + @"CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
+    private const string CodeKey = Classes + "VSCodeContextMenu";
     private static readonly string[] Places = [@"Directory\shell", @"Directory\Background\shell", @"Drive\shell", @"*\shell"];
     private readonly TestRegistry _registry = new();
     private readonly FakeEditors _editors = new();
@@ -210,6 +211,43 @@ public sealed class ShellMenuTests : IDisposable
         _menu.Remove();
 
         Assert.True(_menu.ClassicMenuEnabled);
+    }
+
+    /// <summary>
+    /// VS Code brings its own entry for the first menu in Windows 11, signed by Microsoft. It stays hidden until this key
+    /// is there, and then uses the title in it.
+    /// </summary>
+    [Fact]
+    public void Vs_codes_own_entry_in_the_first_menu_is_switched_on_and_off_again()
+    {
+        _menu.Install(Exe);
+        Assert.Equal("Åbn i VS Code", _registry.Value(CodeKey, "Title"));
+
+        _menu.Install(Exe);
+        _menu.Remove();
+        Assert.False(_registry.Exists(CodeKey));
+    }
+
+    [Fact]
+    public void Vs_codes_own_entry_is_left_alone_when_the_user_has_switched_it_on()
+    {
+        _registry.Set(CodeKey, "Title", "Open w&ith Code");
+
+        _menu.Install(Exe);
+        _menu.Remove();
+
+        Assert.Equal("Open w&ith Code", _registry.Value(CodeKey, "Title"));
+    }
+
+    [Fact]
+    public void Vs_codes_own_entry_goes_when_vs_code_has_been_uninstalled()
+    {
+        _menu.Install(Exe);
+        _editors.Installed = [];
+
+        _menu.Refresh();
+
+        Assert.False(_registry.Exists(CodeKey));
     }
 
     private string[] Titles(string place) =>

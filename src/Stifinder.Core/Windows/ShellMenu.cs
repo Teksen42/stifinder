@@ -13,6 +13,10 @@ public sealed partial class ShellMenu : IShellMenu
     private const string Classes = @"Software\Classes";
     private const string ClassicKey = Classes + @"\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
     private const string ClassicServer = ClassicKey + @"\InprocServer32";
+
+    // VS Code installs an entry for the first menu in Windows 11, but keeps it hidden until this key is there.
+    private const string CodeFirstMenu = Classes + @"\VSCodeContextMenu";
+    private const string Ours = "Stifinder";
     private const string Folders = @"Directory\shell";
     private const string Background = @"Directory\Background\shell";
     private const string Drives = @"Drive\shell";
@@ -91,6 +95,8 @@ public sealed partial class ShellMenu : IShellMenu
             using var command = verb.CreateSubKey("command");
             command.SetValue(null, entry.Command);
         }
+
+        ShowCodeInFirstMenu();
 
         _notifyWindows();
     }
@@ -175,9 +181,35 @@ public sealed partial class ShellMenu : IShellMenu
         return true;
     }
 
+    /// <summary>Left alone when VS Code's own installer has made the key, which it does when the user asks for the entry.</summary>
+    private void ShowCodeInFirstMenu()
+    {
+        using var existing = _currentUser.OpenSubKey(CodeFirstMenu);
+        if (existing is null && _editors.Installed.FirstOrDefault(editor => editor.Id == IEditors.VsCode) is { } code)
+        {
+            using var key = _currentUser.CreateSubKey(CodeFirstMenu);
+            key.SetValue("Title", $"Åbn i {code.Name}");
+            key.SetValue(Ours, 1);
+        }
+    }
+
+    private bool HideCodeInFirstMenu()
+    {
+        using (var existing = _currentUser.OpenSubKey(CodeFirstMenu))
+        {
+            if (existing?.GetValue(Ours) is null)
+            {
+                return false;
+            }
+        }
+
+        _currentUser.DeleteSubKeyTree(CodeFirstMenu, throwOnMissingSubKey: false);
+        return true;
+    }
+
     private bool RemoveOwn()
     {
-        var removed = false;
+        var removed = HideCodeInFirstMenu();
         foreach (var key in OwnKeys())
         {
             using (var verb = _currentUser.OpenSubKey(key))
