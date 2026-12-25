@@ -27,6 +27,7 @@ internal sealed class ReadingHost : IDisposable
     private readonly Timer _tidy;
     private ProcessJob? _job;
     private bool _triedJob;
+    private bool _saidNoFence;
     private volatile bool _cannotStart;
     private volatile bool _isDisposed;
 
@@ -168,7 +169,7 @@ internal sealed class ReadingHost : IDisposable
         var process = Process.Start(info) ?? throw new InvalidOperationException("No process.");
         try
         {
-            Job()?.Add(process);
+            Fence(process);
             process.PriorityClass = ProcessPriorityClass.BelowNormal;
             process.ErrorDataReceived += (_, _) => { }; // read and thrown away, so the process never waits for us to listen
             process.BeginErrorReadLine();
@@ -182,26 +183,33 @@ internal sealed class ReadingHost : IDisposable
         }
     }
 
-    /// <summary>Null when Windows will not make the job. The processes then run without the fence, which is still better than in the program.</summary>
-    private ProcessJob? Job()
+    /// <summary>
+    /// Puts the process in the job. When Windows will not have it, the processes run without the fence, which is said
+    /// once in the log and is still better than reading in the program: a file can then take memory, but not the program.
+    /// </summary>
+    private void Fence(Process process)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_isDisposed, this);
-            if (!_triedJob)
+            try
             {
-                _triedJob = true;
-                try
+                if (!_triedJob)
                 {
+                    _triedJob = true;
                     _job = new ProcessJob(ProcessMemory, JobMemory, MostProcesses);
                 }
-                catch (Win32Exception e)
+
+                _job?.Add(process);
+            }
+            catch (Win32Exception e)
+            {
+                if (!_saidNoFence)
                 {
-                    Log("Læseprocesserne kører uden grænse for hukommelse.", e);
+                    _saidNoFence = true;
+                    Log("En læseproces kører uden grænse for hukommelse.", e);
                 }
             }
-
-            return _job;
         }
     }
 
