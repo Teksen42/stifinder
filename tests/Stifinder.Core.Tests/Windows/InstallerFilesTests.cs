@@ -345,6 +345,14 @@ public sealed class InstallerFilesTests : IClassFixture<InstallerFunctions>, IDi
     [InlineData(@"da\..\..\udenfor.txt")]
     [InlineData(@"C:\udenfor.txt")]
     [InlineData(@"\udenfor.txt")]
+    [InlineData(@"\\server\del\udenfor.txt")]
+    [InlineData(@"Stifinder.exe:skjult")]
+    [InlineData(@"D:udenfor.txt")]
+    [InlineData(@".. \udenfor.txt")] // Windows drops a dot or a space at the end of a name, so these are other names than they look like.
+    [InlineData(@"da.\udenfor.txt")]
+    [InlineData(@"Stifinder.exe.")]
+    [InlineData(@"Stifinder.exe ")]
+    [InlineData(@"...")]
     public async Task A_list_that_points_out_of_the_folder_is_not_ours(string path)
     {
         await Install(Version1);

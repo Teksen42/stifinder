@@ -255,7 +255,7 @@ internal sealed partial class JournalFile : IDisposable
                     case Folder when line.Folder is not null:
                         folders.Add(line.Folder);
                         break;
-                    case Move or Recycle when line.Number is { } key && line.From is not null:
+                    case Move or Recycle when line.Number is { } key && IsWholePath(line.From) && (line.Type == Recycle || IsWholePath(line.To)):
                         entries[key] = new JournalEntry(line);
                         break;
                     case Done when entry is not null:
@@ -264,7 +264,7 @@ internal sealed partial class JournalFile : IDisposable
                     case Failed when entry is not null:
                         entry.Failed = true;
                         break;
-                    case Back when entry is not null:
+                    case Back when entry is not null && IsWholePath(line.To):
                         entry.Back = line.To;
                         break;
                     case Closed when entry is not null:
@@ -281,7 +281,7 @@ internal sealed partial class JournalFile : IDisposable
             return null;
         }
 
-        return start is { Root.Length: > 0, TimeUtc: { } time }
+        return start is { TimeUtc: { } time } && IsWholePath(start.Root)
             ? new JournalContent(id, start.Root, DateTime.SpecifyKind(time, DateTimeKind.Utc), [.. entries.Values.OrderBy(entry => entry.Number)], folders, undone)
             : null;
     }
@@ -305,6 +305,13 @@ internal sealed partial class JournalFile : IDisposable
             .OrderByDescending(journal => journal.TimeUtc)
             .ThenByDescending(journal => journal.Id, StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// The journal is a file anybody can write in. A line whose path is empty, has a null character in it or does not
+    /// start at a drive is not a file to look for, and asking Windows about it would stop the whole history.
+    /// </summary>
+    private static bool IsWholePath([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? path) =>
+        !string.IsNullOrWhiteSpace(path) && !path.Contains('\0', StringComparison.Ordinal) && Path.IsPathFullyQualified(path);
 
     private static JournalLine? Parse(string text)
     {
