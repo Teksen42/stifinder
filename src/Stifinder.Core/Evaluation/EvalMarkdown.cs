@@ -11,7 +11,8 @@ public static class EvalMarkdown
     /// <param name="title">The heading.</param>
     /// <param name="summary">All measurements, each as one line in the first table.</param>
     /// <param name="details">The ones that are also shown by category and with the questions they got wrong.</param>
-    public static string Write(string title, IReadOnlyList<EvalReport> summary, IReadOnlyList<EvalReport> details)
+    /// <param name="note">What a reader should know before trusting the numbers, one paragraph on each line.</param>
+    public static string Write(string title, IReadOnlyList<EvalReport> summary, IReadOnlyList<EvalReport> details, string? note = null)
     {
         ArgumentNullException.ThrowIfNull(summary);
         ArgumentNullException.ThrowIfNull(details);
@@ -26,6 +27,12 @@ public static class EvalMarkdown
         foreach (var report in summary)
         {
             Score(report.Name, report.Total);
+        }
+
+        foreach (var paragraph in (note ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            Line();
+            Line(paragraph);
         }
 
         foreach (var report in details)

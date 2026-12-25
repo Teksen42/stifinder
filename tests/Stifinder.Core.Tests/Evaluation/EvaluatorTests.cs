@@ -49,7 +49,9 @@ public class EvaluatorTests
     {
         var report = await Evaluator.RunAsync("Prøve", new InOrder(), Questions, cancellationToken: TestContext.Current.CancellationToken);
 
-        var text = EvalMarkdown.Write("Måling", [report], [report]);
+        var text = EvalMarkdown.Write("Måling", [report], [report], "Første.\nAnden.");
+
+        Assert.Contains("\n\nFørste.\n\nAnden.\n\n## ", text, StringComparison.Ordinal);
 
         Assert.Contains("| Prøve | 4 | 25 % | 50 % | 75 % | 0,43 |", text, StringComparison.Ordinal);
         Assert.Contains("| svær | 2 | 0 % | 0 % | 50 % | 0,10 |", text, StringComparison.Ordinal);
