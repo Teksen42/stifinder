@@ -891,7 +891,7 @@ internal sealed class Ranking : IDisposable
         bool name = false, text = false, mistake = false;
         string? folder = null;
         var missed = new List<string>();
-        foreach (var evidence in _evidence.Where(evidence => evidence.Weight > 0))
+        foreach (var evidence in _evidence)
         {
             double inName = evidence.Name[hit.Entry];
             double inText = evidence.Text[hit.Entry];

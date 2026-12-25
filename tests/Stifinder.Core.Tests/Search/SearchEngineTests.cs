@@ -498,6 +498,15 @@ public class SearchEngineTests
         Assert.Empty(Search(new FakeFiles().Add(@"Job\a.pdf").Add(@"Job\b.pdf"), "test").Hits); // the user is called "test"
 
     [Fact]
+    public void The_reason_owns_up_to_a_word_that_is_nowhere()
+    {
+        var hit = Search(new FakeFiles().Add("Kontrakt.pdf").Add("Noter.docx"), "find min kontrakt fra novafikt").Hits[0];
+
+        Assert.Equal("Kontrakt.pdf", hit.Entry.Name);
+        Assert.Equal("Navnet passer, men ikke novafikt", hit.Reason);
+    }
+
+    [Fact]
     public void Can_be_cancelled()
     {
         using var source = new CancellationTokenSource();
