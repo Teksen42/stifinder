@@ -5,7 +5,7 @@ MRR er gennemsnittet af 1 divideret med den rigtige fils plads, så 1,00 er beds
 
 | Søgning | Spørgsmål | Nr. 1 | Top 3 | Top 10 | MRR |
 |---|---:|---:|---:|---:|---:|
-| Stifinder, udvikling | 80 | 91 % | 99 % | 100 % | 0,95 |
+| Stifinder, udvikling | 80 | 91 % | 100 % | 100 % | 0,95 |
 | Kun filnavne, uden fyldord, udvikling | 80 | 8 % | 8 % | 8 % | 0,08 |
 | Kun filnavne, udvikling | 80 | 4 % | 4 % | 4 % | 0,04 |
 | Stifinder, test | 40 | 98 % | 98 % | 100 % | 0,98 |
@@ -33,7 +33,7 @@ Filer, spørgsmål, ordliste og søgning er lavet af den samme (en AI), og talle
 | stavefejl | 10 | 100 % | 100 % | 100 % | 1,00 |
 | tid | 10 | 90 % | 100 % | 100 % | 0,95 |
 | type og sted | 10 | 100 % | 100 % | 100 % | 1,00 |
-| vag | 10 | 60 % | 90 % | 100 % | 0,76 |
+| vag | 10 | 60 % | 100 % | 100 % | 0,78 |
 
 Spørgsmål, hvor den rigtige fil ikke var nummer 1:
 
@@ -45,7 +45,7 @@ Spørgsmål, hvor den rigtige fil ikke var nummer 1:
 | U72 | noget om hvad jeg tjener | 2 | Kontrakt tjener.pdf |
 | U75 | hvad koster det at få lavet en hjemmeside hos mig | 2 | Tilbud hjemmeside Fjordby Cykler.pdf |
 | U76 | hvor langt opsigelsesvarsel har jeg | 3 | Kontrakt_skabelon_freelance.docx |
-| U79 | hvornår skal jeg på arbejde i december | 4 | Kontrakt Solsiden.pdf |
+| U79 | hvornår skal jeg på arbejde i december | 2 | Vagtplan jul.xlsx |
 
 ## Stifinder, test
 

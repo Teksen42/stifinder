@@ -52,7 +52,7 @@ internal static class Synonyms
         organisationsdiagram, org chart ~ organisation, diagram
         ferie, holiday, vacation ~ rejse, holidays
         vagtplan, vagtskema, rota, shift plan, shift schedule, work schedule, arbejdsplan, arbejdstider ~ vagt, shift, schedule, arbejde
-        vagt, shift ~ vagtplan, schedule
+        vagt, shift, på arbejde, at work ~ vagtplan, schedule, arbejde
         lønseddel, lønspecifikation, payslip, pay slip, paycheck, salary slip ~ løn, salary
         løn, salary, wage, pay ~ lønseddel, lønspecifikation, payslip, timeløn
         tjener penge, indkomst, income, indtægt ~ løn, lønseddel, lønspecifikation, salary
