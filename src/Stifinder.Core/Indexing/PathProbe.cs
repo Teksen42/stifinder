@@ -10,25 +10,10 @@ internal sealed class PathProbe(string root, ScanRules rules)
 
     private readonly record struct FolderFacts(bool IsIncluded, bool HasProjectFile, bool InProject);
 
-    /// <summary>Quick answer from the name alone, before anything is looked up on the disk.</summary>
-    public static bool IsInToolFolder(string path, string root)
-    {
-        var rest = path.AsSpan(Math.Min(path.Length, root.Length));
-        foreach (var part in rest.Split(Path.DirectorySeparatorChar))
-        {
-            if (ScanRules.IsToolFolder(rest[part]))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
     public bool IsIncluded(string path, out bool inProject)
     {
         inProject = false;
-        if (!PathText.IsUnder(path, root) || rules.IsExcluded(path) || IsInToolFolder(path, root) || Path.GetDirectoryName(path) is not { } folder)
+        if (!PathText.IsUnder(path, root) || rules.IsExcluded(path) || rules.SkipsByName(path, root) || Path.GetDirectoryName(path) is not { } folder)
         {
             return false;
         }
@@ -55,7 +40,7 @@ internal sealed class PathProbe(string root, ScanRules rules)
             {
                 var name = Path.GetFileName(entry);
                 hasProjectFile |= ScanRules.IsProjectFile(name);
-                isEnvironment |= name.Equals(ScanRules.PythonEnvironmentFile, StringComparison.OrdinalIgnoreCase);
+                isEnvironment |= ScanRules.IsEnvironmentMark(name);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

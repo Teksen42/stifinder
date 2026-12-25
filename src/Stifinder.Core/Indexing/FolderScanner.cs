@@ -107,7 +107,7 @@ internal static class FolderScanner
                 entries.Clear();
             }
 
-            if (entries.Exists(entry => entry.Name.Equals(ScanRules.PythonEnvironmentFile, StringComparison.OrdinalIgnoreCase)))
+            if (entries.Exists(entry => ScanRules.IsEnvironmentMark(entry.Name)))
             {
                 continue;
             }
@@ -152,7 +152,7 @@ internal static class FolderScanner
                 return;
             }
 
-            if (isFolder && rules.IsExcluded(path))
+            if (isFolder && (rules.IsExcluded(path) || rules.IsProgramFolder(path)))
             {
                 return;
             }

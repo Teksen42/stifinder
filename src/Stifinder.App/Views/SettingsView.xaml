@@ -148,6 +148,8 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="På et helt drev springer Stifinder Windows, programmer og deres egne mapper over. Vil du søge i en af dem, så tilføj den for sig."
+                                       Visibility="{Binding HasWholeDrive, Converter={x:Static c:ShowWhen.Instance}}" />
                             <StackPanel Visibility="{Binding ExcludedFolders.Count, Converter={x:Static c:ShowWhen.Instance}}">
                                 <Rectangle Style="{StaticResource Divider}" />
                                 <TextBlock Style="{StaticResource Caption}" Text="Holdes ude" Margin="0,4,0,2" />

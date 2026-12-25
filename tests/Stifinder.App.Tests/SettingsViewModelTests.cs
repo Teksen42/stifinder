@@ -70,6 +70,22 @@ public sealed class SettingsViewModelTests
     });
 
     [Fact]
+    public void Says_that_programs_are_left_out_when_a_whole_drive_is_chosen() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        setup.Index.Freeze(3800);
+        var settings = setup.Main.Settings;
+        Assert.False(settings.HasWholeDrive);
+
+        await settings.AddFolderAsync(@"C:\");
+        Assert.True(settings.HasWholeDrive);
+        Assert.Contains("Skrivebord", settings.IndexedFolders.Select(folder => folder.Name));
+
+        await settings.RemoveFolderCommand.ExecuteAsync(settings.IndexedFolders.Single(folder => folder.Path == @"C:\"));
+        Assert.False(settings.HasWholeDrive);
+    });
+
+    [Fact]
     public void The_page_can_be_opened_without_changing_anything() => UiThread.Run(() =>
     {
         using var setup = new DemoSetup();

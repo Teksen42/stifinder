@@ -430,7 +430,8 @@ public sealed class FileIndexer : IIndexControl
     {
         var settings = _settings();
         _readPictures = settings.ReadTextInImages && _options.CanReadPictures();
-        return new ScanScope(PathText.Roots(settings.IndexedFolders), new ScanRules([.. settings.ExcludedFolders, _paths.Root]));
+        var rules = new ScanRules([.. settings.ExcludedFolders, _paths.Root]);
+        return new ScanScope(rules.Roots(settings.IndexedFolders), rules);
     }
 
     // Reading files. Runs on the threads of the two pools.

@@ -17,7 +17,7 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
    [ReadingHost.cs:45](../src/Stifinder.Core/Indexing/Reading/ReadingHost.cs#L45). Billeder og skannede sider læses af Windows' egen
    tekstgenkendelse.
 3. CPR-numre bliver til `[CPR]`, før noget gemmes: [MaskedText.cs:25](../src/Stifinder.Core/Indexing/Reading/MaskedText.cs#L25).
-4. [FileIndexer.cs:552](../src/Stifinder.Core/Indexing/FileIndexer.cs#L552) gemmer teksten i databasen. Tabellerne står i
+4. [FileIndexer.cs:553](../src/Stifinder.Core/Indexing/FileIndexer.cs#L553) gemmer teksten i databasen. Tabellerne står i
    [IndexDatabase.cs:104](../src/Stifinder.Core/Indexing/IndexDatabase.cs#L104).
 
 ### Når du skriver

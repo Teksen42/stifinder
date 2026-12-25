@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Stifinder.Core.Indexing;
 
 namespace Stifinder.Core.Settings;
 
@@ -59,18 +60,21 @@ public sealed class SettingsStore(AppPaths paths)
 
     public static AppSettings Defaults() => new() { IndexedFolders = DefaultFolders() };
 
-    /// <summary>Drops folders that lie inside another folder on the list.</summary>
+    /// <summary>
+    /// Drops folders that are found by looking in another one on the list. A folder on a drive that is on the list too
+    /// stays, so it is still there when the user takes the drive away again.
+    /// </summary>
     public static IReadOnlyList<string> WithoutNested(IEnumerable<string> folders)
     {
         var clean = folders
             .Select(folder => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        var rules = new ScanRules([]);
         return
         [
             .. clean.Where(folder => !clean.Any(other =>
-                other.Length < folder.Length &&
-                folder.StartsWith(Path.TrimEndingDirectorySeparator(other) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))),
+                !Path.EndsInDirectorySeparator(other) && PathText.IsUnder(folder, other) && !rules.SkipsByName(folder, other))),
         ];
     }
 

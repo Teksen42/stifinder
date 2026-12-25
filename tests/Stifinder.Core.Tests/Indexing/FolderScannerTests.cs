@@ -118,6 +118,73 @@ public sealed class FolderScannerTests : IDisposable
     }
 
     [Fact]
+    public void A_conda_environment_is_known_by_its_folder()
+    {
+        _folder.Write(@"anaconda3\conda-meta\history");
+        _folder.Write(@"anaconda3\Lib\x.py");
+        _folder.Write("noter.txt");
+
+        Assert.Equal(["noter.txt"], Names(Scan()));
+        Assert.False(new PathProbe(_folder.Path, new ScanRules([])).IsIncluded(_folder.Combine(@"anaconda3\Lib\x.py"), out _));
+    }
+
+    /// <summary>A whole drive is chosen to find what the user has put on it, and Windows alone is 300,000 files.</summary>
+    [Fact]
+    public void On_a_drive_the_programs_are_left_out()
+    {
+        _folder.Write(@"Windows\System32\license.txt");
+        _folder.Write(@"Program Files\App\readme.txt");
+        _folder.Write(@"program files (x86)\App\readme.txt");
+        _folder.Write(@"ProgramData\App\log.txt");
+        _folder.Write(@"ncs\v3\zephyr.c");
+        _folder.Write(@"Users\Test\.vscode\extensions\x.json");
+        _folder.Write(@"Users\Test\Desktop\Windows\noter.txt");
+        _folder.Write(@"Users\Test\Desktop\.skjult\noter.txt");
+        _folder.Write(@"kode\app.txt");
+
+        var items = FolderScanner.Scan([_folder.Path], Drive(), TestContext.Current.CancellationToken).Items;
+
+        Assert.Equal(
+            [@"Users\Test\Desktop\.skjult\noter.txt", @"Users\Test\Desktop\Windows\noter.txt", @"kode\app.txt"],
+            Names(items.Where(item => !item.IsFolder)));
+        var probe = new PathProbe(_folder.Path, Drive());
+        Assert.False(probe.IsIncluded(_folder.Combine(@"Windows"), out _));
+        Assert.False(probe.IsIncluded(_folder.Combine(@"Windows\System32\license.txt"), out _));
+        Assert.False(probe.IsIncluded(_folder.Combine(@"Users\Test\.vscode\extensions\x.json"), out _));
+        Assert.True(probe.IsIncluded(_folder.Combine(@"Users\Test\Desktop\Windows\noter.txt"), out _));
+    }
+
+    [Fact]
+    public void A_program_folder_the_user_has_chosen_is_searched_all_the_same()
+    {
+        _folder.Write(@"Program Files\App\readme.txt");
+        _folder.Write(@"Program Files\Andet\readme.txt");
+        _folder.Write("noter.txt");
+        var chosen = _folder.Combine(@"Program Files\App");
+        var scope = new ScanScope(Drive().Roots([_folder.Path, chosen, _folder.Combine("kode")]), Drive());
+
+        Assert.Equal([_folder.Path, chosen], scope.Roots);
+        Assert.Equal(chosen, scope.RootOf(Path.Combine(chosen, "readme.txt")));
+        Assert.Equal(
+            [@"Program Files\App\readme.txt", "noter.txt"],
+            Names(FolderScanner.Scan(scope.Roots, scope.Rules, TestContext.Current.CancellationToken).Items));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\notepad.exe", @"C:\", true)]
+    [InlineData(@"c:\windows", @"C:\", true)]
+    [InlineData(@"C:\Windows gamle ting\x.txt", @"C:\", false)]
+    [InlineData(@"C:\Windows\notepad.exe", @"C:\Windows", false)]
+    [InlineData(@"C:\Users\Test\.claude\x.md", @"C:\Users\Test", true)]
+    [InlineData(@"C:\Users\Test\.claude\x.md", @"C:\Users\Test\.claude", false)]
+    [InlineData(@"C:\Users\Test\Documents\.noter\x.md", @"C:\", false)]
+    [InlineData(@"C:\Users", @"C:\", false)]
+    [InlineData(@"D:\Program Files\Spil\x.txt", @"D:\", true)]
+    [InlineData(@"\\server\deling\Windows\x.txt", @"\\server\deling", false)] // not a drive with Windows on it
+    public void Knows_program_folders_by_where_they_lie(string path, string root, bool expected) =>
+        Assert.Equal(expected, new ScanRules([]).SkipsByName(path, root));
+
+    [Fact]
     public void Marks_files_inside_projects()
     {
         _folder.Write(@"app\package.json");
@@ -268,6 +335,8 @@ public sealed class FolderScannerTests : IDisposable
 
     private IReadOnlyList<ScannedItem> Scan(params string[] excluded) =>
         FolderScanner.Scan([_folder.Path], new ScanRules(excluded), TestContext.Current.CancellationToken).Items;
+
+    private ScanRules Drive() => new([], drive: _folder.Path);
 
     private string[] Names(IEnumerable<ScannedItem> items) =>
         [.. items.Select(item => Path.GetRelativePath(_folder.Path, item.Path)).Order(StringComparer.Ordinal)];

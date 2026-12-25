@@ -5,7 +5,8 @@ namespace Stifinder.Core.Indexing;
 /// <summary>Which folders to look at, and what to leave out.</summary>
 internal sealed record ScanScope(IReadOnlyList<string> Roots, ScanRules Rules)
 {
-    public string? RootOf(string path) => Roots.FirstOrDefault(root => PathText.IsUnder(path, root));
+    /// <summary>The nearest one, for a folder the user has chosen can lie in a part of another one that is left out.</summary>
+    public string? RootOf(string path) => Roots.Where(root => PathText.IsUnder(path, root)).MaxBy(root => root.Length);
 }
 
 /// <summary>
@@ -319,7 +320,7 @@ internal sealed class DiskWatch(
 
     /// <summary>Quick and without touching the disk. The thorough answer comes later, from <see cref="PathProbe"/>.</summary>
     private static bool IsWanted(ScanScope scope, string path) =>
-        scope.RootOf(path) is { } root && !PathProbe.IsInToolFolder(path, root) && !scope.Rules.IsExcluded(path) && !ScanRules.SkipsFile(Path.GetFileName(path), default);
+        scope.RootOf(path) is { } root && !scope.Rules.SkipsByName(path, root) && !scope.Rules.IsExcluded(path) && !ScanRules.SkipsFile(Path.GetFileName(path), default);
 
     /// <summary>True when a program keeps writing to the file, so it is enough to look at it now and then.</summary>
     private bool Postpone(string path)

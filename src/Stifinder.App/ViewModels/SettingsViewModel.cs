@@ -62,6 +62,9 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<IndexedFolder> ExcludedFolders { get; } = [];
 
+    /// <summary>Then the programs on it are left out, and the page says so.</summary>
+    public bool HasWholeDrive => IndexedFolders.Any(folder => System.IO.Path.GetPathRoot(folder.Path) == folder.Path);
+
     // Claude
 
     [ObservableProperty]
@@ -439,6 +442,8 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             ExcludedFolders.Add(new(path, _host.FriendlyPath(path)));
         }
+
+        OnPropertyChanged(nameof(HasWholeDrive));
     }
 
     private void LoadKey()

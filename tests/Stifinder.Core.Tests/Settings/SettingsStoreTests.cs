@@ -117,4 +117,11 @@ public sealed class SettingsStoreTests : IDisposable
 
         Assert.Equal([root], SettingsStore.WithoutNested([root, inner, inner + Path.DirectorySeparatorChar]));
     }
+
+    [Theory]
+    [InlineData(@"C:\", @"C:\Users\Test\Downloads")] // still there when the drive is taken away again
+    [InlineData(@"C:\Users\Test", @"C:\Users\Test\.claude")] // not found by looking in the other one
+    [InlineData(@"C:\kode", @"C:\kode\app\node_modules")]
+    public void Keeps_a_folder_the_other_one_does_not_replace(string outer, string inner) =>
+        Assert.Equal([outer, inner], SettingsStore.WithoutNested([outer, inner]));
 }

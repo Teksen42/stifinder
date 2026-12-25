@@ -34,6 +34,9 @@ det et kvarter. Du kan søge imens, men får først det hele med, når den er f�
 Den læser Skrivebord, Dokumenter, Overførsler, Billeder og OneDrive, hvis du har dem. Du kan vælge andre mapper og holde
 mapper ude under **Indstillinger**. Filer, der kun ligger i skyen, bliver ikke hentet. Dem finder den på navnet.
 
+Vælger du et helt drev som `C:\`, springer den Windows, programmer og mapper som `.vscode` over. De kan fylde en million
+filer, som du aldrig leder efter. Vil du søge i en af dem, så tilføj den mappe for sig.
+
 ## Find en fil
 
 Tryk **Win+Shift+F** fra et hvilket som helst program, og skriv, som du ville sige det:

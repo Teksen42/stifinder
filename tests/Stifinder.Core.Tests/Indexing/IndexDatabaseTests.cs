@@ -93,6 +93,42 @@ public sealed class IndexDatabaseTests : IDisposable
     }
 
     [Theory]
+    [InlineData(1000, true)] // a whole drive is taken away again: 1.3 GB lay there for nothing
+    [InlineData(100, false)] // a few files: the room is used again soon
+    public void Gives_the_disk_its_room_back_when_most_is_removed(int removed, bool expected)
+    {
+        const int Files = 1010;
+        var random = new Random(1);
+        using var database = IndexDatabase.Open(DatabasePath);
+        database.Write(() =>
+        {
+            for (var i = 1; i <= Files; i++)
+            {
+                database.SaveFile(new StoredFile(i, $@"C:\Mappe\{i}.txt", false, 1, DateTime.UnixEpoch, DateTime.UnixEpoch, ContentState.Indexed, Recognition.None, false, 0));
+                database.SaveText(i, StoredText.From(MaskedText.From($"nummer{i} " + string.Concat(Enumerable.Range(0, 5000).Select(_ => (char)random.Next('a', 'z'))))));
+            }
+        });
+        database.ScrubWords();
+        var before = new FileInfo(DatabasePath).Length;
+
+        database.Write(() =>
+        {
+            for (var i = 1; i <= removed; i++)
+            {
+                database.Remove(i);
+            }
+        });
+        database.ScrubWords();
+
+        var after = new FileInfo(DatabasePath).Length;
+        Assert.Equal(expected, after < before / 4);
+        Assert.Equal([Files], Search(database, "nummer" + Files));
+        Assert.Equal(Files - removed, database.Load().Count);
+        database.Write(() => database.Remove(Files)); // still open for writing
+        Assert.Equal(Files - removed - 1, database.Load().Count);
+    }
+
+    [Theory]
     [InlineData("vandmaalerne", "vandmaaleren")] // two letters changed places
     [InlineData("vndmaaleren", "vandmaaleren")] // the second one is left out
     [InlineData("avndmaaleren", "vandmaaleren")] // the first two have changed places

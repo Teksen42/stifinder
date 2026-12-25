@@ -260,7 +260,24 @@ internal sealed class IndexDatabase : IDisposable
         }
 
         _hasLeftovers = false;
+        GiveBackRoom();
         Execute(_writer, "PRAGMA wal_checkpoint(TRUNCATE);");
+    }
+
+    /// <summary>
+    /// SQLite keeps the room of what is removed for later. When that is most of the file, for example because a whole
+    /// drive is no longer searched, the file is written anew without it. The new one is made in memory, so not a huge one.
+    /// </summary>
+    private void GiveBackRoom()
+    {
+        const long LeastPages = 1000;
+        const long MostToCopy = 512L * 1024 * 1024;
+        var empty = Scalar(_writer, "PRAGMA freelist_count");
+        var used = Scalar(_writer, "PRAGMA page_count") - empty;
+        if (empty >= LeastPages && empty > used && used * Scalar(_writer, "PRAGMA page_size") <= MostToCopy)
+        {
+            Execute(_writer, "VACUUM;");
+        }
     }
 
     public void SaveFile(StoredFile file) => Run(_saveFile,
