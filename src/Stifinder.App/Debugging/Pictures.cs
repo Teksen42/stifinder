@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Stifinder.App.Demo;
 using Stifinder.App.Navigation;
+using Stifinder.App.Platform;
 using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
 using Stifinder.App.Views;
@@ -270,6 +271,13 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await _app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
             await Task.Delay(90);
         }
+
+        for (var waited = 0; waited < 100 && !((FileIcons)_app.Parts!.Icons).IsIdle; waited++)
+        {
+            await Task.Delay(100);
+        }
+
+        await _app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
     }
 
     private void Save(string name)
