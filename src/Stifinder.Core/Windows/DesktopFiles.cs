@@ -1,0 +1,227 @@
+using Stifinder.Core.Model;
+
+namespace Stifinder.Core.Windows;
+
+/// <summary>
+/// Changes to files. Nothing is overwritten without Windows asking the user, and nothing is deleted for good: what the
+/// Recycle Bin cannot take is left alone with an explanation.
+/// </summary>
+public sealed class DesktopFiles : IDesktopFiles
+{
+    private readonly IFileOperationEngine _engine;
+    private readonly Func<string, string?> _refusal;
+
+    public DesktopFiles()
+        : this(new ShellFileOperation(), new RecycleGuard().Refusal)
+    {
+    }
+
+    /// <param name="engine">Windows' own file work.</param>
+    /// <param name="refusal">Why a path cannot be recycled, or null when it can.</param>
+    internal DesktopFiles(IFileOperationEngine engine, Func<string, string?> refusal)
+    {
+        _engine = engine;
+        _refusal = refusal;
+    }
+
+    public void Move(string source, string destination)
+    {
+        var from = Existing(source);
+        var to = Clean(destination);
+        if (from.Equals(to, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var isFolder = Directory.Exists(from);
+        if (isFolder && IsBelow(to, from))
+        {
+            throw IntoItself(from, "flyttes");
+        }
+
+        if (Path.GetDirectoryName(to) is { } parent && !Directory.Exists(parent))
+        {
+            throw FileErrors.MissingFolder(parent);
+        }
+
+        // Another drive means a copy, and that would fetch the file from OneDrive.
+        var sameDrive = string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase);
+        if (!sameDrive && (isFolder || CloudFiles.IsOnlineOnly(File.GetAttributes(from))))
+        {
+            throw new IOException($"\"{Path.GetFileName(from)}\" kan ikke flyttes til et andet drev på den måde. Kopiér den i stedet.");
+        }
+
+        ChangePath(from, to, isFolder);
+    }
+
+    public void Recycle(string path)
+    {
+        var full = Existing(path);
+        ThrowIfRefused(full);
+        ThrowIfNotRecycled([full], _engine.Run(new(FileOperation.Recycle, [full], Silent: true)));
+    }
+
+    public void CopyInto(IReadOnlyList<string> paths, string targetFolder, IntPtr owner)
+    {
+        var (target, items) = Prepare(paths, targetFolder, "kopieres");
+        var here = items.Where(path => IsIn(path, target)).ToList();
+        if (here.Count > 0)
+        {
+            _engine.Run(new(FileOperation.Copy, here, target, owner, KeepBoth: true));
+        }
+
+        var elsewhere = items.Except(here).ToList();
+        if (elsewhere.Count > 0)
+        {
+            _engine.Run(new(FileOperation.Copy, elsewhere, target, owner));
+        }
+    }
+
+    public void MoveInto(IReadOnlyList<string> paths, string targetFolder, IntPtr owner)
+    {
+        var (target, items) = Prepare(paths, targetFolder, "flyttes");
+        var elsewhere = items.Where(path => !IsIn(path, target)).ToList();
+        if (elsewhere.Count > 0)
+        {
+            _engine.Run(new(FileOperation.Move, elsewhere, target, owner));
+        }
+    }
+
+    public void RecycleAll(IReadOnlyList<string> paths, IntPtr owner)
+    {
+        var items = Distinct(paths);
+        items.ForEach(ThrowIfRefused);
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var result = _engine.Run(new(FileOperation.Recycle, items, Owner: owner));
+        if (!result.Cancelled)
+        {
+            ThrowIfNotRecycled(items, result);
+        }
+    }
+
+    public string Rename(string path, string newName)
+    {
+        var from = Existing(path);
+        var parent = Path.GetDirectoryName(from) ?? throw new IOException("Et drev kan ikke omdøbes her.");
+        var to = Path.Combine(parent, FileNames.Check(newName));
+        if (!from.Equals(to, StringComparison.Ordinal))
+        {
+            ChangePath(from, to, Directory.Exists(from));
+        }
+
+        return to;
+    }
+
+    public string CreateFolder(string parent, string name = "Ny mappe")
+    {
+        var folder = Clean(parent);
+        if (!Directory.Exists(folder))
+        {
+            throw FileErrors.MissingFolder(folder);
+        }
+
+        var clean = FileNames.Check(name);
+        var path = Path.Combine(folder, clean);
+        for (var number = 2; Path.Exists(path); number++)
+        {
+            path = Path.Combine(folder, $"{clean} ({number})");
+        }
+
+        try
+        {
+            Directory.CreateDirectory(path);
+            return path;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw FileErrors.Explain(e, path);
+        }
+    }
+
+    private static void ChangePath(string from, string to, bool isFolder)
+    {
+        // The same name in other letters is the same item, and not a name that is taken.
+        if (Path.Exists(to) && !from.Equals(to, StringComparison.OrdinalIgnoreCase))
+        {
+            throw FileErrors.Taken(to);
+        }
+
+        try
+        {
+            // Neither of them overwrites, so a file that turned up since the check is safe too.
+            if (isFolder)
+            {
+                Directory.Move(from, to);
+            }
+            else
+            {
+                File.Move(from, to);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw Path.Exists(from) && (e.HResult & 0xFFFF) is 80 or 183 ? FileErrors.Taken(to) : FileErrors.Explain(e, from);
+        }
+    }
+
+    private static (string Target, List<string> Items) Prepare(IReadOnlyList<string> paths, string targetFolder, string verb)
+    {
+        var target = Clean(targetFolder);
+        if (!Directory.Exists(target))
+        {
+            throw FileErrors.MissingFolder(target);
+        }
+
+        var items = Distinct(paths);
+        return items.FirstOrDefault(path => IsBelow(target, path) || target.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } folder
+            ? throw IntoItself(folder, verb)
+            : (target, items);
+    }
+
+    private static List<string> Distinct(IReadOnlyList<string> paths) =>
+        [.. paths.Select(Existing).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    private void ThrowIfRefused(string path)
+    {
+        if (_refusal(path) is { } reason)
+        {
+            throw new IOException(reason);
+        }
+    }
+
+    private static void ThrowIfNotRecycled(IEnumerable<string> paths, FileOperationResult result)
+    {
+        foreach (var path in paths.Except(result.Recycled, StringComparer.OrdinalIgnoreCase))
+        {
+            var name = Path.GetFileName(path);
+            throw new IOException(Path.Exists(path)
+                ? $"\"{name}\" kunne ikke lægges i papirkurven, så den er ikke rørt."
+                : $"\"{name}\" er væk, men Windows bekræftede ikke, at den ligger i papirkurven. Kig efter den der.");
+        }
+    }
+
+    private static string Existing(string path)
+    {
+        var full = Clean(path);
+        return Path.Exists(full) ? full : throw FileErrors.Missing(full);
+    }
+
+    private static string Clean(string path)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+    }
+
+    private static bool IsIn(string path, string folder) =>
+        string.Equals(Path.GetDirectoryName(path), folder, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsBelow(string path, string folder) =>
+        path.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    private static IOException IntoItself(string folder, string verb) =>
+        new($"Mappen \"{Path.GetFileName(folder)}\" kan ikke {verb} ind i sig selv.");
+}
