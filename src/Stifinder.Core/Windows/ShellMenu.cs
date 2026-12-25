@@ -1,0 +1,230 @@
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+using Stifinder.Core.Model;
+
+namespace Stifinder.Core.Windows;
+
+/// <summary>
+/// Entries in Windows' right-click menu for folders, the empty space in a folder, drives and files. They start this
+/// program, which finds the editor itself, so the entries still work when an editor has been updated and moved.
+/// </summary>
+public sealed partial class ShellMenu : IShellMenu
+{
+    private const string Classes = @"Software\Classes";
+    private const string ClassicKey = Classes + @"\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
+    private const string ClassicServer = ClassicKey + @"\InprocServer32";
+    private const string Folders = @"Directory\shell";
+    private const string Background = @"Directory\Background\shell";
+    private const string Drives = @"Drive\shell";
+    private const string Files = @"*\shell";
+
+    // Windows sorts by key name. The full names are the only ones Remove touches.
+    private const string CodeVerb = "Stifinder.1.VsCode";
+    private const string IdeaVerb = "Stifinder.2.IntelliJ";
+    private const string ShowVerb = "Stifinder.3.Vis";
+    private const string TidyVerb = "Stifinder.4.RydOp";
+
+    private static readonly string[] Places = [Folders, Background, Drives, Files];
+    private static readonly string[] Verbs = [CodeVerb, IdeaVerb, ShowVerb, TidyVerb];
+
+    private readonly RegistryKey _currentUser;
+    private readonly IEditors _editors;
+    private readonly Action _notifyWindows;
+
+    public ShellMenu(IEditors editors)
+        : this(Registry.CurrentUser, editors, TellExplorer)
+    {
+    }
+
+    /// <param name="currentUser">HKEY_CURRENT_USER. Tests hand in a throwaway key.</param>
+    /// <param name="editors">The editors to make entries for.</param>
+    /// <param name="notifyWindows">Called after a change, so Explorer reads the entries again.</param>
+    internal ShellMenu(RegistryKey currentUser, IEditors editors, Action notifyWindows)
+    {
+        _currentUser = currentUser;
+        _editors = editors;
+        _notifyWindows = notifyWindows;
+    }
+
+    public bool IsInstalled => InstalledApplication() is not null;
+
+    public bool ClassicMenuEnabled
+    {
+        get
+        {
+            // It is the empty value that does it: Windows then finds no new menu to load and shows the old one.
+            using var server = _currentUser.OpenSubKey(ClassicServer);
+            return server?.GetValue(null) is "";
+        }
+
+        set
+        {
+            if (value)
+            {
+                using var server = _currentUser.CreateSubKey(ClassicServer);
+                server.SetValue(null, "");
+            }
+            else if (ClassicMenuEnabled)
+            {
+                _currentUser.DeleteSubKeyTree(ClassicServer, throwOnMissingSubKey: false);
+                RemoveEmpty(ClassicKey);
+            }
+
+            _notifyWindows();
+        }
+    }
+
+    public void Install(string applicationPath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(applicationPath);
+        RemoveOwn();
+        foreach (var entry in Entries(applicationPath))
+        {
+            using var verb = _currentUser.CreateSubKey(entry.Key);
+            verb.SetValue(null, entry.Title);
+            verb.SetValue("Icon", entry.Icon);
+            if (entry.OneAtATime)
+            {
+                verb.SetValue("MultiSelectModel", "Single");
+            }
+
+            using var command = verb.CreateSubKey("command");
+            command.SetValue(null, entry.Command);
+        }
+
+        _notifyWindows();
+    }
+
+    public void Remove()
+    {
+        if (RemoveOwn())
+        {
+            _notifyWindows();
+        }
+    }
+
+    /// <summary>
+    /// Brings an installed menu up to date when an editor has been installed, removed or moved (its icon lies in the
+    /// editor's folder). Meant for every start of the program. Keeps the program the menu already points at, and
+    /// returns true when something was written.
+    /// </summary>
+    public bool Refresh()
+    {
+        if (InstalledApplication() is not { } application || IsUpToDate(application))
+        {
+            return false;
+        }
+
+        Install(application);
+        return true;
+    }
+
+    private string? InstalledApplication()
+    {
+        using var show = _currentUser.OpenSubKey($@"{Classes}\{Folders}\{ShowVerb}");
+        return show?.GetValue("Icon") as string;
+    }
+
+    private IEnumerable<Entry> Entries(string application)
+    {
+        var installed = _editors.Installed;
+        foreach (var place in Places)
+        {
+            // %V is the folder itself, also for the empty space in it. Files only have %1.
+            var item = place == Files ? "\"%1\"" : "\"%V\"";
+            foreach (var (verb, id) in new[] { (CodeVerb, IEditors.VsCode), (IdeaVerb, IEditors.IntelliJ) })
+            {
+                if (installed.FirstOrDefault(editor => editor.Id == id) is { } editor)
+                {
+                    yield return Make(verb, $"Åbn i {editor.Name}", editor.ExecutablePath, $"{StartArgumentsParser.Editor} {id} {item}", false);
+                }
+            }
+
+            if (place != Files)
+            {
+                var show = place == Folders ? $"{StartArgumentsParser.Show} {item}" : item;
+                yield return Make(ShowVerb, "Vis i Stifinder", application, show, true);
+            }
+
+            if (place is Folders or Background)
+            {
+                yield return Make(TidyVerb, "Ryd op her", application, $"{StartArgumentsParser.Tidy} {item}", true);
+            }
+
+            Entry Make(string verb, string title, string icon, string arguments, bool oneAtATime) =>
+                new($@"{Classes}\{place}\{verb}", title, icon, $"\"{application}\" {arguments}", oneAtATime);
+        }
+    }
+
+    private bool IsUpToDate(string application)
+    {
+        var wanted = Entries(application).ToDictionary(entry => entry.Key);
+        foreach (var key in OwnKeys())
+        {
+            using var verb = _currentUser.OpenSubKey(key);
+            using var command = verb?.OpenSubKey("command");
+            var same = wanted.TryGetValue(key, out var entry)
+                ? entry.Title.Equals(verb?.GetValue(null)) && entry.Icon.Equals(verb.GetValue("Icon")) && entry.Command.Equals(command?.GetValue(null))
+                : verb is null;
+            if (!same)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private bool RemoveOwn()
+    {
+        var removed = false;
+        foreach (var key in OwnKeys())
+        {
+            using (var verb = _currentUser.OpenSubKey(key))
+            {
+                if (verb is null)
+                {
+                    continue;
+                }
+            }
+
+            _currentUser.DeleteSubKeyTree(key, throwOnMissingSubKey: false);
+            RemoveEmpty(key[..key.LastIndexOf('\\')]);
+            removed = true;
+        }
+
+        return removed;
+    }
+
+    private static IEnumerable<string> OwnKeys() =>
+        from place in Places from verb in Verbs select $@"{Classes}\{place}\{verb}";
+
+    /// <summary>Removes the key and the ones above it, up to Classes, as long as there is nothing in them.</summary>
+    private void RemoveEmpty(string key)
+    {
+        while (key.Length > Classes.Length)
+        {
+            using (var opened = _currentUser.OpenSubKey(key))
+            {
+                if (opened is { SubKeyCount: > 0 } or { ValueCount: > 0 })
+                {
+                    return;
+                }
+            }
+
+            _currentUser.DeleteSubKey(key, throwOnMissingSubKey: false);
+            key = key[..key.LastIndexOf('\\')];
+        }
+    }
+
+    private static void TellExplorer()
+    {
+        const int associationsChanged = 0x08000000;
+        SHChangeNotify(associationsChanged, 0, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    [LibraryImport("shell32.dll")]
+    private static partial void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
+
+    private sealed record Entry(string Key, string Title, string Icon, string Command, bool OneAtATime);
+}
