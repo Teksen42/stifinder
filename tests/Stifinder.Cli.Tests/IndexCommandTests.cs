@@ -59,6 +59,18 @@ public sealed class IndexCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task It_says_so_when_there_was_no_scan_because_the_window_keeps_the_index()
+    {
+        _services.Index.ScanEnds = false;
+
+        var run = await CliRun.Of(_services, "indeks", "--vent");
+
+        Assert.Equal(1, run.Code);
+        Assert.Contains("vinduet", run.Error, StringComparison.Ordinal);
+        Assert.Matches(@"Filer\s+4", run.Out);
+    }
+
+    [Fact]
     public async Task With_vent_it_waits_for_the_text_too()
     {
         _services.Index.FinishesByItself = false;

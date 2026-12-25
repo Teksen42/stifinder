@@ -1,6 +1,10 @@
 using Stifinder.Core;
+using Stifinder.Core.Ai;
 using Stifinder.Core.Model;
+using Stifinder.Core.Search;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Tidy;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Cli;
 
@@ -12,25 +16,22 @@ internal sealed class Composition(string? dataFolder) : ICliServices
 
     public SettingsStore Settings => field ??= new SettingsStore(Paths);
 
-    // new FileIndexer(Paths, settings)
-    public IIndexControl CreateIndex(Func<AppSettings> settings) => throw NotConnected("FileIndexer");
+    // The indexer is not on this branch yet. When it is: new FileIndexer(Paths, settings)
+    public IIndexControl CreateIndex(Func<AppSettings> settings) =>
+        throw new CliException("FileIndexer er ikke koblet på stifinder-cli endnu. Det sker i src/Stifinder.Cli/Composition.cs.");
 
-    // new ClaudeAssistant(new KeyStore(AppPaths.Default()), settings)
     // The key belongs to the user and not to --data, so it is always read from Stifinder's own folder.
-    public IAssistant CreateAssistant(Func<AppSettings> settings) => throw NotConnected("ClaudeAssistant");
+    public IAssistant CreateAssistant(Func<AppSettings> settings) => new ClaudeAssistant(new KeyStore(AppPaths.Default()), settings);
 
-    // new SmartSearch(new SearchEngine(index), new QueryParser(), index, assistant, settings)
-    // The clock has to reach everything that asks what day it is, or the measuring is wrong.
+    // The clock has to reach both, or the measuring counts "sidste uge" from the wrong day.
     public ISmartSearch CreateSearch(IFileIndex index, IAssistant assistant, Func<AppSettings> settings, TimeProvider clock) =>
-        throw NotConnected("SmartSearch");
+        new SmartSearch(new SearchEngine(index, clock), new QueryParser(clock.LocalTimeZone), index, assistant, settings, clock);
 
-    // new TidyService(Paths, new DesktopFiles(), assistant, settings)
-    public ITidyService CreateTidy(IAssistant assistant, Func<AppSettings> settings) => throw NotConnected("TidyService");
+    public ITidyService CreateTidy(IAssistant assistant, Func<AppSettings> settings) =>
+        new TidyService(Paths, new DesktopFiles(), assistant, settings);
 
-    public IProjects CreateProjects(IFileIndex index) => throw NotConnected("IProjects");
+    public IProjects CreateProjects(IFileIndex index) => new Projects(index);
 
+    // ClaudeAssistant does not tell what it has used.
     public AssistantUsage? UsageOf(IAssistant assistant) => null;
-
-    private static CliException NotConnected(string part) =>
-        new($"{part} er ikke koblet på stifinder-cli endnu. Det sker i src/Stifinder.Cli/Composition.cs.");
 }

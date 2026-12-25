@@ -81,6 +81,13 @@ internal static class IndexCommand
             }
         }
 
+        if (!IsScanned(index.Progress, began))
+        {
+            // Only one program at a time may write to the index. The other one gets to read what is saved.
+            context.Io.Error.WriteLine("Der er ikke scannet, for vinduet eller et andet Stifinder-program passer allerede indekset. Tallene er fra det gemte indeks.");
+            return ExitCode.Failed;
+        }
+
         return ExitCode.Ok;
     }
 
