@@ -22,6 +22,9 @@ internal sealed record IndexerOptions
     /// </summary>
     public TimeSpan ScrubInterval { get; init; } = TimeSpan.FromHours(1);
 
+    /// <summary>How long to look for words like a misspelled one. It is done while the user is typing.</summary>
+    public TimeSpan LookForWords { get; init; } = TimeSpan.FromMilliseconds(40);
+
     public TimeSpan TextTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     public TimeSpan PictureTimeout { get; init; } = TimeSpan.FromSeconds(90);

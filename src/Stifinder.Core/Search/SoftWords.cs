@@ -130,6 +130,13 @@ internal static class SoftWords
     /// <summary>True for a word that only says what was done: "ændret", "redigerede".</summary>
     public static bool IsAction(string word) => Weights.TryGetValue(word, out var weight) && weight == Action;
 
+    /// <summary>True for a word that only says what a folder has in it, when more is said: "mappen med papirer om huset".</summary>
+    public static bool IsContent(string word) => ContentWords.Contains(word);
+
+    private static readonly HashSet<string> ContentWords = new(
+        "papir papirer papirerne papers paperwork ting tingene sager stuff billede billeder billederne foto fotos photos pictures images noter noterne notes materiale materialer material".Split(' '),
+        StringComparer.Ordinal);
+
     /// <summary>True for a word that says there are several of the same.</summary>
     public static bool IsVersion(string word) => word is "version" or "versionen" or "udgave" or "udgaven" or "edition";
 

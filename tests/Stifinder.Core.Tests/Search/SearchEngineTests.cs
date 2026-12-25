@@ -629,6 +629,141 @@ public class SearchEngineTests
         Assert.Equal(name, Names(Search(files, question))[0]);
     }
 
+    [Theory]
+    [InlineData("find min kontrakt fra nordlys", "Kontrakt_fra_Nordlys.pdf", "Nordlys_kontrakt_og_politikker.pdf")]
+    [InlineData("nordlys kontrakt", "Kontrakt_fra_Nordlys.pdf", "Nordlys_kontrakt_og_politikker.pdf")]
+    [InlineData("find min kontrakt fra nordlys", "Kontrakt Bageriet Nordlys.pdf", "Nordlys kontrakt og regler.pdf")] // as many words beside, but in the order it was asked
+    [InlineData("rapport om vindmøller", "Rapport vindmøller.pdf", "Vindmøller rapport bilag figurer.pdf")]
+    [InlineData("budget ferie", "Ferie budget.xlsx", "Budget og plan til ferie i Italien.xlsx")]
+    public void With_all_the_words_in_both_the_name_with_least_beside_wins(string question, string name, string other)
+    {
+        var files = new FakeFiles().Add(name, "2025-03-01").Add(other, "2026-11-19", "Kontrakt med Nordlys om vindmøller, ferie, rapport og budget.").Add("Nordlys.pdf").Add("Kontrakt.pdf");
+
+        Assert.Equal([name, other], Names(Search(files, question))[..2]);
+    }
+
+    [Fact]
+    public void With_names_equally_good_the_newest_still_wins()
+    {
+        var files = new FakeFiles().Add("Kontrakt Nordlys 1.pdf", "2025-03-01").Add("Kontrakt Nordlys 2.pdf", "2026-11-19");
+
+        Assert.Equal("Kontrakt Nordlys 2.pdf", Names(Search(files, "min kontrakt fra nordlys"))[0]);
+    }
+
+    [Theory]
+    [InlineData("find min pilotlicens", "Pilot - SQL og data.pdf", true)]
+    [InlineData("jagtbevis", "Jagt i Sverige.docx", true)]
+    [InlineData("telefonkontrakt", "Telefon.txt", true)]
+    [InlineData("hundeforsikring", "Hunden Bella.jpg", true)]
+    [InlineData("pilotlicens", "Licens til pilot.pdf", false)]
+    [InlineData("pilotlicens", "Pilotlicens.pdf", false)]
+    [InlineData("pensionsaftale", "Pensionsordning.pdf", false)] // an aftale can be called anything
+    [InlineData("skoleplan", "Skole 2026.pdf", false)]
+    [InlineData("aftalen med cykelbutikken", "Samarbejdsaftale Fjordby Cykler.pdf", false)]
+    public void The_first_half_of_a_word_is_not_the_whole_answer(string question, string name, bool isUnsure)
+    {
+        var result = Search(new FakeFiles().Add(name).Add("Andet.pdf"), question);
+
+        Assert.Equal(name, Names(result)[0]);
+        Assert.Equal(isUnsure, result.NothingFits);
+    }
+
+    [Theory]
+    [InlineData("mappen med billeder fra sommerferien", "Sommerferie 2026")]
+    [InlineData("billeder fra sommeren", "a.jpg")]
+    [InlineData("mappen fra sommeren 2024", "Sommerferie 2024")]
+    [InlineData("the folder with pictures from christmas", "Jul 2025")]
+    [InlineData("billeder fra julen", "b.jpg")]
+    [InlineData("mappen fra påskeferien", "Påske i Skagen")]
+    public void A_folder_called_after_the_season_is_from_it_whenever_it_was_changed(string question, string name)
+    {
+        var files = new FakeFiles()
+            .Add("Billeder", "2026-11-01").Add(@"Billeder\Sommerferie 2026", "2026-10-02").Add(@"Billeder\Sommerferie 2024", "2024-10-02")
+            .Add(@"Billeder\Hunden", "2026-08-20").Add(@"Billeder\Jul 2025", "2026-02-01").Add(@"Billeder\Juli", "2025-12-28").Add(@"Billeder\Påske i Skagen", "2026-05-20")
+            .Add(@"Billeder\Sommerferie 2026\a.jpg", "2026-10-02").Add(@"Billeder\Hunden\hund.jpg", "2026-08-20").Add(@"Billeder\Jul 2025\b.jpg", "2026-02-01")
+            .Add(@"Billeder\Juli\c.jpg", "2025-12-28").Add(@"Billeder\Sommerferie 2024\d.jpg", "2024-10-02").Add(@"Billeder\Påske i Skagen\e.jpg", "2026-05-20");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
+    [Theory]
+    [InlineData("vandmålerne")]
+    [InlineData("vandmålren")]
+    [InlineData("find noget om vandmåelren")]
+    public void A_misspelled_word_that_is_only_in_a_text_is_found(string question)
+    {
+        var files = new FakeFiles().Add("dokument (4).pdf", text: "Aflæs vandmåleren den første i måneden").Add("dokument (5).pdf", text: "Noget om vandkunst");
+
+        var result = Search(files, question);
+
+        Assert.Equal("dokument (4).pdf", Names(result)[0]);
+    }
+
+    [Fact]
+    public void A_corrected_word_is_always_below_one_that_was_spelled_like_that()
+    {
+        var files = new FakeFiles().Add("a.pdf", "2026-11-19", "Vandmåleren, vandmåleren, vandmåleren").Add("b.pdf", "2020-01-01", "Lang tekst om alt muligt andet, og så om vandmålerne et sted til sidst");
+
+        Assert.Equal("b.pdf", Names(Search(files, "vandmålerne"))[0]);
+    }
+
+    [Theory]
+    [InlineData("kode")] // "kone" is one letter away, but so is every other word of four letters
+    [InlineData("xy12345")]
+    public void Short_words_and_numbers_are_not_corrected_from_the_texts(string question) =>
+        Assert.Empty(Search(new FakeFiles().Add("a.pdf", text: "Min kone har xy12346"), question).Hits);
+
+    [Fact]
+    public void A_name_that_says_the_month_is_better_than_a_plan_that_mentions_it()
+    {
+        var files = new FakeFiles()
+            .Add("Eksamensplan.pdf", "2026-09-01", "Efteråret 2026. Computerarkitektur 8. januar. Statistik 14. januar.")
+            .Add("Eksamen DBS januar 2026.pdf", "2026-01-20").Add("Noter.docx", "2026-01-21");
+
+        Assert.Equal("Eksamen DBS januar 2026.pdf", Names(Search(files, "eksamen januar"))[0]);
+    }
+
+    [Fact]
+    public void A_file_with_the_name_from_another_time_is_shown_when_nothing_else_fits_but_not_as_sure()
+    {
+        var files = new FakeFiles().Add("P1 procesanalyse.pdf", "2024-12-19").Add("file.pdf", "2025-12-10", "Resultat af synsprøven");
+
+        var result = Search(files, "procesanalyse fra december");
+
+        Assert.Equal("P1 procesanalyse.pdf", Names(result)[0]);
+        Assert.True(result.NothingFits);
+
+        files.Add("Procesanalyse uge 50.docx", "2025-12-12");
+        Assert.Equal(["Procesanalyse uge 50.docx", "file.pdf"], Names(Search(files, "procesanalyse fra december")));
+    }
+
+    [Theory]
+    [InlineData("mappen med papirer om min lejlighed", "Bolig")]
+    [InlineData("mappen med billeder til menukortet", "Solsort menukort")]
+    [InlineData("mappen med idas papirer", "Ida")]
+    [InlineData("folder with pictures for the menu", "Solsort menukort")]
+    [InlineData("mappen papirer", "Papirer")]
+    [InlineData("mappen med skærmbilleder", "Skærmbilleder")]
+    public void What_a_folder_is_about_counts_more_than_that_it_has_papers_in_it(string question, string name)
+    {
+        var files = new FakeFiles().Add("Papirer").Add("Bolig").Add("Solsort menukort").Add("Skærmbilleder").Add("Ida").Add("Billeder")
+            .Add(@"Papirer\Pas.pdf").Add(@"Bolig\Lejekontrakt.pdf").Add(@"Solsort menukort\ret 1.jpg").Add(@"Skærmbilleder\Skærmbillede 1.png").Add(@"Ida\Skema.pdf").Add(@"Billeder\a.jpg");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
+    [Theory]
+    [InlineData("mit java projekt", "kortspil")]
+    [InlineData("my python project", "vejrdata")]
+    public void A_project_is_known_by_the_language_it_is_written_in(string question, string name)
+    {
+        var files = new FakeFiles().Add("kortspil").Add(@"kortspil\.git").Add(@"kortspil\src").Add(@"kortspil\src\java").Add(@"kortspil\src\java\Spil.java").Add(@"kortspil\src\java\Kort.java").Add(@"kortspil\build.gradle")
+            .Add("vejrdata").Add(@"vejrdata\.git").Add(@"vejrdata\hent.py").Add(@"vejrdata\vis.py").Add(@"vejrdata\requirements.txt")
+            .Add("side").Add(@"side\.git").Add(@"side\index.html").Add(@"side\app.js").Add(@"side\package.json");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)
