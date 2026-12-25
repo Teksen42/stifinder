@@ -87,7 +87,8 @@ function Read-Filliste([string]$Mappe) {
     if ($linjer.Count -eq 0 -or $linjer[0] -ne $ListeHoved) { return $null }
 
     $liste = [pscustomobject]@{ Filer = @(); Nye = @(); Aendrede = @(); Gammel = '' }
-    $led = '(?!\.{1,2}(\\|$))[^\\/:*?"<>|\x00-\x1f]+'
+    # Windows drops a dot or a space at the end of a name, so such a name would mean another file than it says.
+    $led = '(?!\.{1,2}(\\|$))[^\\/:*?"<>|\x00-\x1f]*[^\\/:*?"<>|\x00-\x1f. ]'
     foreach ($linje in $linjer | Where-Object { $_ -and -not $_.StartsWith('#') }) {
         if ($linje -match "^mappe\|\|($led)$") { $liste.Gammel = $Matches[1] }
         elseif ($linje -match "^(?<slags>fil|ny|aendret)\|(?<aftryk>[0-9A-F]{64})\|(?<sti>$led(\\$led)*)$") {
