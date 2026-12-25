@@ -188,6 +188,35 @@ public sealed class ClaudeQuestionTests : IDisposable
         Assert.Contains("| Downloads |", _claude.UserText(), StringComparison.Ordinal);
     }
 
+    /// <summary>The folder with the user's name can be written in more ways than C:\Users\name, and it can lie on a server.</summary>
+    [Theory]
+    [InlineData(@"\\?\C:\Users\fornavn\Dokumenter")]
+    [InlineData(@"C:/Users/fornavn/Dokumenter")]
+    [InlineData(@"c:\users\fornavn\Dokumenter")]
+    [InlineData(@"\\server\Users\fornavn\Dokumenter")]
+    [InlineData(@"\\?\UNC\server\Users\fornavn\Dokumenter")]
+    public async Task The_name_of_the_user_stays_at_home_however_the_path_is_written(string folder)
+    {
+        _claude.Answers("""{"order":[1],"best":1,"explanation":"x"}""");
+
+        await Assistant.RankAsync("aftale", [new(1, "a.pdf", folder, FileKind.Pdf, Today, null)], Token);
+
+        Assert.DoesNotContain("fornavn", _claude.Bodies[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("| Dokumenter |", _claude.UserText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>A school or a workplace often keeps the home folder on a server, under the name the user logs on with.</summary>
+    [Fact]
+    public async Task The_name_the_user_logs_on_with_is_not_sent_as_a_folder()
+    {
+        _claude.Answers("""{"order":[1],"best":1,"explanation":"x"}""");
+        var folder = $@"\\filer\hjem$\{Environment.UserName}\Studie\P3";
+
+        await Assistant.RankAsync("aftale", [new(1, "a.pdf", folder, FileKind.Pdf, Today, null)], Token);
+
+        Assert.Contains(@"| Studie\P3 |", _claude.UserText(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task The_explanation_is_kept_to_one_short_line()
     {
