@@ -59,6 +59,60 @@ public sealed class InterruptedTests : TidyTest
         Assert.Equal(before, Tree.Of(Box.Root));
     }
 
+    /// <summary>
+    /// At the next start the history tells how many files nobody can vouch for, before the user has pressed anything. A
+    /// file that lies whole in one of the two places is not one of them, whichever line the journal lost.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Moments))]
+    public async Task A_tidy_up_that_was_killed_has_no_uncertain_files_while_they_can_all_be_seen(CrashPoint point, int move)
+    {
+        SixFiles();
+        await Child.CrashWhileTidyingAsync(Box, Target, point, move);
+
+        foreach (var journal in Service().History())
+        {
+            Assert.Equal(0, journal.Uncertain);
+            Assert.Equal(point == CrashPoint.AfterTheMove ? move : move - 1, journal.Moved);
+        }
+    }
+
+    /// <summary>The file that was in the middle of its move when the program died is gone from both places.</summary>
+    [Theory]
+    [InlineData(CrashPoint.BeforeTheMove, 1)]
+    [InlineData(CrashPoint.BeforeTheMove, 4)]
+    [InlineData(CrashPoint.AfterTheMove, 1)]
+    [InlineData(CrashPoint.AfterTheMove, 4)]
+    public async Task A_file_that_was_on_its_way_and_cannot_be_found_is_counted_as_uncertain(CrashPoint point, int move)
+    {
+        SixFiles();
+        await Child.CrashWhileTidyingAsync(Box, Target, point, move);
+        var away = Path.Combine(Box.Path, "taget.txt");
+        var (here, there) = (Box.In($"fil {move}.txt"), Directory.GetFiles(Box.In(Target), $"fil {move}*.txt").Where(file => File.ReadAllText(file) == $"indhold {move}").SingleOrDefault());
+        File.Move(point == CrashPoint.AfterTheMove ? there! : here, away);
+
+        var journal = Assert.Single(Service().History());
+        Assert.Equal((1, false), (journal.Uncertain, journal.Undone));
+        Assert.Equal(move, journal.Moved); // Counted as moved, because that is the safe guess.
+
+        // The undo puts the others back, cannot find this one either, and leaves the tidy-up open.
+        await Service().UndoAsync(journal.JournalId, Token);
+        journal = Assert.Single(Service().History());
+        Assert.Equal((1, false), (journal.Uncertain, journal.Undone));
+
+        // When the file turns up where it came from, nothing is uncertain any more.
+        File.Move(away, here);
+        if (move == 1)
+        {
+            Assert.Empty(Service().History()); // It was the only file, and it never moved, so nothing happened at all.
+            return;
+        }
+
+        Assert.Equal(0, Assert.Single(Service().History()).Uncertain);
+        await Service().UndoAsync(journal.JournalId, Token);
+        Assert.True(Assert.Single(Service().History()).Undone);
+    }
+
     [Fact]
     public async Task A_tidy_up_after_a_crash_works_as_usual()
     {

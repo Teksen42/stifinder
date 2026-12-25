@@ -488,6 +488,38 @@ public sealed class TidyExecuteTests : IDisposable
         Assert.Equal(0, (await h.Execute([new(Path.Combine(h.Root, "a.mp3"), TidyAction.Move, "Lyd", "", true)])).Moved);
     }
 
+    /// <summary>
+    /// Explorer, Word and most other programs cannot open a path of 260 characters or more. A file they can open today
+    /// must not be moved to where they cannot.
+    /// </summary>
+    [Fact]
+    public async Task A_move_that_would_make_the_path_too_long_for_other_programs_is_not_made()
+    {
+        var name = new string('a', 255 - _h.Root.Length - 1 - 4) + ".pdf";
+        _h.AddAll(name, "kort.pdf");
+        Assert.Equal(255, Path.Combine(_h.Root, name).Length);
+
+        var outcome = await _h.Execute([Move(name, "Dokumenter"), Move("kort.pdf", "Dokumenter")]);
+
+        Assert.Equal(1, outcome.Moved);
+        Assert.Contains("for langt", Assert.Single(outcome.Failures).Message, StringComparison.Ordinal);
+        Assert.Equal([@"Dokumenter\", @"Dokumenter\kort.pdf", name], _h.Tree());
+        Assert.Equal(1, _h.Service.History().Single().Moved);
+    }
+
+    [Fact]
+    public async Task A_folder_made_only_for_a_path_that_got_too_long_is_removed_again()
+    {
+        var name = new string('a', 255 - _h.Root.Length - 1 - 4) + ".pdf";
+        _h.Add(name);
+
+        var outcome = await _h.Execute([Move(name, "Dokumenter")]);
+
+        Assert.Equal(0, outcome.Moved);
+        Assert.Equal([name], _h.Tree());
+        Assert.Empty(_h.Service.History());
+    }
+
     /// <summary>Knows which part of what was written has been forced to the disk.</summary>
     private sealed class SeenStream(string path, FileMode mode, FileAccess access) : FileStream(path, mode, access, FileShare.Read, bufferSize: 0)
     {

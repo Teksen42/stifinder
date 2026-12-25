@@ -13,6 +13,12 @@ public sealed class TidyService : ITidyService, IDisposable
 {
     private static readonly TimeSpan OldInstaller = TimeSpan.FromDays(30);
 
+    /// <summary>
+    /// Explorer, Office and most other programs still stop at 260 characters with the end mark. This program does not,
+    /// but a file the user can open today must not be moved to where only this program can reach it.
+    /// </summary>
+    private const int LongestForOtherPrograms = 259;
+
     private readonly AppPaths _paths;
     private readonly IFileOperations _files;
     private readonly IAssistant _assistant;
@@ -73,9 +79,14 @@ public sealed class TidyService : ITidyService, IDisposable
         .. JournalFile.ReadAll(_paths.JournalFolder)
             .Select(journal =>
             {
-                var happened = journal.Entries.Where(entry => entry.Closed || entry.Fate != Fate.NotMoved).ToList();
-                var recycled = happened.Count(entry => entry.IsRecycle);
-                return new TidyHistoryItem(journal.Id, journal.Root, journal.TimeUtc, happened.Count - recycled, recycled, journal.Undone);
+                // The disk is asked once for each file. What was put back is known without asking.
+                var happened = journal.Entries
+                    .Select(entry => (Entry: entry, Fate: entry.Closed ? Fate.Moved : entry.Fate))
+                    .Where(item => item.Fate != Fate.NotMoved)
+                    .ToList();
+                var recycled = happened.Count(item => item.Entry.IsRecycle);
+                var uncertain = journal.Undone ? 0 : happened.Count(item => item.Fate == Fate.Unknown);
+                return new TidyHistoryItem(journal.Id, journal.Root, journal.TimeUtc, happened.Count - recycled, recycled, journal.Undone) { Uncertain = uncertain };
             })
             .Where(item => item.Moved + item.Recycled > 0),
     ];
@@ -452,6 +463,11 @@ public sealed class TidyService : ITidyService, IDisposable
             for (var attempt = 1; ; attempt++)
             {
                 var destination = FolderNames.FreePath(target, file.Name);
+                if (destination.Length > LongestForOtherPrograms && file.FullName.Length <= LongestForOtherPrograms)
+                {
+                    return "Navnet på filen og mapperne bliver for langt til Windows, så filen er blevet liggende. Giv filen et kortere navn først.";
+                }
+
                 journal.Write(Line(JournalFile.Move, file, destination), toDisk: true);
                 try
                 {
