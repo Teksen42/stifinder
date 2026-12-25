@@ -23,10 +23,10 @@ internal static class DanishWords
         ven vinter vurdering værelse værksted web weekend år årsag øl økonomi ønske
         """;
 
-    /// <summary>Kinds of papers. As the last half of a compound they leave the subject to the first half.</summary>
+    /// <summary>Kinds of papers, and a few other words that need another to say anything. As the last half of a compound they leave the subject to the first half.</summary>
     private const string Papers = """
         aftale analyse anmeldelse ansøgning ark arkiv artikel attest bekræftelse beregning beskrivelse besked bevilling bevis bilag blad blanket bog brev certifikat data diagram dokument erklæring fil
-        formular forslag guide håndbog indkaldelse info instruks invitation journal kalender klage kontrakt kort kvittering licens liste manual materiale meddelelse nota note noter notat nummer opgave opgørelse oplysning
+        formular forslag guide håndbog indkaldelse info instruks invitation journal kalender klage kontrakt kort kursus kurset kurser kvittering licens liste manual materiale meddelelse møde nota note noter notat nummer opgave opgørelse oplysning
         oversigt papir plan politik program protokol rapport referat regel regler reglement regning regnskab seddel skema skrivelse svar tabel tekst tilbud tilladelse udkast udskrift udtog vejledning vurdering
         """;
 

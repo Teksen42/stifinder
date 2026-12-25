@@ -53,7 +53,7 @@ internal static class Synonyms
         ferie, holiday, vacation ~ rejse, holidays
         vagtplan, vagtskema, rota, shift plan, shift schedule, work schedule, arbejdsplan, arbejdstider ~ vagt, shift, schedule, arbejde
         vagt, shift, på arbejde, at work ~ vagtplan, schedule, arbejde
-        lønseddel, lønspecifikation, payslip, pay slip, paycheck, salary slip ~ løn, salary
+        lønseddel, lønspecifikation, lønudskrift, løncheck, payslip, pay slip, pay stub, paycheck, salary slip ~ løn, salary
         løn, salary, wage, pay ~ lønseddel, lønspecifikation, payslip, timeløn
         tjener penge, indkomst, income, indtægt ~ løn, lønseddel, lønspecifikation, salary
         tjene, tjener, earn ~ løn, lønseddel, lønspecifikation
@@ -65,15 +65,28 @@ internal static class Synonyms
         afslag, rejection, rejection letter ~ afvist, afvisning
         jobtilbud, job offer ~ ansættelse, kontrakt, tilbud
         jobopslag, stillingsopslag, jobannonce, job posting, job ad ~ stilling, job
-        jobsamtale, job interview ~ samtale, interview
+        jobsamtale, ansættelsessamtale, job interview ~ samtale, interview
         interview ~ samtale, transskription
+        transskription, transskribering, interviewudskrift, udskrift af interview, udskrift af interviewet, interview transcript ~ interview, udskrift
         vejledning, guide, instruktion, instructions, how to ~ manual, håndbog, tutorial, trin for trin
         referat, mødereferat, minutes, meeting minutes, meeting notes ~ mødenoter, møde, meeting
         møde, meeting ~ referat, mødereferat, meeting notes, mødenoter
         mødenoter, meeting notes ~ referat, møde, noter
         vejleder, supervisor ~ vejledermøde, vejledning
         vejledermøde, supervisor meeting ~ vejleder, supervisor
-        kørselsgodtgørelse, kørepenge, mileage allowance ~ kørsel, udlæg
+        kørselsgodtgørelse, kørepenge, kilometerpenge, kilometergodtgørelse, kørselsregnskab, kørebog, mileage allowance, mileage log ~ kørsel, udlæg
+        arbejdsgiver, arbejdsplads, employer, workplace ~ arbejde, virksomhed
+        chef, leder, boss, manager
+        kollega, kolleger, colleague, colleagues, coworker ~ medarbejder
+        feriepenge, feriekonto, holiday pay ~ ferie, løn
+        feriedage, fridage, days off, time off ~ ferie
+        velkomst, welcome ~ velkomstbrev, onboarding
+        velkomstbrev, welcome letter ~ velkomst, onboarding
+        arbejdsskade, work injury ~ skade, ulykke
+        kompetence, kompetencer, skill, skills, færdigheder ~ cv
+        visitkort, business card
+        portfolio, portefølje
+        dagsseddel, timeskema ~ timeregistrering
 
         # Money and papers
         faktura, invoice, regning, bill ~ rykker, betalingspåmindelse
@@ -86,7 +99,7 @@ internal static class Synonyms
         inkasso, debt collection ~ rykker, gæld
         gæld, debt, skylde, skylder, owe, owes ~ lån, låneaftale, inkasso, udlæg
         gældsbevis, låneaftale, lånekontrakt, loan agreement, promissory note ~ lån, loan, gæld
-        kvittering, receipt, bon, kassebon ~ ordrebekræftelse, købsbevis, order confirmation
+        kvittering, receipt, bon, kassebon, købskvittering ~ ordrebekræftelse, købsbevis, order confirmation
         købekontrakt, købsaftale, slutseddel, purchase agreement, bill of sale ~ købsbevis, salg
         returnering, retur, refund, refusion, tilbagebetaling ~ reklamation, kvittering
         gavekort, gift card, voucher, tilgodebevis
@@ -94,7 +107,8 @@ internal static class Synonyms
         tilbud, quote, offer, proposal ~ pris, overslag
         overslag, estimate, prisoverslag ~ tilbud
         udgift, udgifter, expenses, omkostninger, costs ~ budget, regnskab, forbrug
-        prisliste, price list ~ pris, price, timepris
+        prisliste, price list, takster ~ pris, price, timepris
+        timepris, timeløn, hourly rate, hourly wage ~ prisliste, løn
         pris, priser, price, prices, koster, cost ~ prisliste, tilbud
         kunde, client, customer ~ kundeliste, kundekartotek
         leverandør, supplier, vendor
@@ -136,14 +150,27 @@ internal static class Synonyms
         reklamation, warranty claim ~ klage, garanti, reklamationsret
         garanti, garantibevis, warranty ~ reklamationsret, kvittering
         virksomhed, firma, company, business ~ cvr, enkeltmandsvirksomhed
+        virksomhedsbevis, registreringsbevis, cvr nummer, cvr bevis, business registration ~ cvr, virksomhed
         enkeltmandsvirksomhed, sole proprietorship ~ virksomhed, cvr, freelance
+        restskat, skattesmæk, back tax ~ årsopgørelse, skat
+        overskydende skat, tax refund ~ årsopgørelse, skat
+        rente, renter, interest rate ~ lån, bank
+        afdrag, afbetaling, installment ~ lån, gæld, købekontrakt
+        kreditnota, credit note ~ faktura
+        ordre, order ~ ordrebekræftelse, bestilling
+        pakke, parcel, forsendelse, shipment ~ levering, fragt
+        levering, delivery, fragt, shipping ~ pakke, følgeseddel
+        følgeseddel, delivery note, packing slip ~ levering, pakke
+        honorar, fee ~ faktura
+        tilskud, støtte, funding, subsidy ~ legat, fond
+        frikort ~ skattekort
 
         # Home
         lejekontrakt, lejeaftale, huslejekontrakt, boligkontrakt, lejlighedskontrakt, lease, tenancy agreement, rental agreement, rental contract, lease agreement ~ lejemål, udlejer
         fremleje, fremlejekontrakt, sublet, sublease ~ lejekontrakt, udlejning
         udlejer, landlord ~ lejekontrakt, lejeaftale
         lejemål, tenancy ~ lejekontrakt, lejeaftale, lejlighed
-        lejlighed, apartment, flat, bolig ~ værelse, lejemål
+        lejlighed, apartment, flat, bolig ~ værelse, lejemål, lejekontrakt, husleje
         værelse, room, kollegieværelse ~ kollegium, lejlighed, bolig
         kollegium, dorm, dormitory, student housing ~ værelse, kollegieværelse
         hus, house, parcelhus ~ bolig, ejendom
@@ -155,7 +182,7 @@ internal static class Synonyms
         indflytning, moving in ~ indflytningsrapport, flytning
         fraflytning, fraflytningsopgørelse, fraflytningsrapport, fraflytningssyn, moving out, move out report ~ depositum, istandsættelse
         flytning, adresseændring, change of address ~ flyttefirma, indflytning, fraflytning
-        husorden, ordensregler, house rules ~ regler, beboer
+        husorden, ordensregler, husregler, husets regler, house rules ~ regler, beboer
         ejerforening, andelsforening, andelsbolig, boligforening, grundejerforening, housing association ~ generalforsamling, vedtægter, bestyrelse
         generalforsamling, general meeting, annual meeting ~ referat, dagsorden, vedtægter
         vedtægter, bylaws, statutes ~ forening
@@ -185,7 +212,7 @@ internal static class Synonyms
         ulykke, accident, uheld ~ skade, skadesanmeldelse
         politianmeldelse, police report ~ anmeldelse, tyveri, politi
         tyveri, theft, stjålet, stolen, indbrud, burglary ~ anmeldelse, politianmeldelse
-        internet, bredbånd, broadband, fibernet ~ wifi, router
+        internet, internetaftale, internetabonnement, bredbånd, broadband, fibernet ~ wifi, router
         mobilabonnement, telefonabonnement, phone plan ~ mobil, telefon, abonnement
         wifi, wi fi, trådløst netværk, gæstenet ~ internet, netværk, network, router
         kode, adgangskode, kodeord, password, passcode ~ login, pinkode
@@ -204,6 +231,12 @@ internal static class Synonyms
         kat, cat ~ kæledyr, dyrlæge
         kæledyr, pet ~ dyrlæge
         dyrlæge, vet, veterinarian ~ kæledyr
+        vaskeri, vasketid, vaskekælder, laundry ~ vaskemaskine
+        kage, kager, cake, bagværk, brød, bread, boller ~ opskrift, bagning
+        aftensmad, middag, dinner ~ opskrift, madplan
+        frokost, lunch ~ madplan
+        menu, menukort ~ mad
+        nøgle, nøgler ~ adgang
 
         # Identity and health
         pas, passport ~ billedid, id kort
@@ -227,26 +260,29 @@ internal static class Synonyms
         samvær, samværsaftale, forældremyndighed, custody ~ barn
         vaccination, vaccine, vaccinationskort, coronapas
         læge, doctor, lægebesøg, praktiserende læge ~ konsultation, klinik, patientjournal
-        lægeerklæring, medical certificate ~ læge, doctor, attest
+        lægeerklæring, lægeattest, friattest, medical certificate, doctor's note, doctors note ~ læge, doctor, attest
         henvisning, referral ~ læge, speciallæge, hospital
         hospital, sygehus ~ indkaldelse, patientjournal, operation
         patientjournal, sygejournal, medical record, medical records ~ læge, hospital
         medicin, medicine, medication ~ recept, apotek
         recept, prescription ~ medicin, apotek
-        allergi, allergy ~ medicin
+        allergi, allergy, allergen, allergener ~ medicin
         brille, briller, glasses, kontaktlinser, optiker, optician ~ synsprøve
         blodprøve, blood test ~ blodprøvesvar, prøvesvar, laboratorium
         tandlæge, tandklinik, dentist ~ tandlægeregning, tandeftersyn
         fysioterapi, fysioterapeut, physiotherapy, genoptræning ~ øvelse, træning
         psykolog, psychologist, terapi, therapy ~ henvisning
-        sygesikring, sundhedskort, sygesikringskort, health card, health insurance card
+        sygesikring, sundhedskort, sygesikringskort, gult kort, gule kort, health card, health insurance card
         træning, workout, træningsprogram, træningsplan, fitness ~ løbeprogram
         maraton, marathon, løbeprogram ~ træning
         bøde, fine, bødeforlæg, parkeringsbøde, fartbøde, parking ticket, speeding ticket ~ parkeringsafgift, politi
-        parkering, parking, parkeringstilladelse, parkeringslicens ~ parkeringsafgift, parkeringsbøde
+        parkering, parking, parkeringstilladelse, p tilladelse, parkeringslicens, parking permit ~ parkeringsafgift, parkeringsbøde
         digital post, e boks, eboks, mit dk ~ brev
         advokat, lawyer, attorney ~ retssag, stævning
         værnepligt, forsvarets dag, military service ~ forsvaret
+        blåt sygesikringskort, blå sygesikring, ehic ~ rejseforsikring, sygesikring
+        fysiske øvelser, stretching, udstrækning ~ øvelse, fysioterapi
+        vægt, weight, diæt, diet, kostplan ~ træning
 
         # Studies
         karakterudskrift, eksamensudskrift, karakterblad, karakteroversigt, transcript, transcript of records, grade transcript ~ karakterer, karakter, grades, eksamensbevis
@@ -269,13 +305,13 @@ internal static class Synonyms
         litteraturliste, litteratur, literature, literature review, bibliography, reference list, kildeliste, referenceliste, bibliografi ~ kilder, artikler, pensum, bøger
         kilde, kilder, source, sources ~ litteraturliste, kildeliste
         pensum, pensumliste, reading list, bogliste, book list, læseplan, reading plan ~ litteratur, bøger, kursusplan
-        bog, book, lærebog, textbook, bøger, books ~ kapitel, pensum, bogliste
+        bog, book, lærebog, grundbog, fagbog, studiebog, textbook, bøger, books ~ kapitel, pensum, bogliste
         artikel, article ~ tidsskrift
         bilag, appendix, appendiks, attachment
         analyse, analysis ~ undersøgelse
         undersøgelse, investigation ~ analyse, spørgeskema, resultater
         resultat, resultater, results ~ analyse, data
-        brugertest, usability test, user test ~ interview
+        brugertest, usability test, user test, user testing ~ interview
         risikoanalyse, risk analysis, risikovurdering, risk assessment ~ risiko, risk
         noter, note, notes, notater, notat, lecture notes, forelæsningsnoter ~ mødenoter
         formelsamling, formler, cheat sheet, cheatsheet, formula sheet ~ noter
@@ -283,6 +319,7 @@ internal static class Synonyms
         fremlæggelse, oplæg ~ præsentation, slides, presentation, .pptx
         forelæsning, lecture ~ slides, undervisning, kursusgang
         undervisning, teaching ~ forelæsning, skema
+        studieplan, study plan, læseplan, semesterplan ~ pensum, skema, tidsplan
         timetable, class schedule, kursusplan, lektionsplan, semesterplan ~ skema, kalender, undervisning
         lektier, homework, hjemmeopgave ~ opgave, aflevering
         opgaveregning, øvelsesopgaver, practice problems ~ opgave, øvelse
@@ -290,7 +327,7 @@ internal static class Synonyms
         eksamenssæt, exam paper, past paper, past papers, old exam, prøveeksamen, mock exam ~ eksamen, exam
         reeksamen, resit ~ eksamen
         feedback, tilbagemelding ~ rettelse
-        rettelse, rettelser, corrections ~ feedback
+        rettelse, rettelser, corrections, ændring, ændringer, changes ~ feedback, revision
         eksamen, exam, eksaminer ~ prøve, eksamenssæt, written exam, forsvar
         prøve, test ~ eksamen, exam
         eksamensplan, exam schedule, exam plan, eksamensskema ~ eksamen, exam
@@ -313,7 +350,7 @@ internal static class Synonyms
         tidsplan, schedule, time plan, timeline, tidslinje, gantt ~ plan, kalender
         deadline, afleveringsfrist, due date ~ aflevering
         certifikat, certificate, kursusbevis, certification ~ bevis, diplom, kursus
-        kursus, course, kurser ~ modul, fag
+        kursus, course, kurser, kurset, courses ~ modul, fag
         projekt, project
         sortering, sortere, sort, sorting ~ algoritme, algorithm, quicksort, mergesort
         algoritme, algorithm ~ datastruktur
@@ -321,12 +358,29 @@ internal static class Synonyms
         statistik, statistics ~ sandsynlighed, probability
         database, databases ~ sql
         programmering, programming ~ kode
+        tilmelding, sign up, registration ~ kursus
+        persona, personas, brugerprofil
+        ects, studiepoint, credits ~ merit, karakterudskrift
+        mundtlig eksamen, oral exam, mundtlig prøve ~ eksamen, forsvar
+        mindmap, mind map, brainstorm ~ idé
+        logbog, dagbog, logbook, diary ~ log
+        ugeplan, weekly plan ~ kalender, tidsplan
+        kandidat, kandidatuddannelse, master ~ uddannelse, speciale
+        datasæt, dataset, data set ~ data, .csv
+        brugerhistorie, brugerhistorier, user story, user stories, use case, use cases ~ krav, kravspecifikation
+        klassediagram, class diagram, uml ~ diagram
+        databasediagram, er diagram ~ diagram, database
+        arkitektur, architecture ~ design
+        dokumentation, documentation ~ vejledning, readme
+        testplan, test plan ~ test
+        ændringslog, changelog, release notes ~ ændring
 
         # Travel and leisure
         billet, ticket ~ boardingkort, boardingpass, togbillet, flybillet
         boardingkort, boardingpass, boarding pass ~ billet, flybillet
         flybillet, plane ticket, flight ticket, air ticket ~ boardingpass, boardingkort, billet, flight, fly
         togbillet, train ticket ~ billet, tog
+        togrejse, togtur, interrail, train trip ~ tog, rejse, rute
         koncertbillet, concert ticket, festivalbillet ~ billet, koncert, concert
         hotel ~ reservation, booking, overnatning
         overnatning, accommodation, airbnb, feriebolig, sommerhus, holiday home ~ hotel, booking
@@ -348,7 +402,7 @@ internal static class Synonyms
         frivillig, volunteer, volunteering, frivilligt arbejde ~ forening
         gave, gift, present ~ ønskeliste, gaveønsker
         julegave, christmas gift ~ gaveønsker, ønskeliste
-        ønskeliste, wish list ~ gaveønsker
+        ønskeliste, ønskeseddel, wish list, wishlist ~ gaveønsker
         ski, skitur, skiferie, ski trip
         invitation, indbydelse
         bestyrelse, board ~ bestyrelsesmøde
@@ -357,6 +411,17 @@ internal static class Synonyms
         bil, car, køretøj, vehicle ~ registreringsattest, nummerplade
         registreringsattest, vehicle registration, indregistrering, omregistrering ~ bil, nummerplade
         bilsyn, synsrapport, vehicle inspection ~ bil
+        lejr, sommerlejr, camp, summer camp ~ spejder, deltagerliste
+        rute, route, rejserute ~ rejseplan, kort
+        fly, flyrejse, flight ~ flybillet, boardingkort
+        landkort, bykort, map ~ kort, rute
+        sangtekst, lyrics, node, noder, sheet music ~ sang, musik
+        sangbog, songbook, sanghæfte ~ sang
+        spil, game, games, brætspil
+        turnering, tournament, kamp, match ~ hold
+        julefrokost, christmas party ~ jul, fest
+        koncert, concert, festival ~ koncertbillet
+        ferieplan, ferieplaner, holiday plan ~ ferie, rejseplan
 
         # Files
         hjemmeside, website, webside, web site ~ web
@@ -369,7 +434,8 @@ internal static class Synonyms
         optagelse, recording ~ .m4a, .mp4, .wav
         program, programmer, app ~ installer, setup, .exe, .msi
         film, movie ~ .mp4, .mkv, .mov, .avi
-        profilbillede, profile picture, headshot, portræt, portrait
+        profilbillede, profile picture, headshot, portræt, portrait, selfie
+        baggrundsbillede, skrivebordsbillede, baggrund, wallpaper, background, desktop background
         musik, music, sang, song ~ .mp3, .flac, .wav
         mail, email, e mail ~ .eml, .msg
         kalender, calendar ~ .ics
@@ -396,6 +462,12 @@ internal static class Synonyms
         spansk, spanish
         fejl, error, fejlmeddelelse, error message ~ bug
         backup, sikkerhedskopi
+        skrifttype, skrifttyper, font, fonts
+        mockup, wireframe, prototype, designforslag ~ design, skitse
+        designguide, designmanual, brand guide, farvepalette, color palette ~ logo, design
+        talebesked, voice memo, diktat ~ optagelse, .m4a
+        opdatering, update
+        åbningstider, opening hours
         """;
 
     private static readonly Dictionary<string, SearchTerm[]> ByWord = Build();
