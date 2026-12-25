@@ -8,9 +8,11 @@ Billederne er taget i programmets demo. Filerne og svaret fra Claude er opdigted
 
 Du skal have Windows 11 og .NET 10 SDK, for programmet bliver bygget på din egen computer.
 
-1. Hent projektet til din computer.
-2. Dobbeltklik på `Installer.cmd` i projektets mappe.
-3. Vælg, om du vil have en genvej på skrivebordet.
+1. Gå til [projektet på GitHub](https://github.com/Teksen42/stifinder), tryk på **Code**, og vælg **Download ZIP**.
+2. Højreklik på ZIP-filen, og vælg **Pak alle ud**. Installationen virker ikke inde fra selve ZIP-filen.
+3. Dobbeltklik på `Installer.cmd` i den nye mappe. Windows kan spørge, om du vil køre den, fordi den er hentet fra
+   internettet.
+4. Vælg, om du vil have en genvej på skrivebordet.
 
 Programmet bliver kun installeret for dig, og det kræver ikke administrator. Vil du se, hvad der vil ske, før det sker,
 så kør dette i en terminal i projektets mappe:
