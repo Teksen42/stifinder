@@ -586,6 +586,27 @@ public class SearchEngineTests
         Assert.Equal(name, Names(Search(files, question))[0]);
     }
 
+    [Theory]
+    [InlineData("downloads mappen", "Downloads")]
+    [InlineData("hvor er min downloads mappe", "Downloads")]
+    [InlineData("my downloads folder", "Downloads")]
+    [InlineData("mappen dokumenter", "Dokumenter")]
+    [InlineData("dokumenter mappen", "Dokumenter")]
+    [InlineData("my documents folder", "Dokumenter")]
+    [InlineData("skrivebord mappen", "Skrivebord")]
+    [InlineData("the desktop folder", "Skrivebord")]
+    [InlineData("indholdet af mappen løn", "Lønseddel.pdf")]
+    [InlineData("contents of the løn folder", "Lønseddel.pdf")]
+    [InlineData("mapper i downloads", "Hentet")]
+    public void A_well_known_folder_can_be_the_answer_itself(string question, string name)
+    {
+        var files = new FakeFiles()
+            .Add("Andet").Add("Downloads").Add("Dokumenter").Add("Skrivebord").Add(@"Downloads\Hentet").Add(@"Dokumenter\Løn")
+            .Add(@"Dokumenter\Løn\Lønseddel.pdf").Add(@"Downloads\brev.pdf").Add(@"Downloads\document.pdf").Add(@"Downloads\Desktop 2.png");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)

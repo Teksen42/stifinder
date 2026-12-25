@@ -166,6 +166,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         var wantsFolder = tokens.Any(token => KindWords.Find(token.Text)?.Kind == FileKind.Folder);
         var hasName = tokens.Any(token => !token.IsExtension && !KindWords.IsProjectWord(token.Text) && IsName(token.Text));
         var documentsOnly = false;
+        Token? place = null;
         for (var i = 0; i < tokens.Count && groups.Count < MostGroups; i++)
         {
             var token = tokens[i];
@@ -210,11 +211,18 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             if (KindWords.IsDocumentWord(token.Text) && !(next.Length > 0 && char.IsAsciiDigit(next[0])))
             {
                 documentsOnly = true;
+                place ??= token;
                 continue;
             }
 
             if (token.Text is "downloads" or "download" or "overfoersler" && folder is null)
             {
+                if (wantsFolder)
+                {
+                    place = token;
+                    continue;
+                }
+
                 folder = "Downloads";
                 continue;
             }
@@ -240,11 +248,38 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             }
         }
 
+        // "Downloads mappen" is that folder itself, and not a folder in it.
+        if (wantsFolder && groups.Count == 0 && folder is null && place is { } itself)
+        {
+            var name = itself.Text is "overfoersler" or "download" ? "downloads" : itself.Text;
+            groups.Add(new TermGroup(Original(question, mapped, itself.Start, itself.Length), Expand(name)));
+        }
+
+        // Windows shows "Dokumenter" for a folder that is called Documents.
+        if (wantsFolder && groups.Count == 1 && OtherLanguage(groups[0].Alternatives[0].Text) is { } other)
+        {
+            groups[0] = groups[0] with { Alternatives = [.. groups[0].Alternatives, new SearchTerm(other, WordMatch.Inflected)] };
+        }
+
         if (documentsOnly && groups.Count == 0 && kinds.Count == 0 && extensions.Count == 0)
         {
             kinds.UnionWith([FileKind.Document, FileKind.Pdf, FileKind.Text, FileKind.Spreadsheet, FileKind.Presentation]);
         }
     }
+
+    private static string? OtherLanguage(string place) => place switch
+    {
+        "documents" => "dokumenter",
+        "dokumenter" => "documents",
+        "pictures" => "billeder",
+        "billeder" => "pictures",
+        "desktop" => "skrivebord",
+        "skrivebord" => "desktop",
+        "music" => "musik",
+        "musik" => "music",
+        "downloads" => "overfoersler",
+        _ => null,
+    };
 
     /// <summary>True for a word that can be what something is called, and not a year, a kind of file or a word around the question.</summary>
     private static bool IsName(string word) =>
@@ -678,10 +713,10 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     [GeneratedRegex(@"\b(?:(?:i|fra|under|in|from|inside) )?" + Owner + "(?:mappen|mappe|folderen|folder) (?:med navnet |der hedder |kaldet |called |named )?[\"“”„»«](?<q>[^\"“”„»«]*)[\"“”„»«]", RegexOptions.CultureInvariant)]
     private static partial Regex QuotedFolder();
 
-    [GeneratedRegex(@"\b(?:i|fra|under|in|from|inside) " + Owner + @"(?:mappen|mappe|folderen|folder) (?:med navnet |der hedder |kaldet |called |named )?(?<f>[\p{L}\p{N}#+_-]+)\.?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:i|fra|under|in|from|inside|(?:indhold(?:et)?|contents?) (?:af|i|of)) " + Owner + @"(?:mappen|mappe|folderen|folder) (?:med navnet |der hedder |kaldet |called |named )?(?<f>[\p{L}\p{N}#+_-]+)\.?", RegexOptions.CultureInvariant)]
     private static partial Regex FolderAfter();
 
-    [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside) " + Owner + @"(?<f>[\p{L}\p{N}#+_]+)[ -](?:mappen|folderen|folder)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside|(?:indhold(?:et)?|contents?) (?:af|i|of)) " + Owner + @"(?<f>[\p{L}\p{N}#+_]+)[ -](?:mappen|folderen|folder)\b", RegexOptions.CultureInvariant)]
     private static partial Regex FolderBefore();
 
     [GeneratedRegex(@"\b(?:(?:i|fra|paa|in|from|on|under) " + Owner + "(?:(?:mappen|the folder) )?(?<p>downloads|download|overfoersler|skrivebordet|skrivebord|desktop|github|onedrive)(?:[ -](?:mappen|folder|folderen))?|(?:i|in) " + Owner + "(?:(?:mappen|the folder) )?(?<p>dokumenter|documents|billeder|pictures|musik|music|videoer|videos)(?:[ -](?:mappen|folder|folderen))?)" + @"(?![\w-])", RegexOptions.CultureInvariant)]
