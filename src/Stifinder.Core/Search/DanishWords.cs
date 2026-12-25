@@ -39,6 +39,8 @@ internal static class DanishWords
 
     public static bool IsKnown(string word) => Known.Contains(word);
 
+    public static IReadOnlyCollection<string> AllKnown => Known;
+
     /// <summary>
     /// The word without its ending, or nothing when there is none to take. A known word is left alone,
     /// because "billet" is not a form of "bill".

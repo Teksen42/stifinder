@@ -67,6 +67,7 @@ internal static class Synonyms
         prisliste, price list, priser, prices ~ pris, price, koster, timepris
         pris, price, koster, cost ~ prisliste, priser, tilbud
         kunde, client, customer ~ kundeliste
+        kontakt, contact ~ kontaktliste, adresse
         regnskab, accounts, bogføring, accounting ~ årsregnskab, bilag
         moms, vat ~ momsindberetning, momsangivelse
         budget ~ økonomi, udgifter, forbrug

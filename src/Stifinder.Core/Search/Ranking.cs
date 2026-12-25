@@ -1,0 +1,945 @@
+using System.Buffers;
+using Stifinder.Core.Model;
+using Stifinder.Core.Text;
+
+namespace Stifinder.Core.Search;
+
+internal readonly record struct Ranked(int Entry, double Score, long SortKey, bool Relaxed);
+
+/// <summary>One search: finds the evidence for each word, weighs it, and puts the files in order.</summary>
+internal sealed class Ranking : IDisposable
+{
+    // How much a match counts by where it is. In the name is 1.
+    private const double InFolder = 0.62;
+    private const double FolderFade = 0.9; // for each level further up
+    private const double InText = 0.42;
+    private const double InTextRange = 0.16; // from the worst to the best hit in the text
+    private const double DateFits = 0.45; // the file is from the year or month asked for
+    private const double NameDateFits = 0.9; // the name says it in numbers
+
+    /// <summary>A group whose best word weighs less than this helps the ranking but is not something a file must have.</summary>
+    private const double DemandWeight = 0.7;
+
+    private const double MissingPower = 1.5;
+    private const double GoodMatch = 0.65; // of the best score, to be sorted by date among the best
+    private const double NoMatch = 0.0001;
+
+    private readonly NameIndex _names;
+    private readonly IFileIndex _index;
+    private readonly SearchQuery _query;
+    private readonly DateTime _now;
+    private readonly CancellationToken _cancellationToken;
+    private readonly int _count;
+    private readonly List<Evidence> _evidence = [];
+    private readonly HashSet<string> _folderAliases = new(StringComparer.Ordinal);
+    private bool[]? _allowedFolders;
+    private bool _wantsCode;
+
+    public Ranking(NameIndex names, IFileIndex index, SearchQuery query, DateTime now, CancellationToken cancellationToken)
+    {
+        _names = names;
+        _index = index;
+        _query = query;
+        _now = now;
+        _cancellationToken = cancellationToken;
+        _count = names.Entries.Count;
+    }
+
+    /// <summary>What was found for one group: a value for each entry and each folder, already weighed.</summary>
+    private sealed class Evidence(TermGroup group, int entries, int folders)
+    {
+        public TermGroup Group { get; } = group;
+
+        public List<SearchTerm> Terms { get; } = [.. group.Alternatives];
+
+        public float[] Name { get; } = Rent(entries);
+
+        public float[] Text { get; } = Rent(entries);
+
+        public float[] Folder { get; } = Rent(folders);
+
+        public double TopWeight { get; } = group.Alternatives.Count == 0 ? 0 : group.Alternatives.Max(term => term.Weight);
+
+        public bool IsPhrase { get; } = group.Label.StartsWith('"');
+
+        public bool IsDemand => TopWeight >= DemandWeight;
+
+        public short Year { get; set; }
+
+        public byte Month { get; set; }
+
+        /// <summary>How much the group counts: rare words more than common ones. 0 when it is nowhere.</summary>
+        public double Weight { get; set; }
+
+        public HashSet<string> Mistakes { get; } = new(StringComparer.Ordinal);
+
+        private static float[] Rent(int length)
+        {
+            var array = ArrayPool<float>.Shared.Rent(Math.Max(1, length));
+            Array.Clear(array, 0, length);
+            return array;
+        }
+    }
+
+    public void Dispose()
+    {
+        foreach (var evidence in _evidence)
+        {
+            ArrayPool<float>.Shared.Return(evidence.Name);
+            ArrayPool<float>.Shared.Return(evidence.Text);
+            ArrayPool<float>.Shared.Return(evidence.Folder);
+        }
+
+        _evidence.Clear();
+    }
+
+    public List<Ranked> Run()
+    {
+        var groups = _query.Groups.ToList();
+        if (_query.FolderHint is { } hint)
+        {
+            _allowedFolders = FindFolder(hint);
+            if (_allowedFolders is null && string.Join(' ', TextNormalizer.Words(hint)) is { Length: > 0 } words)
+            {
+                groups.Add(new TermGroup(hint, QueryParser.Expand(words))); // no such folder, so it is a word like the others
+            }
+        }
+
+        _wantsCode = _query.Kinds.Contains(FileKind.Code) ||
+            _query.Extensions.Any(extension => FileKinds.FromExtension(extension) == FileKind.Code) ||
+            groups.Any(group => group.Alternatives.Any(term => term.Text.StartsWith('.') && FileKinds.FromExtension(term.Text) == FileKind.Code));
+
+        if (groups.Count == 0)
+        {
+            return RankByFilters();
+        }
+
+        foreach (var group in groups)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            _evidence.Add(Find(group));
+        }
+
+        var ranked = RankByWords(relaxed: false);
+        return ranked.Count == 0 && _query.HasFilters ? RankByWords(relaxed: true) : ranked;
+    }
+
+    // ---- Evidence ----
+
+    private Evidence Find(TermGroup group)
+    {
+        var evidence = new Evidence(group, _count, _names.Folders.Length);
+        var typed = group.Alternatives[0].Text;
+        var bestAsWritten = 0.0;
+        foreach (var term in group.Alternatives)
+        {
+            var best = FindInNames(evidence, term, typed);
+            if (term.Weight >= 0.85)
+            {
+                bestAsWritten = Math.Max(bestAsWritten, best);
+            }
+        }
+
+        var foundInText = FindInText(evidence, group.Alternatives);
+        if (bestAsWritten < WordMatch.Inside && !foundInText && !evidence.IsPhrase)
+        {
+            FindMistakes(evidence, group);
+        }
+
+        FindPeriod(evidence, typed);
+        SpreadToSubfolders(evidence.Folder);
+        evidence.Weight = Rarity(evidence) * evidence.TopWeight;
+        return evidence;
+    }
+
+    /// <summary>Marks the names and folders that have the term, and returns how well the best one fits.</summary>
+    private double FindInNames(Evidence evidence, SearchTerm term, string typed)
+    {
+        if (term.Text.StartsWith('.'))
+        {
+            FindExtension(evidence, term);
+            return 0;
+        }
+
+        if (term.Text.Contains(' ', StringComparison.Ordinal))
+        {
+            return FindPhraseInNames(evidence, term);
+        }
+
+        // "server" may be cut down to "serv", which must not lead to "service".
+        var isShortStem = term.Text.Length < 5 && term.Text.Length < typed.Length && typed.StartsWith(term.Text, StringComparison.Ordinal);
+        var best = 0.0;
+        foreach (var (word, quality) in FindWords(term.Text, isShortStem))
+        {
+            best = Math.Max(best, quality);
+            Mark(evidence, word, quality * term.Weight);
+        }
+
+        return best;
+    }
+
+    private void Mark(Evidence evidence, int word, double value)
+    {
+        foreach (var entry in _names.EntriesWith(word))
+        {
+            evidence.Name[entry] = Math.Max(evidence.Name[entry], (float)value);
+        }
+
+        foreach (var folder in _names.FoldersWith(word))
+        {
+            evidence.Folder[folder] = Math.Max(evidence.Folder[folder], (float)value);
+        }
+    }
+
+    private Dictionary<int, double> FindWords(string term, bool wholeOnly)
+    {
+        var words = new Dictionary<int, double>();
+        _names.FindContaining(term, (word, at) => Add(word, WordMatch.Quality(term, _names.Word(word), at, wholeOnly)));
+        if (DanishWords.Contracted(term) is { } contracted)
+        {
+            _names.FindContaining(contracted, (word, at) =>
+            {
+                var rest = _names.Word(word)[(at + contracted.Length)..];
+                if (!rest.IsEmpty && rest[0] == 'e' && DanishWords.IsInflection(contracted, rest))
+                {
+                    Add(word, at == 0 ? WordMatch.Inflected : WordMatch.End);
+                }
+            });
+        }
+
+        return words;
+
+        void Add(int word, double quality)
+        {
+            if (quality > words.GetValueOrDefault(word))
+            {
+                words[word] = quality;
+            }
+        }
+    }
+
+    /// <summary>All words of the phrase in one name, in any order. In quotes they must also stand together.</summary>
+    private double FindPhraseInNames(Evidence evidence, SearchTerm term)
+    {
+        Dictionary<int, double>? entries = null;
+        Dictionary<int, double>? folders = null;
+        foreach (var part in term.Text.Split(' '))
+        {
+            var found = FindWords(part, wholeOnly: evidence.IsPhrase || part.Length < 4);
+            entries = Meet(entries, found, word => _names.EntriesWith(word));
+            folders = Meet(folders, found, word => _names.FoldersWith(word));
+        }
+
+        var best = 0.0;
+        foreach (var (entry, quality) in entries!)
+        {
+            if (!evidence.IsPhrase || HasPhrase(_names.Entries[entry].Name, term.Text))
+            {
+                evidence.Name[entry] = Math.Max(evidence.Name[entry], (float)(quality * term.Weight));
+                best = Math.Max(best, quality);
+            }
+        }
+
+        foreach (var (folder, quality) in folders!)
+        {
+            if (!evidence.IsPhrase || HasPhrase(_names.Folders[folder].Name, term.Text))
+            {
+                evidence.Folder[folder] = Math.Max(evidence.Folder[folder], (float)(quality * term.Weight));
+                best = Math.Max(best, quality);
+            }
+        }
+
+        return best;
+
+        static Dictionary<int, double> Meet(Dictionary<int, double>? before, Dictionary<int, double> words, Func<int, ReadOnlySpan<int>> itemsWith)
+        {
+            var both = new Dictionary<int, double>();
+            foreach (var (word, quality) in words)
+            {
+                foreach (var item in itemsWith(word))
+                {
+                    var value = before is null ? quality : Math.Min(quality, before.GetValueOrDefault(item));
+                    if (value > both.GetValueOrDefault(item))
+                    {
+                        both[item] = value;
+                    }
+                }
+            }
+
+            return both;
+        }
+
+        static bool HasPhrase(string name, string phrase) =>
+            $" {string.Join(' ', TextNormalizer.Words(name))} ".Contains($" {phrase} ", StringComparison.Ordinal);
+    }
+
+    private void FindExtension(Evidence evidence, SearchTerm term)
+    {
+        var extension = term.Text[1..];
+        for (var i = 0; i < _count; i++)
+        {
+            if (_names.Entries[i].Extension == extension)
+            {
+                evidence.Name[i] = Math.Max(evidence.Name[i], (float)term.Weight);
+            }
+        }
+    }
+
+    /// <returns>True when the word as it was written, or one that means the same, is in a text.</returns>
+    private bool FindInText(Evidence evidence, IReadOnlyList<SearchTerm> alternatives)
+    {
+        // Two questions to the index instead of one for each word: the word itself, and the looser ways to say it.
+        var words = alternatives.Where(term => !term.Text.StartsWith('.') && (term.Text.Length > 1 || term.Weight >= 1)).ToList();
+        if (words.Count == 0 || (evidence.TopWeight < DemandWeight && words[0].Text.Length < 4))
+        {
+            return false; // "3" is in every text
+        }
+
+        var limit = evidence.TopWeight * 0.85;
+        var strong = Ask([.. words.Where(term => term.Weight >= limit)]);
+        Ask([.. words.Where(term => term.Weight < limit)]);
+        return strong;
+
+        bool Ask(SearchTerm[] terms)
+        {
+            if (terms.Length == 0)
+            {
+                return false;
+            }
+
+            _cancellationToken.ThrowIfCancellationRequested();
+            var weight = terms.Max(term => term.Weight);
+            var hits = _index.SearchContent([.. terms.Select(term => term.Text)]);
+            foreach (var (id, score) in hits)
+            {
+                if (_names.ById.TryGetValue(id, out var entry))
+                {
+                    evidence.Text[entry] = Math.Max(evidence.Text[entry], (float)((InText + (InTextRange * score)) * weight));
+                }
+            }
+
+            return hits.Count > 0;
+        }
+    }
+
+    /// <summary>
+    /// Nothing is called what the user wrote, so it may be a typing mistake. The closest words in the names and among
+    /// the words the search knows are tried instead, and their synonyms with them.
+    /// </summary>
+    private void FindMistakes(Evidence evidence, TermGroup group)
+    {
+        var corrections = new HashSet<string>(StringComparer.Ordinal);
+        var closest = int.MaxValue;
+        foreach (var term in group.Alternatives.TakeWhile(term => term.Weight >= 0.9).Select(term => term.Text))
+        {
+            if (term.Length < 5 || DanishWords.IsKnown(term) || term.Contains(' ', StringComparison.Ordinal) || term.AsSpan().ContainsAnyInRange('0', '9'))
+            {
+                continue;
+            }
+
+            var allowed = term.Length < 8 ? 1 : 2;
+            for (var word = 0; word < _names.WordCount; word++)
+            {
+                Try(term, _names.Word(word), allowed);
+            }
+
+            foreach (var word in DanishWords.AllKnown)
+            {
+                Try(term, word, allowed);
+            }
+        }
+
+        var added = new List<SearchTerm>();
+        foreach (var word in corrections.Take(6))
+        {
+            evidence.Mistakes.Add(word);
+            var factor = closest <= 1 ? 0.8 : 0.65;
+            added.AddRange(QueryParser.Expand(word).Select(term => term with { Weight = term.Weight * factor }));
+        }
+
+        foreach (var term in added)
+        {
+            FindInNames(evidence, term, term.Text);
+        }
+
+        FindInText(evidence, added);
+        evidence.Terms.AddRange(added);
+
+        void Try(string term, ReadOnlySpan<char> word, int allowed)
+        {
+            if (word.Length < 4 || (word[0] != term[0] && word[0] != term[1]))
+            {
+                return;
+            }
+
+            var distance = DanishWords.Distance(term, word, Math.Min(allowed, closest));
+            if (distance > allowed || distance > closest || distance == 0)
+            {
+                return;
+            }
+
+            if (distance < closest)
+            {
+                corrections.Clear();
+                closest = distance;
+            }
+
+            corrections.Add(word.ToString());
+        }
+    }
+
+    /// <summary>For "2025" and "oktober": files from that time, and names that say it in numbers.</summary>
+    private void FindPeriod(Evidence evidence, string typed)
+    {
+        if (evidence.IsDemand)
+        {
+            return;
+        }
+
+        if (typed.Length == 4 && int.TryParse(typed, out var year) && year is >= 1990 and <= 2099)
+        {
+            evidence.Year = (short)year;
+        }
+        else
+        {
+            evidence.Month = (byte)TimeWords.MonthNumber(typed);
+        }
+
+        if (evidence.Year == 0 && evidence.Month == 0)
+        {
+            return;
+        }
+
+        for (var i = 0; i < _count; i++)
+        {
+            var date = _names.Documents[i].Date;
+            var modified = _names.Entries[i].ModifiedUtc;
+            var said = evidence.Year > 0 ? date.Year == evidence.Year : date.Month == evidence.Month;
+            var other = evidence.Year > 0 ? date.Year > 0 : date.Month > 0;
+            var fits = evidence.Year > 0 ? modified.Year == evidence.Year : modified.Month == evidence.Month;
+            var value = said ? NameDateFits : fits && !other ? DateFits : 0;
+            evidence.Name[i] = Math.Max(evidence.Name[i], (float)(value * evidence.TopWeight));
+        }
+    }
+
+    private void SpreadToSubfolders(float[] folders)
+    {
+        for (var i = 0; i < _names.Folders.Length; i++)
+        {
+            var parent = _names.Folders[i].Parent;
+            if (parent >= 0)
+            {
+                folders[i] = Math.Max(folders[i], (float)(folders[parent] * FolderFade));
+            }
+        }
+    }
+
+    private double Rarity(Evidence evidence)
+    {
+        var found = 0;
+        for (var i = 0; i < _count; i++)
+        {
+            if (Match(evidence, i) >= 0.2)
+            {
+                found++;
+            }
+        }
+
+        return found == 0 ? 0 : Math.Max(0.08, Math.Log((_count + 1.0) / found) / Math.Log(_count + 1.0));
+    }
+
+    /// <summary>How well an entry answers a group, from 0 to 1. More than one kind of evidence is better than one.</summary>
+    private double Match(Evidence evidence, int entry)
+    {
+        double name = evidence.Name[entry];
+        double text = evidence.Text[entry];
+        var folder = evidence.Folder[_names.FolderOf[entry]] * InFolder;
+        var best = Math.Max(name, Math.Max(text, folder));
+        if (best <= 0)
+        {
+            return 0;
+        }
+
+        var rest = name + text + folder - best;
+        return Math.Min(1, (1 - ((1 - best) * (1 - (0.25 * Math.Min(1, rest))))) / Math.Max(evidence.TopWeight, 0.01));
+    }
+
+    // ---- Filters ----
+
+    /// <summary>The folders that go by the name, with everything below them. Null when there are none.</summary>
+    private bool[]? FindFolder(string hint)
+    {
+        var steps = hint.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(step => string.Join(' ', TextNormalizer.Words(step)))
+            .Where(step => step.Length > 1 || (step.Length == 1 && char.IsAsciiDigit(step[0])))
+            .ToList();
+        if (steps.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var fits in (Func<FolderNode, string, bool>[])[IsCalled, HasWords, HasStarts])
+        {
+            var found = new bool[_names.Folders.Length];
+            var any = false;
+            for (var i = 0; i < found.Length; i++)
+            {
+                var folder = _names.Folders[i];
+                if (folder.Parent >= 0 && found[folder.Parent])
+                {
+                    found[i] = true;
+                }
+                else if (fits(folder, steps[^1]) && HasParents(i))
+                {
+                    found[i] = any = true;
+                }
+            }
+
+            if (any)
+            {
+                return found;
+            }
+
+            bool HasParents(int at)
+            {
+                for (var step = steps.Count - 2; step >= 0; step--)
+                {
+                    do
+                    {
+                        at = _names.Folders[at].Parent;
+                    }
+                    while (at >= 0 && !fits(_names.Folders[at], steps[step]));
+
+                    if (at < 0)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        return null;
+
+        static bool IsCalled(FolderNode folder, string name) => folder.Plain == name || SamePlace(folder.Plain, name);
+
+        static bool HasWords(FolderNode folder, string name) =>
+            name.Split(' ').All(part => folder.Words.Any(word => word == part || (word.StartsWith(part, StringComparison.Ordinal) && DanishWords.IsInflection(part, word.AsSpan(part.Length)))));
+
+        static bool HasStarts(FolderNode folder, string name) =>
+            name.Split(' ').All(part => part.Length >= 3 && folder.Words.Any(word => word.StartsWith(part, StringComparison.Ordinal)));
+    }
+
+    /// <summary>Windows shows its own folders in Danish but may call them something else on the disk.</summary>
+    private static bool SamePlace(string left, string right)
+    {
+        return Place(left) is { } place && place == Place(right);
+
+        static string? Place(string name) => name switch
+        {
+            "downloads" or "overfoersler" => "downloads",
+            "skrivebord" or "desktop" => "desktop",
+            "dokumenter" or "documents" or "mine dokumenter" => "documents",
+            "billeder" or "pictures" or "mine billeder" => "pictures",
+            "musik" or "music" => "music",
+            "videoer" or "videos" or "video" => "videos",
+            _ => null,
+        };
+    }
+
+    /// <summary>1 when the entry is within the filters, a little less when it only just is, and 0 when it is not.</summary>
+    private double Fit(int i)
+    {
+        var entry = _names.Entries[i];
+        if ((_query.Kinds.Count > 0 || _query.Extensions.Count > 0) && !_query.Kinds.Contains(entry.Kind) && !_query.Extensions.Contains(entry.Extension))
+        {
+            return 0;
+        }
+
+        if (_allowedFolders is not null && !_allowedFolders[_names.FolderOf[i]])
+        {
+            return 0;
+        }
+
+        return FitsPeriod(i);
+    }
+
+    private double FitsPeriod(int i)
+    {
+        if (_query.FromUtc is null && _query.ToUtc is null)
+        {
+            return 1;
+        }
+
+        var entry = _names.Entries[i];
+        var said = _names.Documents[i].Date;
+        var (year, month) = AskedPeriod();
+        if (year > 0 && said.Year == year && (month == 0 || said.Month == month))
+        {
+            return 1; // "Lønseddel 2025-12" is from December, whenever it was saved
+        }
+
+        if (month > 0 && said.Month == month && said.Year == 0 && Within(entry.ModifiedUtc.AddDays(-45), entry.ModifiedUtc.AddDays(45)))
+        {
+            return 1;
+        }
+
+        var saysOther = year > 0 && said.Year > 0 && (said.Year != year || (month > 0 && said.Month > 0 && said.Month != month));
+        return Within(entry.ModifiedUtc, entry.ModifiedUtc) ? (saysOther ? 0.75 : 1)
+            : Within(entry.CreatedUtc, entry.CreatedUtc) ? 0.8
+            : 0;
+    }
+
+    private bool Within(DateTime first, DateTime last) =>
+        (_query.FromUtc is not { } from || last >= from) && (_query.ToUtc is not { } to || first < to);
+
+    /// <summary>The year, and the month if it is only one, that the filter covers exactly.</summary>
+    private (int Year, int Month) AskedPeriod()
+    {
+        if (_query.FromUtc is not { } from || _query.ToUtc is not { } to)
+        {
+            return default;
+        }
+
+        var middle = from + ((to - from) / 2); // away from the ends, so the time zone does not matter
+        return (to - from).TotalDays switch
+        {
+            > 364 and < 367 when from.AddDays(2).Year == middle.Year => (middle.Year, 0),
+            > 27 and < 32 when from.AddDays(2).Month == middle.Month && to.AddDays(-2).Month == middle.Month && from.AddDays(1).Day <= 2 => (middle.Year, middle.Month),
+            _ => default,
+        };
+    }
+
+    // ---- Order ----
+
+    private List<Ranked> RankByFilters()
+    {
+        var ranked = new List<Ranked>();
+        var filesOnly = !_query.Kinds.Contains(FileKind.Folder) &&
+            (_query.Sort != SortOrder.Relevance || _query.FromUtc is not null || _query.ToUtc is not null);
+        for (var i = 0; i < _count; i++)
+        {
+            Breathe(i);
+            var entry = _names.Entries[i];
+            if (filesOnly && entry.IsFolder)
+            {
+                continue;
+            }
+
+            var fit = Fit(i);
+            if (fit <= 0)
+            {
+                continue;
+            }
+
+            var traits = _names.Folders[_names.FolderOf[i]].Traits;
+            var order = traits.HasFlag(EntryTraits.Generated) ? 0.1
+                : _query.Sort == SortOrder.Largest || _wantsCode ? 1
+                : traits.HasFlag(EntryTraits.InProject) ? 0.4
+                : entry.IsFolder && _query.Kinds.Count == 0 ? 0.3
+                : 1;
+            ranked.Add(new Ranked(i, order, SortKey(entry), false));
+        }
+
+        ranked.Sort((left, right) => Compare(left, right, byKey: true));
+        return ranked;
+    }
+
+    private List<Ranked> RankByWords(bool relaxed)
+    {
+        var total = _evidence.Sum(evidence => evidence.Weight);
+        var ranked = new List<Ranked>();
+        if (total <= 0)
+        {
+            return ranked;
+        }
+
+        var scores = new Dictionary<int, double>();
+        var demands = _evidence.Count(evidence => evidence.IsDemand && evidence.Weight > 0);
+        for (var i = 0; i < _count; i++)
+        {
+            Breathe(i);
+            var sum = 0.0;
+            var missing = 0.0;
+            var missed = 0;
+            var inName = 0;
+            foreach (var evidence in _evidence)
+            {
+                if (evidence.Weight <= 0)
+                {
+                    continue;
+                }
+
+                var match = Match(evidence, i);
+                if (match <= 0)
+                {
+                    missing += evidence.IsDemand ? evidence.Weight : 0;
+                    missed += evidence.IsDemand ? 1 : 0;
+                    continue;
+                }
+
+                sum += match * evidence.Weight;
+                inName += evidence.Name[i] >= 0.3 * evidence.TopWeight ? 1 : 0;
+            }
+
+            if (sum <= 0 || (demands > 0 && missed == demands))
+            {
+                continue;
+            }
+
+            var fit = relaxed ? 0.5 : Fit(i);
+            if (fit <= 0)
+            {
+                continue;
+            }
+
+            var score = sum / total * Math.Pow(1 - (missing / total), MissingPower) * fit * Prior(i, inName);
+
+            // Files with everything first: their half of the scale is above the others'.
+            score = (score / 2.5) + (missed == 0 ? 0.5 : 0);
+            scores[i] = Math.Clamp(score, NoMatch, 1);
+        }
+
+        PutCopiesBelow(scores);
+        ranked.AddRange(scores.Select(score => new Ranked(score.Key, score.Value, SortKey(_names.Entries[score.Key]), relaxed)));
+        ranked.Sort((left, right) => Compare(left, right, byKey: false));
+        if (_query.Sort != SortOrder.Relevance && ranked.Count > 1)
+        {
+            var good = ranked.FindIndex(hit => hit.Score < Threshold(ranked[0].Score));
+            ranked.Sort(0, good < 0 ? ranked.Count : good, Comparer<Ranked>.Create((left, right) => Compare(left with { Score = 1 }, right with { Score = 1 }, byKey: true)));
+        }
+
+        return ranked;
+
+        static double Threshold(double best) => best > 0.5 ? 0.5 + ((best - 0.5) * GoodMatch) : best * GoodMatch;
+    }
+
+    /// <summary>What speaks for or against a file whatever was asked: its kind, its place, its age and how much of its name was asked for.</summary>
+    private double Prior(int i, int inName)
+    {
+        var entry = _names.Entries[i];
+        var traits = _names.Folders[_names.FolderOf[i]].Traits;
+        var asked = _query.Kinds.Contains(entry.Kind) || _query.Extensions.Contains(entry.Extension);
+        var value = asked ? 1 : entry.Kind switch
+        {
+            FileKind.Pdf or FileKind.Document => 1,
+            FileKind.Spreadsheet or FileKind.Presentation => 0.98,
+            FileKind.Folder => 0.95,
+            FileKind.Text or FileKind.Image => 0.93,
+            FileKind.Video or FileKind.Audio => 0.9,
+            FileKind.Archive => 0.85,
+            FileKind.Installer => 0.8,
+            FileKind.Code => _wantsCode ? 1 : 0.6,
+            _ => 0.75,
+        };
+
+        if (traits.HasFlag(EntryTraits.Generated))
+        {
+            value *= 0.25;
+        }
+        else if (traits.HasFlag(EntryTraits.InProject) && !_wantsCode)
+        {
+            value *= traits.HasFlag(EntryTraits.Asset) || entry.Kind is FileKind.Image ? 0.6 : 0.85;
+        }
+
+        var age = Math.Max(0, (_now - entry.ModifiedUtc).TotalDays);
+        var covered = Math.Min(1.0, (double)inName / _names.Documents[i].PartCount);
+        return value * (1 + (0.06 * Math.Exp(-age / 365))) * (1 + (0.12 * covered));
+    }
+
+    /// <summary>"x (1).pdf" goes right after "x.pdf" when both fit the question about equally well.</summary>
+    private void PutCopiesBelow(Dictionary<int, double> scores)
+    {
+        foreach (var copy in scores.Keys.Where(entry => _names.Originals[entry] >= 0).ToList())
+        {
+            if (scores.TryGetValue(_names.Originals[copy], out var original) && original >= scores[copy] * 0.85)
+            {
+                scores[copy] = Math.Min(scores[copy], original * 0.9999);
+            }
+        }
+    }
+
+    private long SortKey(FileEntry entry)
+    {
+        // A file that only came within the period, and was changed long before, counts from the day it came.
+        var date = _query.FromUtc is null || Within(entry.ModifiedUtc, entry.ModifiedUtc) ? entry.ModifiedUtc : entry.CreatedUtc;
+        return _query.Sort switch
+        {
+            SortOrder.Oldest => -date.Ticks,
+            SortOrder.Largest => entry.Size,
+            _ => date.Ticks,
+        };
+    }
+
+    private int Compare(Ranked left, Ranked right, bool byKey)
+    {
+        var order = right.Score.CompareTo(left.Score);
+        if (order == 0 || (byKey && left.Score == right.Score))
+        {
+            order = right.SortKey.CompareTo(left.SortKey);
+        }
+
+        return order != 0 ? order : string.CompareOrdinal(_names.Entries[left.Entry].Path, _names.Entries[right.Entry].Path);
+    }
+
+    private void Breathe(int i)
+    {
+        if ((i & 0xFFF) == 0)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+        }
+    }
+
+    // ---- Showing a hit ----
+
+    public SearchHit Describe(Ranked hit, bool withSnippet)
+    {
+        var entry = _names.Entries[hit.Entry];
+        var terms = _evidence.Select(evidence => (IReadOnlyList<string>)[.. evidence.Terms.Where(term => !term.Text.StartsWith('.')).Select(term => term.Text)]).ToList();
+        string? snippet = null;
+        IReadOnlyList<TextSpan> snippetHighlights = [];
+        if (withSnippet && _evidence.Any(evidence => evidence.Text[hit.Entry] > 0) &&
+            _index.GetText(entry.Id) is { } text && Snippets.Make(text, terms) is { } made)
+        {
+            (snippet, snippetHighlights) = made;
+        }
+
+        return new SearchHit(entry, hit.Score, HighlightName(hit.Entry), snippet, snippetHighlights, Reason(hit));
+    }
+
+    private List<TextSpan> HighlightName(int i)
+    {
+        var entry = _names.Entries[i];
+        var spans = new List<TextSpan>();
+        if (_evidence.All(evidence => evidence.Name[i] <= 0))
+        {
+            return spans;
+        }
+
+        var name = entry.IsFolder ? entry.Name : NameTokenizer.WithoutExtension(entry.Name, entry.Extension);
+        foreach (var word in NameTokenizer.Tokenize(name))
+        {
+            foreach (var evidence in _evidence.Where(evidence => evidence.Name[i] > 0))
+            {
+                foreach (var term in evidence.Terms)
+                {
+                    HighlightWord(spans, name, word, term, evidence.TopWeight);
+                }
+            }
+        }
+
+        return Snippets.Merge(spans);
+    }
+
+    private static void HighlightWord(List<TextSpan> spans, string name, NameWord word, SearchTerm term, double topWeight)
+    {
+        foreach (var part in term.Text.Split(' '))
+        {
+            var (at, length, quality) = WordMatch.Locate(part, word.Text);
+            if (quality * term.Weight >= 0.25 * topWeight)
+            {
+                var span = TextNormalizer.NormalizeWithMap(name.Substring(word.Start, word.Length)).ToOriginal(at, length);
+                spans.Add(new TextSpan(word.Start + span.Start, span.Length));
+            }
+        }
+    }
+
+    private string Reason(Ranked hit)
+    {
+        if (_evidence.Count == 0)
+        {
+            return FilterReason(hit.Entry);
+        }
+
+        bool name = false, text = false, mistake = false;
+        string? folder = null;
+        var missed = new List<string>();
+        foreach (var evidence in _evidence.Where(evidence => evidence.Weight > 0))
+        {
+            double inName = evidence.Name[hit.Entry];
+            double inText = evidence.Text[hit.Entry];
+            var inFolder = evidence.Folder[_names.FolderOf[hit.Entry]] * InFolder;
+            if (inName <= 0 && inText <= 0 && inFolder <= 0)
+            {
+                if (evidence.IsDemand)
+                {
+                    missed.Add(evidence.Group.Label);
+                }
+            }
+            else if (inName >= inText && inName >= inFolder)
+            {
+                name = true;
+                mistake |= evidence.Mistakes.Count > 0;
+            }
+            else if (inFolder >= inText)
+            {
+                folder ??= FolderName(evidence, _names.FolderOf[hit.Entry]);
+            }
+            else
+            {
+                text = true;
+            }
+        }
+
+        var parts = new List<string>();
+        if (name)
+        {
+            parts.Add(mistake ? "Navnet ligner" : "Navnet passer");
+        }
+
+        if (text)
+        {
+            parts.Add(parts.Count == 0 ? "Står inde i filen" : "resten står inde i filen");
+        }
+
+        if (folder is not null)
+        {
+            parts.Add((parts.Count == 0 ? "Ligger i mappen " : "ligger i mappen ") + folder);
+        }
+
+        var reason = parts.Count == 0 ? "Datoen passer" : string.Join(", ", parts);
+        return hit.Relaxed ? reason + ", men ikke det andet, du bad om"
+            : missed.Count > 0 ? $"{reason}, men ikke {string.Join(" og ", missed)}"
+            : reason;
+    }
+
+    private string FolderName(Evidence evidence, int folder)
+    {
+        // Up to where the match was made: a folder below only has what it got from its parent.
+        while (_names.Folders[folder].Parent is >= 0 and var parent && evidence.Folder[parent] * FolderFade >= evidence.Folder[folder] - 1e-6)
+        {
+            folder = parent;
+        }
+
+        return _names.Folders[folder].Name;
+    }
+
+    private string FilterReason(int i)
+    {
+        var entry = _names.Entries[i];
+        if (_query.Sort == SortOrder.Largest)
+        {
+            return "Fylder " + Size(entry.Size);
+        }
+
+        if (_query.FromUtc is not null || _query.ToUtc is not null || _query.Sort != SortOrder.Relevance)
+        {
+            return "Datoen passer";
+        }
+
+        return _allowedFolders is not null ? "Ligger i mappen " + _query.FolderHint : FileKinds.DanishName(entry.Kind);
+    }
+
+    private static string Size(long bytes)
+    {
+        var danish = System.Globalization.CultureInfo.GetCultureInfo("da-DK");
+        return bytes switch
+        {
+            >= 1L << 30 => string.Create(danish, $"{bytes / (double)(1L << 30):0.#} GB"),
+            >= 1L << 20 => string.Create(danish, $"{bytes / (double)(1L << 20):0.#} MB"),
+            >= 1L << 10 => string.Create(danish, $"{bytes / (double)(1L << 10):0} KB"),
+            _ => $"{bytes} byte",
+        };
+    }
+}
