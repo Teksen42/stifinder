@@ -78,7 +78,7 @@ Hvad det ville kræve (Microsofts egne tal, læst 25. december 2026):
 
 | Mulighed | Pris | For dig |
 |---|---|---|
-| Microsoft Store (som MSIX) | Gratis | Ingen advarsler. Programmet skal pakkes på en anden måde, og højrekliksmenuen skal laves om. |
+| Microsoft Store (som MSIX) | Gratis | Ingen advarsler. Programmet skal pakkes på en anden måde, og højreklikmenuen skal laves om. |
 | SignPath Foundation | Gratis for open source | Koden skal være offentlig med en åben licens, og projektet skal godkendes. |
 | Azure Artifact Signing | Cirka 10 dollars om måneden | **Kan du ikke få som privatperson.** Privatpersoner skal bo i USA eller Canada. En virksomhed i EU kan godt. |
 | OV-certifikat | 150 til 300 dollars om året | Udstederen tjekker, hvem du er, og nøglen skal ligge på en USB-nøgle eller hos udstederen. |
