@@ -345,9 +345,6 @@ public class QueryParserTests
     [InlineData("files from last weekend", "2026-11-14", "2026-11-16")]
     [InlineData("filer fra sidste december", "2025-12-01", "2026-01-01")]
     [InlineData("filer fra sidste november", "2025-11-01", "2025-12-01")] // not this one
-    [InlineData("filer jeg har ændret i dag", "2026-11-20", "2026-11-21")]
-    [InlineData("hvad redigerede jeg i går", "2026-11-19", "2026-11-20")]
-    [InlineData("files i edited yesterday", "2026-11-19", "2026-11-20")]
     [InlineData("filer fra tidligere i dag", "2026-11-20", "2026-11-21")]
     [InlineData("filer jeg gemte forleden", "2026-11-06", "2026-11-21")]
     public void More_ways_to_say_when(string question, string from, string to)
@@ -376,14 +373,6 @@ public class QueryParserTests
     [InlineData("files i downloaded yesterday", "Downloads")]
     [InlineData("kontrakten jeg hentede i går", null)] // it may have been moved since
     public void What_was_downloaded_is_in_downloads(string question, string? folder) => Assert.Equal(folder, Parse(question).FolderHint);
-
-    [Fact]
-    public void What_was_done_only_counts_when_there_is_something_else_to_find()
-    {
-        Assert.Equal(["ændret", "rapport"], Labels(Parse("ændret rapport")));
-        Assert.Equal(["ændret"], Labels(Parse("ændret")));
-        Assert.Empty(Parse("pdf'er jeg har ændret").Groups);
-    }
 
     [Theory]
     [InlineData("nyeste pdf", SortOrder.Newest)]

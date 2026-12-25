@@ -44,11 +44,11 @@ internal sealed class Ranking : IDisposable
 
     private readonly NameIndex _names;
     private readonly IFileIndex _index;
-    private readonly SearchQuery _query;
     private readonly DateTime _now;
     private readonly CancellationToken _cancellationToken;
     private readonly int _count;
     private readonly List<Evidence> _evidence = [];
+    private SearchQuery _query;
     private bool[]? _allowedFolders;
     private bool _wantsCode;
     private bool _asksForProject;
@@ -79,6 +79,9 @@ internal sealed class Ranking : IDisposable
 
         public float[] Folder { get; } = Rent(folders);
 
+        /// <summary>What <see cref="Name"/> was before any other words than the one that was typed. Only kept when files are put in order by date or size.</summary>
+        public float[]? Written { get; private set; }
+
         public double TopWeight { get; } = group.Alternatives.Count == 0 ? 0 : group.Alternatives.Max(term => term.Weight);
 
         public bool IsPhrase { get; } = group.Label.StartsWith('"');
@@ -99,11 +102,17 @@ internal sealed class Ranking : IDisposable
 
         public HashSet<string> Mistakes { get; } = new(StringComparer.Ordinal);
 
+        public void KeepWritten(int entries)
+        {
+            Written = Rent(entries);
+            Name.AsSpan(0, entries).CopyTo(Written);
+        }
+
         public float[] AddBoth() => Both ??= Rent(entries);
 
         public void Return()
         {
-            foreach (var array in (float[]?[])[Name, Text, Folder, Both])
+            foreach (var array in (float[]?[])[Name, Text, Folder, Both, Written])
             {
                 if (array is not null)
                 {
@@ -129,6 +138,9 @@ internal sealed class Ranking : IDisposable
 
         _evidence.Clear();
     }
+
+    /// <summary>The question as it was answered.</summary>
+    public SearchQuery Query => _query;
 
     /// <returns>The best files in order, at most <paramref name="limit"/>, and how many there were in all.</returns>
     public (List<Ranked> Best, int Total) Run(int limit)
@@ -160,6 +172,16 @@ internal sealed class Ranking : IDisposable
             _evidence.Add(Find(group));
         }
 
+        // "Filer jeg har ændret i dag" is all of them from today, unless one is called something with "ændret".
+        if ((_query.HasFilters || _query.Sort != SortOrder.Relevance) &&
+            groups.TrueForAll(group => SoftWords.IsAction(group.Alternatives[0].Text)) &&
+            !Enumerable.Range(0, _count).Any(i => _evidence.Exists(evidence => HasWholeWord(evidence, i)) && Fit(i) > 0))
+        {
+            Dispose();
+            _query = _query with { Groups = [] };
+            return RankByFilters(limit);
+        }
+
         var ranked = RankByWords(limit, relaxed: false);
         return ranked.Total == 0 && _query.HasFilters ? RankByWords(limit, relaxed: true) : ranked;
     }
@@ -174,8 +196,16 @@ internal sealed class Ranking : IDisposable
         var inHalves = halves is null ? [] : halves.First.Concat(halves.Last).Select(term => term.Text).ToHashSet(StringComparer.Ordinal);
         var whole = halves is null ? group.Alternatives : [.. group.Alternatives.Where(term => term.Text == typed || !inHalves.Contains(term.Text))];
         var bestAsWritten = 0.0;
+        var keepWritten = _query.Sort != SortOrder.Relevance;
         foreach (var term in whole)
         {
+            if (keepWritten && term.Weight < 0.95 * whole[0].Weight)
+            {
+                FindLostLetters(evidence, [.. whole.TakeWhile(other => other != term)]);
+                evidence.KeepWritten(_count);
+                keepWritten = false;
+            }
+
             var best = FindInNames(evidence, term, typed);
             if (term.Weight >= 0.85)
             {
@@ -186,6 +216,11 @@ internal sealed class Ranking : IDisposable
         if (!evidence.IsPhrase)
         {
             FindLostLetters(evidence, whole);
+        }
+
+        if (keepWritten)
+        {
+            evidence.KeepWritten(_count);
         }
 
         var foundInText = FindInText(evidence, whole);
@@ -654,7 +689,8 @@ internal sealed class Ranking : IDisposable
             return;
         }
 
-        // With a year in the question it is clear which one is meant: "eksamen januar 2025".
+        // With a year in the question it is clear which one is meant: "eksamen januar 2025". The newest one from a December
+        // is the last there was, and not the one next month.
         var hasYear = _query.Groups.Any(group => IsYear(group.Alternatives[0].Text));
         for (var i = 0; i < _count; i++)
         {
@@ -663,7 +699,7 @@ internal sealed class Ranking : IDisposable
             var said = evidence.Year > 0 ? date.Year == evidence.Year : date.Month == evidence.Month;
             var other = evidence.Year > 0 ? date.Year > 0 : date.Month > 0;
             var fits = evidence.Year > 0 ? modified.Year == evidence.Year : modified.Month == evidence.Month;
-            if (evidence.Month > 0 && !hasYear && !IsClosest(evidence.Month, said ? date.Year : 0, modified))
+            if (evidence.Month > 0 && !hasYear && _query.Sort == SortOrder.Relevance && !IsClosest(evidence.Month, said ? date.Year : 0, modified))
             {
                 // It is about that month, but another year.
                 evidence.Name[i] = said ? (float)(OtherYear * evidence.TopWeight) : evidence.Name[i];
@@ -1034,11 +1070,13 @@ internal sealed class Ranking : IDisposable
         var best = scores.Length == 0 ? 0 : scores.Max();
         var good = best > 0.5 ? 0.5 + ((best - 0.5) * GoodMatch) : best * GoodMatch;
         var rest = new List<Ranked>();
+        bool IsGood(int i) => scores[i] >= good && !excused![i];
+        var needsWritten = excused is not null && Enumerable.Range(0, _count).Any(i => IsGood(i) && IsAsWritten(evidences, i));
         for (var i = 0; i < _count; i++)
         {
             if (scores[i] > 0)
             {
-                (excused is null || (scores[i] >= good && !excused[i]) ? ranked : rest).Add(new Ranked(i, scores[i], SortKey(_names.Entries[i]), relaxed));
+                (excused is null || (IsGood(i) && (!needsWritten || IsAsWritten(evidences, i))) ? ranked : rest).Add(new Ranked(i, scores[i], SortKey(_names.Entries[i]), relaxed));
             }
         }
 
@@ -1047,6 +1085,16 @@ internal sealed class Ranking : IDisposable
         top.AddRange(Top(rest, limit - top.Count, Compare));
         return (top, ranked.Count + rest.Count);
     }
+
+    /// <summary>
+    /// "Nyeste formelsamling" is the newest that is called so, and not a newer "cheat sheet", and "nyeste lønseddel december"
+    /// is from a December. A folder is new whenever anything in it is.
+    /// </summary>
+    private bool IsAsWritten(Evidence[] evidences, int entry) =>
+        (!_names.Entries[entry].IsFolder || _query.Kinds.Contains(FileKind.Folder)) &&
+        Array.TrueForAll(evidences, evidence =>
+            evidence.IsDemand ? evidence.Written![entry] >= (float)(WordMatch.Inside * evidence.TopWeight)
+            : (evidence.Year == 0 && evidence.Month == 0) || evidence.Name[entry] >= (float)(NameDateFits * evidence.TopWeight));
 
     /// <summary>
     /// The longest word asked for, when a few names have all of it: "samarbejdskontrakt" is as good as the name of the

@@ -546,6 +546,46 @@ public class SearchEngineTests
         Assert.Equal("CV 3.docx", Names(Search(files, "mit cv"))[0]);
     }
 
+    [Theory]
+    [InlineData("filer jeg har ændret i dag")]
+    [InlineData("files i edited today")]
+    [InlineData("hvad redigerede jeg i dag")]
+    public void What_was_done_to_the_files_is_not_in_their_names(string question)
+    {
+        var files = new FakeFiles().Add("Brev.docx", "2026-11-20T07:00").Add("Liste.xlsx", "2026-11-20T08:00").Add("Gammel.docx");
+
+        var result = Search(files, question);
+
+        Assert.Equal(["Liste.xlsx", "Brev.docx"], Names(result));
+        Assert.Empty(result.Query.Groups);
+        Assert.False(result.NothingFits);
+    }
+
+    [Fact]
+    public void Unless_one_of_them_is_called_so()
+    {
+        var files = new FakeFiles().Add("cover-foto.png", "2025-01-01").Add("Ferie.jpg", "2026-11-19").Add("Skærm.png", "2026-11-18");
+
+        Assert.Equal("cover-foto.png", Names(Search(files, "cover foto"))[0]);
+    }
+
+    [Theory]
+    [InlineData("nyeste formelsamling", "Formelsamling.pdf")]
+    [InlineData("nyeste lønseddel december", "Lønseddel december 2025.pdf")]
+    [InlineData("nyeste lønseddel", "Lønseddel 2026-10.pdf")]
+    [InlineData("nyeste kontrakt", "Kontrakt 2.pdf")]
+    [InlineData("nyeste medarbejderhåndbog", "Medarbejderhndbog.pdf")]
+    public void The_newest_of_what_was_written(string question, string name)
+    {
+        var files = new FakeFiles()
+            .Add("Cheat sheet.pdf", "2026-11-19").Add("Formelsamling.pdf", "2026-02-01")
+            .Add("Lønseddel december 2025.pdf", "2025-12-30").Add("Lønseddel 2026-10.pdf", "2026-10-30").Add("Payslip.pdf", "2026-11-10")
+            .Add("Kontrakt.pdf", "2024-05-01").Add("Kontrakt 2.pdf", "2026-08-01").Add("Aftale.pdf", "2026-11-18").Add("Kontrakter", "2026-11-19")
+            .Add("Medarbejderhndbog.pdf", "2026-01-01").Add("Employee handbook.pdf", "2026-11-01");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)

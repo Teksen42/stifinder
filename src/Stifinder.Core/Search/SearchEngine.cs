@@ -45,7 +45,7 @@ public sealed class SearchEngine(IFileIndex index, TimeProvider? time = null)
             hits.Add(search.Describe(ranked[i], withSnippet: i < SnippetCount));
         }
 
-        return new SearchResult(query, hits, total, Stopwatch.GetElapsedTime(started));
+        return new SearchResult(search.Query, hits, total, Stopwatch.GetElapsedTime(started));
     }
 
     /// <summary>The names, worked out again only when the index has changed.</summary>

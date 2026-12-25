@@ -66,12 +66,9 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         var extensions = new HashSet<string>(StringComparer.Ordinal);
         ReadWords(tokens, question, mapped, groups, kinds, extensions, ref folder);
 
-        // "Filer jeg har ændret i dag" is all of them from today. No name says that it was changed.
-        var hasFilters = kinds.Count > 0 || extensions.Count > 0 || folder is not null || time.Period != default || size.Min is not null || size.Max is not null || sort != SortOrder.Relevance;
-        if (hasFilters && groups.TrueForAll(group => SoftWords.IsAction(group.Alternatives[0].Text)))
+        if (groups.Count == 0 && Downloaded().IsMatch(text))
         {
-            groups.Clear();
-            folder ??= Downloaded().IsMatch(text) ? "Downloads" : null;
+            folder ??= "Downloads";
         }
 
         var query = new SearchQuery(
