@@ -713,6 +713,57 @@ public class SearchEngineTests
     public void Short_words_and_numbers_are_not_corrected_from_the_texts(string question) =>
         Assert.Empty(Search(new FakeFiles().Add("a.pdf", text: "Min kone har xy12346"), question).Hits);
 
+    [Fact]
+    public void A_name_that_says_the_month_is_better_than_a_plan_that_mentions_it()
+    {
+        var files = new FakeFiles()
+            .Add("Eksamensplan.pdf", "2026-09-01", "Efteråret 2026. Computerarkitektur 8. januar. Statistik 14. januar.")
+            .Add("Eksamen DBS januar 2026.pdf", "2026-01-20").Add("Noter.docx", "2026-01-21");
+
+        Assert.Equal("Eksamen DBS januar 2026.pdf", Names(Search(files, "eksamen januar"))[0]);
+    }
+
+    [Fact]
+    public void A_file_with_the_name_from_another_time_is_shown_when_nothing_else_fits_but_not_as_sure()
+    {
+        var files = new FakeFiles().Add("P1 procesanalyse.pdf", "2024-12-19").Add("file.pdf", "2025-12-10", "Resultat af synsprøven");
+
+        var result = Search(files, "procesanalyse fra december");
+
+        Assert.Equal("P1 procesanalyse.pdf", Names(result)[0]);
+        Assert.True(result.NothingFits);
+
+        files.Add("Procesanalyse uge 50.docx", "2025-12-12");
+        Assert.Equal(["Procesanalyse uge 50.docx", "file.pdf"], Names(Search(files, "procesanalyse fra december")));
+    }
+
+    [Theory]
+    [InlineData("mappen med papirer om min lejlighed", "Bolig")]
+    [InlineData("mappen med billeder til menukortet", "Solsort menukort")]
+    [InlineData("mappen med idas papirer", "Ida")]
+    [InlineData("folder with pictures for the menu", "Solsort menukort")]
+    [InlineData("mappen papirer", "Papirer")]
+    [InlineData("mappen med skærmbilleder", "Skærmbilleder")]
+    public void What_a_folder_is_about_counts_more_than_that_it_has_papers_in_it(string question, string name)
+    {
+        var files = new FakeFiles().Add("Papirer").Add("Bolig").Add("Solsort menukort").Add("Skærmbilleder").Add("Ida").Add("Billeder")
+            .Add(@"Papirer\Pas.pdf").Add(@"Bolig\Lejekontrakt.pdf").Add(@"Solsort menukort\ret 1.jpg").Add(@"Skærmbilleder\Skærmbillede 1.png").Add(@"Ida\Skema.pdf").Add(@"Billeder\a.jpg");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
+    [Theory]
+    [InlineData("mit java projekt", "kortspil")]
+    [InlineData("my python project", "vejrdata")]
+    public void A_project_is_known_by_the_language_it_is_written_in(string question, string name)
+    {
+        var files = new FakeFiles().Add("kortspil").Add(@"kortspil\.git").Add(@"kortspil\src").Add(@"kortspil\src\java").Add(@"kortspil\src\java\Spil.java").Add(@"kortspil\src\java\Kort.java").Add(@"kortspil\build.gradle")
+            .Add("vejrdata").Add(@"vejrdata\.git").Add(@"vejrdata\hent.py").Add(@"vejrdata\vis.py").Add(@"vejrdata\requirements.txt")
+            .Add("side").Add(@"side\.git").Add(@"side\index.html").Add(@"side\app.js").Add(@"side\package.json");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)

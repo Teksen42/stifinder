@@ -23,6 +23,7 @@ internal sealed class Ranking : IDisposable
     private const double DateFits = 0.45; // the file is from the year or month asked for
     private const double NameDateFits = 0.9; // the name says it in numbers
     private const double OtherYear = 0.3; // the right month, but not the one closest to now
+    private const double OtherYearInName = 0.45; // and the name has the word for it
 
     /// <summary>For having both halves of a compound, on top of what each is worth, and the most that can be.</summary>
     private const double BothHalves = 0.1;
@@ -56,6 +57,7 @@ internal sealed class Ranking : IDisposable
     private const int FewNames = 5; // and one more for every thousand files
     private const double Excused = 0.5; // a word the file may do without
 
+    private const double SureName = 0.9; // for a file that is shown although it is not from the time that was asked for
     private const double OnlyRelated = 0.6; // for how sure a hit is, when the name has no more than that
 
     private readonly NameIndex _names;
@@ -208,7 +210,20 @@ internal sealed class Ranking : IDisposable
         }
 
         var ranked = RankByWords(limit, relaxed: false);
-        return ranked.Total == 0 && _query.HasFilters ? RankByWords(limit, relaxed: true) : ranked;
+        if (ranked.Total == 0)
+        {
+            return _query.HasFilters ? RankByWords(limit, relaxed: true) : ranked;
+        }
+
+        // When nothing from that time is much like it, a file with the name from another time is a better guess.
+        var hasPeriod = _query.FromUtc is not null || _query.ToUtc is not null;
+        if (hasPeriod && _allowedFolders is null && _query.Sort == SortOrder.Relevance && HowWell(ranked.Best[0]) < SearchResult.LowestFit &&
+            RankByWords(limit, relaxed: true) is var others && HowWell(others.Best[0] with { Relaxed = false }) >= SureName)
+        {
+            return others;
+        }
+
+        return ranked;
     }
 
     // ---- Evidence ----
@@ -263,6 +278,10 @@ internal sealed class Ranking : IDisposable
         if (group.IsProject)
         {
             FindProjects(evidence);
+        }
+        else if (_asksForProject)
+        {
+            FindProjectsIn(evidence, [.. group.Alternatives.Where(term => term.Text.StartsWith('.')).Select(term => term.Text[1..])]);
         }
 
         if (_query.Kinds.Contains(FileKind.Folder))
@@ -367,6 +386,27 @@ internal sealed class Ranking : IDisposable
             Mark(evidence, word, quality * term.Weight);
         }
 
+        return best > 0 || term.Text != typed ? best : FindOwner(evidence, term);
+    }
+
+    /// <summary>"Idas papirer" are in the folder "Ida". Longer names are cut down with the other words, but there three letters are too few.</summary>
+    private double FindOwner(Evidence evidence, SearchTerm term)
+    {
+        if (term.Text.Length != 4 || term.Text[^1] != 's' || DanishWords.IsKnown(term.Text))
+        {
+            return 0;
+        }
+
+        var owner = term.Text[..^1];
+        var best = 0.0;
+        _names.FindContaining(owner, (word, at) =>
+        {
+            if (at == 0 && _names.Word(word).Length == owner.Length)
+            {
+                Mark(evidence, word, WordMatch.Inflected * term.Weight);
+                best = WordMatch.Inflected;
+            }
+        });
         return best;
     }
 
@@ -662,6 +702,46 @@ internal sealed class Ranking : IDisposable
         }
     }
 
+    /// <summary>"Mit java projekt" is a project where most of the code is Java, and not one of the folders in it called "java".</summary>
+    private void FindProjectsIn(Evidence evidence, HashSet<string> extensions)
+    {
+        if (extensions.Count == 0)
+        {
+            return;
+        }
+
+        var code = new int[_names.Folders.Length];
+        var inLanguage = new int[_names.Folders.Length];
+        for (var i = 0; i < _count; i++)
+        {
+            var entry = _names.Entries[i];
+            if (extensions.Contains(entry.Extension))
+            {
+                inLanguage[_names.FolderOf[i]]++;
+            }
+
+            code[_names.FolderOf[i]] += entry.Kind == FileKind.Code ? 1 : 0;
+        }
+
+        for (var i = code.Length - 1; i > 0; i--)
+        {
+            if (_names.Folders[i].Parent is >= 0 and var parent)
+            {
+                code[parent] += code[i];
+                inLanguage[parent] += inLanguage[i];
+            }
+        }
+
+        for (var i = 0; i < _count; i++)
+        {
+            if (_names.Entries[i].IsFolder && _names.FolderAt(_names.Entries[i].Path) is >= 0 and var at &&
+                _names.Folders[at].IsProject && inLanguage[at] > 0 && inLanguage[at] * 2 >= code[at])
+            {
+                evidence.Name[i] = Math.Max(evidence.Name[i], (float)evidence.TopWeight);
+            }
+        }
+    }
+
     /// <summary>
     /// "Mappen med mine lønsedler" is the folder they lie in, whatever it is called. The more of its files that fit, the
     /// better. One file in a folder of its own is not much to go by, and a folder with everything has a little of it all.
@@ -728,7 +808,8 @@ internal sealed class Ranking : IDisposable
             if (evidence.Month > 0 && !hasYear && _query.Sort == SortOrder.Relevance && !IsClosest(evidence.Month, said ? date.Year : 0, modified))
             {
                 // It is about that month, but another year.
-                evidence.Name[i] = said ? (float)(OtherYear * evidence.TopWeight) : evidence.Name[i];
+                var written = evidence.Name[i] >= (float)(WordMatch.Inflected * evidence.TopWeight);
+                evidence.Name[i] = said ? (float)((written ? OtherYearInName : OtherYear) * evidence.TopWeight) : evidence.Name[i];
                 evidence.Text[i] *= (float)OtherYear;
                 continue;
             }

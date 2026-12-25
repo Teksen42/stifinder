@@ -16,6 +16,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     private const double PeriodWeight = 0.5;
     private const double NumberWeight = 0.5;
     private const double ProjectWeight = 0.6;
+    private const double ContentWeight = 0.6; // for "papirer" in "mappen med papirer om huset"
 
     /// <summary>The half of a compound that only says what kind of paper it is.</summary>
     private const double LoosePart = 0.3;
@@ -191,6 +192,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         var wantsFolder = tokens.Any(token => KindWords.Find(token.Text)?.Kind == FileKind.Folder);
         var hasName = tokens.Any(token => !token.IsExtension && !KindWords.IsProjectWord(token.Text) && IsName(token.Text));
         var documentsOnly = false;
+        bool SaysMore(Token token) => !token.IsExtension && !FillerWords.Contains(token.Text) && !SoftWords.IsContent(token.Text) && KindWords.Find(token.Text) is null;
         Token? place = null;
         for (var i = 0; i < tokens.Count && groups.Count < MostGroups; i++)
         {
@@ -260,6 +262,11 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
                 if (SoftWords.Weight(token.Text) >= 1 && SoftWords.IsActionByPlace(token.Text, [.. tokens.Take(i).Select(before => before.Text)]))
                 {
                     terms = Scale(terms, SoftWords.ActionWeight);
+                }
+
+                if (wantsFolder && SoftWords.IsContent(token.Text) && tokens.Any(SaysMore))
+                {
+                    terms = Scale(terms, ContentWeight);
                 }
 
                 var isProject = hasName && KindWords.IsProjectWord(token.Text);

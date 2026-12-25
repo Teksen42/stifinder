@@ -259,7 +259,7 @@ internal static class Synonyms
         børnebidrag, child support ~ barn, skilsmisse
         samvær, samværsaftale, forældremyndighed, custody ~ barn
         vaccination, vaccine, vaccinationskort, coronapas
-        læge, doctor, lægebesøg, praktiserende læge ~ konsultation, klinik, patientjournal
+        læge, doctor, lægebesøg, praktiserende læge ~ konsultation, klinik, patientjournal, sundhed, helbred
         lægeerklæring, lægeattest, friattest, medical certificate, doctor's note, doctors note ~ læge, doctor, attest
         henvisning, referral ~ læge, speciallæge, hospital
         hospital, sygehus ~ indkaldelse, patientjournal, operation
@@ -283,6 +283,9 @@ internal static class Synonyms
         blåt sygesikringskort, blå sygesikring, ehic ~ rejseforsikring, sygesikring
         fysiske øvelser, stretching, udstrækning ~ øvelse, fysioterapi
         vægt, weight, diæt, diet, kostplan ~ træning
+
+        slægtsforskning, slægt, stamtræ, stamtavle, family history, family tree, genealogy, ancestry ~ kirkebog
+        autorisation, professional license, nursing license, medical license ~ license
 
         # Studies
         karakterudskrift, eksamensudskrift, karakterblad, karakteroversigt, transcript, transcript of records, grade transcript ~ karakterer, karakter, grades, eksamensbevis
@@ -409,7 +412,7 @@ internal static class Synonyms
         bestyrelsesmøde, board meeting ~ bestyrelse, referat
         cykel, bike, bicycle ~ stelnummer
         bil, car, køretøj, vehicle ~ registreringsattest, nummerplade
-        registreringsattest, vehicle registration, indregistrering, omregistrering ~ bil, nummerplade
+        registreringsattest, vehicle registration, car registration, indregistrering, omregistrering ~ bil, nummerplade
         bilsyn, synsrapport, vehicle inspection ~ bil
         lejr, sommerlejr, camp, summer camp ~ spejder, deltagerliste
         rute, route, rejserute ~ rejseplan, kort
@@ -434,6 +437,7 @@ internal static class Synonyms
         optagelse, recording ~ .m4a, .mp4, .wav
         program, programmer, app ~ installer, setup, .exe, .msi
         film, movie ~ .mp4, .mkv, .mov, .avi
+        klip, clip, videoklip ~ video
         profilbillede, profile picture, headshot, portræt, portrait, selfie
         baggrundsbillede, skrivebordsbillede, baggrund, wallpaper, background, desktop background
         musik, music, sang, song ~ .mp3, .flac, .wav
