@@ -1,0 +1,350 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Stifinder.App.Navigation;
+using Stifinder.App.Text;
+using Stifinder.Core.Model;
+
+namespace Stifinder.App.ViewModels;
+
+/// <summary>A plan the user goes through. Nothing happens to the files before <see cref="ExecuteCommand"/>.</summary>
+internal sealed partial class TidyViewModel : ObservableObject, IDisposable
+{
+    private readonly ITidyService _tidy;
+    private readonly IAssistant _assistant;
+    private readonly IWindowHost _host;
+    private CancellationTokenSource _planning = new();
+    private string? _journalId;
+
+    public TidyViewModel(ITidyService tidy, IAssistant assistant, IWindowHost host)
+    {
+        _tidy = tidy;
+        _assistant = assistant;
+        _host = host;
+        UseClaude = assistant.IsReady;
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FolderName), nameof(FolderText), nameof(HasFolder))]
+    [NotifyCanExecuteChangedFor(nameof(PlanAgainCommand))]
+    public partial string? Folder { get; private set; }
+
+    public bool HasFolder => Folder is not null;
+
+    public string FolderName => Folder is null ? "" : Path.GetFileName(Folder) is { Length: > 0 } name ? name : Folder;
+
+    public string FolderText => Folder is null ? "" : _host.FriendlyPath(Folder);
+
+    [ObservableProperty]
+    public partial bool UseClaude { get; set; }
+
+    public bool CanUseClaude => _assistant.IsReady;
+
+    public ObservableCollection<TidyGroupViewModel> Groups { get; } = [];
+
+    /// <summary>The groups and their files as one flat list, so thousands of rows can be shown without drawing them all.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<object> Rows { get; private set; } = [];
+
+    public ObservableCollection<TidyHistoryViewModel> History { get; } = [];
+
+    public ObservableCollection<string> Failures { get; } = [];
+
+    public bool HasHistory => History.Count > 0;
+
+    [ObservableProperty]
+    public partial bool IsPlanning { get; private set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ExecuteCommand), nameof(PlanAgainCommand))]
+    public partial bool IsWorking { get; private set; }
+
+    /// <summary>From 0 to 1 while the files are moved.</summary>
+    [ObservableProperty]
+    public partial double Progress { get; private set; }
+
+    [ObservableProperty]
+    public partial string? Summary { get; private set; }
+
+    [ObservableProperty]
+    public partial string? Refusal { get; private set; }
+
+    [ObservableProperty]
+    public partial string? Notice { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsAlreadyTidy { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasOutcome))]
+    public partial string? OutcomeText { get; private set; }
+
+    public bool HasOutcome => OutcomeText is not null;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(UndoCommand))]
+    public partial bool CanUndo { get; private set; }
+
+    public bool HasPlan => Groups.Count > 0;
+
+    public string ButtonText
+    {
+        get
+        {
+            var move = Chosen(TidyAction.Move);
+            var recycle = Chosen(TidyAction.Recycle);
+            return (move, recycle) switch
+            {
+                (0, 0) => "Vælg noget at flytte",
+                (_, 0) => $"Flyt {Danish.Files(move)}",
+                (0, _) => $"Smid {Danish.Files(recycle)} i papirkurven",
+                _ => $"Flyt {Danish.Files(move)} og smid {Danish.Number(recycle)} i papirkurven",
+            };
+        }
+    }
+
+    /// <summary>Completes when the newest plan is ready.</summary>
+    public Task Idle { get; private set; } = Task.CompletedTask;
+
+    public Task OpenAsync(string? folder)
+    {
+        OutcomeText = null;
+        CanUndo = false;
+        Failures.Clear();
+        OnPropertyChanged(nameof(CanUseClaude));
+        LoadHistory();
+        Folder = folder;
+        if (folder is null)
+        {
+            CancelPlanning();
+            Reset();
+            return Task.CompletedTask;
+        }
+
+        return Idle = PlanAsync(folder);
+    }
+
+    public void Dispose()
+    {
+        _planning.Cancel();
+        _planning.Dispose();
+    }
+
+    partial void OnUseClaudeChanged(bool value)
+    {
+        if (Folder is not null && !IsWorking && !HasOutcome)
+        {
+            Idle = PlanAsync(Folder);
+        }
+    }
+
+    private bool CanPlan => HasFolder && !IsWorking;
+
+    [RelayCommand(CanExecute = nameof(CanPlan))]
+    private Task PlanAgainAsync() => OpenAsync(Folder);
+
+    [RelayCommand]
+    private void ChooseFolder(string folder) => _host.Go(Location.Tidy(folder));
+
+    [RelayCommand]
+    private void ShowFolder()
+    {
+        if (Folder is not null)
+        {
+            _host.Go(Location.Folder(Folder));
+        }
+    }
+
+    private bool CanExecuteNow() => !IsWorking && HasPlan && Groups.Any(group => group.Items.Any(item => item.IsSelected));
+
+    [RelayCommand(CanExecute = nameof(CanExecuteNow))]
+    private async Task ExecuteAsync()
+    {
+        var items = Groups.SelectMany(group => group.Items).Where(item => item.IsSelected).Select(item => item.Item).ToList();
+        IsWorking = true;
+        Progress = 0;
+        try
+        {
+            var progress = new Progress<int>(done => Progress = (double)done / items.Count);
+            var root = Folder!;
+            var outcome = await Task.Run(() => _tidy.ExecuteAsync(root, items, progress));
+            _journalId = outcome.JournalId;
+            Reset();
+            foreach (var failure in outcome.Failures)
+            {
+                Failures.Add($"{Path.GetFileName(failure.Path)}: {failure.Message}");
+            }
+
+            OutcomeText = Describe(outcome);
+            CanUndo = outcome.Moved + outcome.Recycled > 0;
+            LoadHistory();
+        }
+        catch (Exception e)
+        {
+            Log.Error("Oprydning", e);
+            _host.Tell("Oprydningen stoppede. " + (e is IOException ? e.Message : "Det, der allerede er flyttet, kan fortrydes under Historik."));
+            LoadHistory();
+        }
+        finally
+        {
+            IsWorking = false;
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private async Task UndoAsync()
+    {
+        CanUndo = false;
+        if (await UndoJournalAsync(_journalId!))
+        {
+            OutcomeText = "Fortrudt. Filerne ligger, hvor de lå før.";
+        }
+    }
+
+    [RelayCommand]
+    private async Task UndoEarlierAsync(TidyHistoryViewModel entry) => await UndoJournalAsync(entry.JournalId);
+
+    private async Task<bool> UndoJournalAsync(string journalId)
+    {
+        try
+        {
+            var outcome = await Task.Run(() => _tidy.UndoAsync(journalId));
+            Failures.Clear();
+            foreach (var failure in outcome.Failures)
+            {
+                Failures.Add($"{Path.GetFileName(failure.Path)}: {failure.Message}");
+            }
+
+            _host.Tell($"{Danish.Count(outcome.Restored, "fil er", "filer er")} lagt tilbage");
+            return true;
+        }
+        catch (Exception e)
+        {
+            Log.Error("Fortryd", e);
+            _host.Tell("Kunne ikke fortryde. " + (e is IOException ? e.Message : ""));
+            return false;
+        }
+        finally
+        {
+            LoadHistory();
+        }
+    }
+
+    private async Task PlanAsync(string folder)
+    {
+        CancelPlanning();
+        var token = _planning.Token;
+        IsPlanning = true;
+        Reset();
+        OutcomeText = null;
+        try
+        {
+            var useAi = UseClaude && CanUseClaude;
+            var plan = await Task.Run(() => _tidy.PlanAsync(folder, useAi, token), token);
+            token.ThrowIfCancellationRequested();
+            Show(plan);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer plan has taken over.
+        }
+        catch (Exception e)
+        {
+            Log.Error("Oprydningsplan", e);
+            if (!token.IsCancellationRequested)
+            {
+                Refusal = e is IOException or UnauthorizedAccessException ? e.Message : "Kunne ikke lave en plan for mappen.";
+            }
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                IsPlanning = false;
+            }
+        }
+    }
+
+    private void Show(TidyPlan plan)
+    {
+        Summary = plan.Summary;
+        Refusal = plan.Refusal;
+        Notice = plan.Notice;
+        var groups = plan.Items
+            .GroupBy(item => item.Action == TidyAction.Recycle ? null : item.TargetFolder)
+            .Select(group => new TidyGroupViewModel(group.Key, group, OnSelectionChanged, BuildRows))
+            .OrderBy(group => group.IsRecycle)
+            .ThenByDescending(group => group.Items.Count);
+        foreach (var group in groups)
+        {
+            Groups.Add(group);
+        }
+
+        BuildRows();
+
+        IsAlreadyTidy = plan.Refusal is null && plan.Items.Count == 0;
+        OnSelectionChanged();
+    }
+
+    private void Reset()
+    {
+        Groups.Clear();
+        BuildRows();
+        Summary = null;
+        Refusal = null;
+        Notice = null;
+        IsAlreadyTidy = false;
+        OnSelectionChanged();
+    }
+
+    private void BuildRows() => Rows = [.. Groups.SelectMany(group => group.IsOpen ? group.Items.Prepend<object>(group) : [group])];
+
+    private void OnSelectionChanged()
+    {
+        OnPropertyChanged(nameof(HasPlan));
+        OnPropertyChanged(nameof(ButtonText));
+        ExecuteCommand.NotifyCanExecuteChanged();
+    }
+
+    private void LoadHistory()
+    {
+        CollectionSync.Apply(
+            History,
+            _tidy.History(),
+            row => row.JournalId,
+            item => item.JournalId,
+            item => new TidyHistoryViewModel(item, _host.FriendlyPath(item.Root)),
+            (row, item) => row.Update(item));
+        OnPropertyChanged(nameof(HasHistory));
+    }
+
+    private void CancelPlanning()
+    {
+        _planning.Cancel();
+        _planning = new CancellationTokenSource();
+        IsPlanning = false;
+    }
+
+    private int Chosen(TidyAction action) => Groups.Sum(group => group.Items.Count(item => item.IsSelected && item.Item.Action == action));
+
+    private static string Describe(TidyOutcome outcome)
+    {
+        var parts = new List<string>();
+        if (outcome.Moved > 0)
+        {
+            parts.Add($"{Danish.Count(outcome.Moved, "fil er", "filer er")} flyttet");
+        }
+
+        if (outcome.Recycled > 0)
+        {
+            parts.Add($"{Danish.Number(outcome.Recycled)} ligger i papirkurven");
+        }
+
+        if (outcome.Failures.Count > 0)
+        {
+            parts.Add($"{Danish.Number(outcome.Failures.Count)} blev liggende");
+        }
+
+        return parts.Count == 0 ? "Ingen filer blev flyttet" : string.Join(", ", parts);
+    }
+}

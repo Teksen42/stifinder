@@ -1,0 +1,66 @@
+using System.Globalization;
+
+namespace Stifinder.App.Text;
+
+/// <summary>Numbers, sizes and times the way they are written on screen.</summary>
+internal static class Danish
+{
+    private static readonly string[] Units = ["byte", "KB", "MB", "GB", "TB"];
+
+    public static CultureInfo Culture { get; } = CultureInfo.GetCultureInfo("da-DK");
+
+    public static string Number(int value) => value.ToString("N0", Culture);
+
+    public static string Count(int count, string one, string many) => $"{Number(count)} {(count == 1 ? one : many)}";
+
+    public static string Files(int count) => Count(count, "fil", "filer");
+
+    public static string Size(long bytes)
+    {
+        double value = bytes;
+        var unit = 0;
+        while (value >= 1024 && unit < Units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
+        // One decimal only where it tells something: 1,2 MB, but 46 MB and 24 KB.
+        var text = unit >= 2 && value < 10
+            ? value.ToString("0.#", Culture)
+            : value.ToString("0", Culture);
+        return $"{text} {Units[unit]}";
+    }
+
+    public static string When(DateTime utc, DateTime now)
+    {
+        var local = utc.ToLocalTime();
+        if (local > now.AddMinutes(1) && local.Date != now.Date)
+        {
+            return local.ToString("d. MMM yyyy", Culture);
+        }
+
+        if (now - local < TimeSpan.FromMinutes(1) && local <= now)
+        {
+            return "Lige nu";
+        }
+
+        if (local.Date == now.Date)
+        {
+            return "I dag " + local.ToString("HH.mm", Culture);
+        }
+
+        if (local.Date == now.Date.AddDays(-1))
+        {
+            return "I går " + local.ToString("HH.mm", Culture);
+        }
+
+        return local.ToString(local.Year == now.Year ? "d. MMM HH.mm" : "d. MMM yyyy", Culture);
+    }
+
+    public static string When(DateTime utc) => When(utc, DateTime.Now);
+
+    /// <summary>The whole date for tooltips: "torsdag den 3. november 2026 kl. 10.15".</summary>
+    public static string WhenInFull(DateTime utc) =>
+        utc.ToLocalTime().ToString("dddd 'den' d. MMMM yyyy 'kl.' HH.mm", Culture);
+}

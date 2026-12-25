@@ -1,0 +1,319 @@
+#if DEBUG
+using System.Globalization;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Stifinder.App.Demo;
+using Stifinder.App.Navigation;
+using Stifinder.App.Theme;
+using Stifinder.App.ViewModels;
+using Stifinder.App.Views;
+
+namespace Stifinder.App.Debugging;
+
+/// <summary>
+/// Takes pictures of the window in the demo, one for each scene, without touching the mouse or the keyboard:
+/// <c>Stifinder.exe --billeder C:\mappe [--scene hjem,mappe] [--tema light] [--str 900x700] [--skala 1.5]</c>.
+/// Only in debug builds. A window takes the keyboard focus even outside the screen, so run it on a desktop of its own.
+/// </summary>
+internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme, Size size, double scale)
+{
+    private App _app = null!;
+    private System.Windows.Controls.ContextMenu? _menu;
+
+    public static Pictures? Requested { get; private set; }
+
+    private MainWindow Window => _app.Shown!;
+
+    private MainViewModel Main => _app.MainModel!;
+
+    private DemoIndex Index => (DemoIndex)_app.Parts!.Services.Index;
+
+    /// <summary>Takes out its own arguments and leaves the rest.</summary>
+    public static string[] TakeArguments(string[] arguments)
+    {
+        if (arguments is not ["--billeder", var folder, ..])
+        {
+            return arguments;
+        }
+
+        var options = arguments.Skip(2).Chunk(2).Where(pair => pair.Length == 2).ToDictionary(pair => pair[0], pair => pair[1]);
+        var size = options.GetValueOrDefault("--str", "1240x820").Split('x');
+        Requested = new Pictures(
+            folder,
+            options.TryGetValue("--scene", out var scenes) ? scenes.Split(',') : null,
+            Enum.Parse<ThemeKind>(options.GetValueOrDefault("--tema", "Dark"), ignoreCase: true),
+            new Size(double.Parse(size[0], CultureInfo.InvariantCulture), double.Parse(size[1], CultureInfo.InvariantCulture)),
+            double.Parse(options.GetValueOrDefault("--skala", "1"), CultureInfo.InvariantCulture));
+        return ["--demo"];
+    }
+
+    public void Prepare(Window window)
+    {
+        Motion.IsPaused = true;
+        ThemeManager.Force(theme);
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
+        window.ShowActivated = false;
+        window.ShowInTaskbar = false;
+        window.Left = -6000;
+        window.Top = 200;
+        window.Width = size.Width;
+        window.Height = size.Height;
+        window.SourceInitialized += (_, _) =>
+        {
+            if (scale != 1)
+            {
+                VisualTreeHelper.SetRootDpi(window, new DpiScale(scale, scale));
+            }
+        };
+    }
+
+    public async Task TakeAsync(App app)
+    {
+        _app = app;
+        Directory.CreateDirectory(folder);
+        try
+        {
+            // The first frame of a window outside the screen comes late, so the window shows something else first.
+            Main.Go(Location.Settings);
+            await Task.Delay(700);
+            await Settle();
+            foreach (var (name, scene) in Scenes())
+            {
+                if (scenes is null || scenes.Contains(name))
+                {
+                    await scene();
+                    await Settle();
+                    Save(name);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            await File.WriteAllTextAsync(Path.Combine(folder, "fejl.txt"), e.ToString());
+        }
+
+        _app.Quit();
+    }
+
+    private IEnumerable<(string Name, Func<Task> Scene)> Scenes()
+    {
+        yield return ("hjem", () =>
+        {
+            Index.Freeze(1240);
+            Main.Go(Location.Home);
+            Window.Light.Place(new Point(size.Width * 0.72, 210));
+            return Task.Delay(1200);
+        });
+        yield return ("mappe", async () =>
+        {
+            Index.Freeze(3800);
+            Main.Go(Location.Folder(DemoWorld.User + @"\Downloads"));
+            Window.Light.Place(new Point(600, 300));
+            await Main.Folder.Idle;
+        });
+        yield return ("mappe-valgt", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
+            await Main.Folder.Idle;
+            await Settle();
+            Window.FolderPage.Mark(1, 2);
+        });
+        yield return ("mappe-peg", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
+            await Main.Folder.Idle;
+            await Settle();
+            Window.FolderPage.HoverForPicture(2);
+        });
+        yield return ("omdoeb", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\Projekter"));
+            await Main.Folder.Idle;
+            await Settle();
+            Window.FolderPage.Mark(1);
+            await Settle();
+            Main.Folder.RenameCommand.Execute(null);
+        });
+        yield return ("sti", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\3. semester\Databaser"));
+            await Main.Folder.Idle;
+            Main.EditPathCommand.Execute(null);
+        });
+        yield return ("menu", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
+            await Main.Folder.Idle;
+            await Settle();
+            Window.FolderPage.Mark(0);
+            await Settle();
+            _menu = Window.FolderPage.MakeMenuForPicture();
+        });
+        yield return ("tom", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar\docs"));
+            await Main.Folder.Idle;
+        });
+        yield return ("soegning", async () =>
+        {
+            Main.Go(Location.Home);
+            Main.Search.Question = "kontrakt";
+            await Main.Search.Idle;
+            Main.Search.MoveDown();
+            Main.Search.MoveDown();
+        });
+        yield return ("taenker", async () =>
+        {
+            Main.Search.Question = "find min kontrakt fra novafikt";
+            await Main.Search.Idle;
+            _ = Main.Search.EnterAsync();
+            await Task.Delay(300);
+        });
+        yield return ("svar", async () =>
+        {
+            Main.Search.Question = "";
+            Main.Search.Question = "find min kontrakt fra novafikt";
+            await Main.Search.EnterAsync();
+        });
+        yield return ("ingen", async () =>
+        {
+            Main.Search.Question = "blæksprutte opskrift";
+            await Main.Search.Idle;
+        });
+        yield return ("uden-noegle", async () =>
+        {
+            _app.Parts!.Services.Keys.Remove();
+            Main.Search.Question = "lønseddel";
+            await Main.Search.EnterAsync();
+            await Settle();
+        });
+        yield return ("ryd-op-valg", () =>
+        {
+            _app.Parts!.Services.Keys.Save("demo-8K2q");
+            Main.Go(Location.Tidy());
+            return Main.Tidy.Idle;
+        });
+        yield return ("ryd-op", async () =>
+        {
+            Main.Go(Location.Tidy(DemoWorld.User + @"\Downloads"));
+            Main.Tidy.UseClaude = true;
+            await Main.Tidy.Idle;
+            Main.Tidy.Groups[0].Items[1].IsSelected = false;
+        });
+        yield return ("ryd-op-gjort", () => Main.Tidy.ExecuteCommand.ExecuteAsync(null));
+        yield return ("ryd-op-nej", async () =>
+        {
+            Main.Go(Location.Tidy(DemoWorld.User + @"\Documents\GitHub\skakmotor"));
+            await Main.Tidy.Idle;
+        });
+        yield return ("indstillinger", () =>
+        {
+            Main.Go(Location.Settings);
+            return Task.CompletedTask;
+        });
+        yield return ("indstillinger-ned", async () =>
+        {
+            await Settle();
+            Window.SettingsPage.ScrollForPicture(1);
+        });
+        yield return ("mange", MeasureManyFilesAsync);
+        yield return ("besked", async () =>
+        {
+            Main.Go(Location.Home);
+            await Settle();
+            Main.Tell("“boligradar” åbner i VS Code (demo)");
+        });
+    }
+
+    /// <summary>Opens a folder with 12.000 files and writes how long the window was busy at a time.</summary>
+    private async Task MeasureManyFilesAsync()
+    {
+        const string Folder = DemoWorld.User + @"\Mange";
+        var world = (DemoWorld)_app.Parts!.Folders;
+        for (var i = 0; i < 12_000; i++)
+        {
+            world.Add(new DemoNode($@"{Folder}\måling {i}.csv", false, 1000 + i, DateTime.UtcNow.AddMinutes(-i)));
+        }
+
+        var longest = TimeSpan.Zero;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var last = clock.Elapsed;
+        var beat = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(5) };
+        beat.Tick += (_, _) =>
+        {
+            longest = clock.Elapsed - last > longest ? clock.Elapsed - last : longest;
+            last = clock.Elapsed;
+        };
+        beat.Start();
+        Main.Go(Location.Folder(Folder));
+        await Main.Folder.Idle;
+        await _app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+        var shown = clock.Elapsed;
+        await Task.Delay(500);
+        var open = longest;
+        longest = TimeSpan.Zero;
+        Main.Folder.SortBy(Files.SortColumn.Size);
+        await Task.Delay(500);
+        beat.Stop();
+        await File.WriteAllTextAsync(
+            Path.Combine(folder, "tal.txt"),
+            $"12.000 filer: vist efter {shown.TotalMilliseconds:0} ms, længste stop {open.TotalMilliseconds:0} ms, længste stop ved ny sortering {longest.TotalMilliseconds:0} ms");
+    }
+
+    private async Task Settle()
+    {
+        // Icons come from another thread and lists make their rows after the first layout.
+        for (var i = 0; i < 4; i++)
+        {
+            await _app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+            await Task.Delay(90);
+        }
+    }
+
+    private void Save(string name)
+    {
+        var suffix = $"{(theme == ThemeKind.Dark ? "" : "-" + theme.ToString().ToLowerInvariant())}{(size.Width == 1240 ? "" : $"-{size.Width:0}")}{(scale == 1 ? "" : $"-{scale * 100:0}pct")}";
+        var picture = Draw();
+        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
+        using var file = File.Create(Path.Combine(folder, name + suffix + ".png"));
+        encoder.Save(file);
+    }
+
+    /// <summary>
+    /// Draws the window without the screen, so it also works on a desktop nobody looks at. What is missing is the wallpaper
+    /// that Mica lets through; its usual grey is put in instead. An open menu would be a window of its own, so it is laid on top.
+    /// </summary>
+    private RenderTargetBitmap Draw()
+    {
+        var root = (FrameworkElement)Window.Content;
+        var area = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
+        var visual = new DrawingVisual();
+        using (var context = visual.RenderOpen())
+        {
+            context.DrawRectangle(theme == ThemeKind.Dark ? new SolidColorBrush(Color.FromRgb(0x20, 0x21, 0x24)) : Brushes.WhiteSmoke, null, area);
+            context.DrawImage(DrawElement(root), area);
+            if (_menu is { } menu)
+            {
+                menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                menu.Arrange(new Rect(menu.DesiredSize));
+                menu.UpdateLayout();
+                context.DrawImage(DrawElement(menu), new Rect(380, 150, menu.ActualWidth, menu.ActualHeight));
+                _menu = null;
+            }
+        }
+
+        return DrawVisual(visual, area.Width, area.Height);
+    }
+
+    private RenderTargetBitmap DrawElement(FrameworkElement element) => DrawVisual(element, element.ActualWidth, element.ActualHeight);
+
+    private RenderTargetBitmap DrawVisual(Visual visual, double width, double height)
+    {
+        var target = new RenderTargetBitmap((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        target.Render(visual);
+        return target;
+    }
+}
+#endif

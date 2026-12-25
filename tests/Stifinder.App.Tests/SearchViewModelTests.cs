@@ -1,0 +1,343 @@
+using Stifinder.App.Navigation;
+using Stifinder.App.ViewModels;
+using Stifinder.Core.Model;
+
+namespace Stifinder.App.Tests;
+
+public sealed class SearchViewModelTests
+{
+    private readonly FakeSearch _search = new();
+    private readonly FakeAssistant _assistant = new();
+    private readonly FakeHost _host = new();
+
+    private SearchViewModel Create() => new(_search, _assistant, _host, debounce: TimeSpan.FromMilliseconds(1));
+
+    private static long[] Ids(SearchViewModel search) => [.. search.Hits.Select(hit => hit.Id)];
+
+    private static SmartAnswer Answer(string question, long? best, params long[] ids) =>
+        new(Make.Result(question, ids), UsedAi: true, Explanation: "Fordi den er underskrevet.", BestFileId: best, Notice: null);
+
+    [Fact]
+    public void Typing_shows_the_local_hits() => UiThread.Run(async () =>
+    {
+        _search.Local["kontrakt"] = [3, 1, 2];
+        var search = Create();
+
+        search.Question = "kontrakt";
+        await search.Idle;
+
+        Assert.Equal([3, 1, 2], Ids(search));
+        Assert.Null(search.Selected);
+        Assert.Empty(_search.Asked);
+        Assert.Equal("3 filer", search.Summary);
+    });
+
+    [Fact]
+    public void Fast_typing_searches_once() => UiThread.Run(async () =>
+    {
+        _search.Local["kont"] = [1];
+        var search = new SearchViewModel(_search, _assistant, _host, TimeSpan.FromMilliseconds(80));
+
+        foreach (var text in (string[])["k", "ko", "kon", "kont"])
+        {
+            search.Question = text;
+        }
+
+        await search.Idle;
+
+        Assert.Equal(["kont"], _search.LocalCalls);
+    });
+
+    [Fact]
+    public void A_late_answer_to_an_old_search_is_thrown_away() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2, 3];
+        _search.Local["ab"] = [9];
+        using var gate = new ManualResetEventSlim();
+        _search.Gates["a"] = gate;
+        var search = Create();
+
+        search.Question = "a";
+        while (!_search.LocalCalls.Contains("a"))
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        var old = search.Idle;
+        search.Question = "ab";
+        await search.Idle;
+        Assert.True(_search.LocalTokens["a"].IsCancellationRequested);
+        gate.Set();
+        await old;
+
+        Assert.Equal([9], Ids(search));
+    });
+
+    [Fact]
+    public void Rows_survive_the_next_key_press_but_enter_asks_the_new_question() => UiThread.Run(async () =>
+    {
+        _search.Local["k"] = [1, 2, 3];
+        _search.Local["ko"] = [2, 3];
+        var search = Create();
+        search.Question = "k";
+        await search.Idle;
+        search.MoveDown();
+        search.MoveDown();
+        var chosen = search.Selected;
+
+        search.Question = "ko";
+        await search.Idle;
+
+        Assert.Same(chosen, search.Hits[0]);
+        Assert.Null(search.Selected);
+    });
+
+    [Fact]
+    public void A_chosen_hit_that_claude_leaves_out_is_no_longer_chosen() => UiThread.Run(async () =>
+    {
+        _search.Local["k"] = [1, 2];
+        var answer = _search.Expect("k");
+        var search = Create();
+        search.Question = "k";
+        await search.Idle;
+        var enter = search.EnterAsync();
+        search.MoveDown();
+
+        answer.SetResult(Answer("k", null, 2));
+        await enter;
+
+        Assert.Null(search.Selected);
+    });
+
+    [Fact]
+    public void Enter_asks_claude_while_the_local_hits_stay() => UiThread.Run(async () =>
+    {
+        _search.Local["min kontrakt"] = [1, 2, 3];
+        var answer = _search.Expect("min kontrakt");
+        var search = Create();
+        search.Question = "min kontrakt";
+        await search.Idle;
+
+        var enter = search.EnterAsync();
+
+        Assert.True(search.IsThinking);
+        Assert.Equal([1, 2, 3], Ids(search));
+
+        answer.SetResult(Answer("min kontrakt", 2, 2, 1, 3));
+        await enter;
+
+        Assert.False(search.IsThinking);
+        Assert.Equal(2, search.Best!.Id);
+        Assert.Equal("Fordi den er underskrevet.", search.Explanation);
+        Assert.Equal([1, 3], Ids(search));
+        Assert.Same(search.Best, search.Selected);
+    });
+
+    [Fact]
+    public void Enter_right_after_typing_does_not_wait_for_the_local_search_to_be_shown() => UiThread.Run(async () =>
+    {
+        _search.Local["kontrakt"] = [1, 2];
+        var answer = _search.Expect("kontrakt");
+        var search = new SearchViewModel(_search, _assistant, _host, TimeSpan.FromSeconds(30));
+        search.Question = "kontrakt";
+
+        var enter = search.EnterAsync();
+        while (search.Hits.Count == 0)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(search.IsThinking);
+        answer.SetResult(Answer("kontrakt", null, 1, 2));
+        await enter;
+        Assert.Null(search.Best);
+    });
+
+    [Fact]
+    public void Typing_on_cancels_the_question_to_claude() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1];
+        _search.Local["ab"] = [2];
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        var enter = search.EnterAsync();
+        while (_search.Asked.Count == 0)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        search.Question = "ab";
+        Assert.False(search.IsThinking);
+        Assert.True(_search.Asked[0].Token.IsCancellationRequested);
+        await search.Idle;
+        answer.SetResult(Answer("a", 1, 1));
+        await enter;
+
+        Assert.Null(search.Best);
+        Assert.Equal([2], Ids(search));
+    });
+
+    [Fact]
+    public void The_user_can_choose_a_hit_while_claude_thinks_and_keeps_it() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2, 3];
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        var enter = search.EnterAsync();
+        search.MoveDown();
+        search.MoveDown();
+        search.MoveDown();
+
+        answer.SetResult(Answer("a", 1, 1, 2, 3));
+        await enter;
+
+        Assert.Equal(3, search.Selected!.Id);
+    });
+
+    [Fact]
+    public void Enter_on_a_chosen_hit_opens_it_and_ctrl_enter_shows_it() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2];
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        search.MoveDown();
+
+        await search.EnterAsync();
+        search.ShowInFolderCommand.Execute(null);
+
+        Assert.Equal([@"C:\x\fil1.pdf"], _host.Opened);
+        Assert.Equal(Location.Folder(@"C:\x", @"C:\x\fil1.pdf"), _host.Visited.Single());
+        Assert.Empty(_search.Asked);
+    });
+
+    [Fact]
+    public void Arrows_stop_at_the_ends_and_up_from_the_top_goes_back_to_the_field() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2];
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+
+        search.MoveDown();
+        search.MoveDown();
+        search.MoveDown();
+        Assert.Equal(2, search.Selected!.Id);
+        search.MoveUp();
+        search.MoveUp();
+        Assert.Null(search.Selected);
+        search.MoveUp();
+        Assert.Null(search.Selected);
+    });
+
+    [Fact]
+    public void An_error_becomes_a_calm_line_and_the_hits_stay() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2];
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        var enter = search.EnterAsync();
+
+        answer.SetException(new InvalidOperationException("boom"));
+        await enter;
+
+        Assert.False(search.IsThinking);
+        Assert.Equal([1, 2], Ids(search));
+        Assert.False(string.IsNullOrEmpty(search.Notice));
+        Assert.DoesNotContain("boom", search.Notice, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void An_error_in_the_local_search_is_told_and_the_next_search_works() => UiThread.Run(async () =>
+    {
+        _search.Local["b"] = [1];
+        _search.Local["a"] = null!;
+        var search = Create();
+
+        search.Question = "a";
+        await search.Idle;
+        Assert.False(string.IsNullOrEmpty(search.Notice));
+
+        search.Question = "b";
+        await search.Idle;
+        Assert.Null(search.Notice);
+        Assert.Equal([1], Ids(search));
+    });
+
+    [Fact]
+    public void An_empty_field_empties_the_list() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1];
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+
+        search.Question = "  ";
+        await search.Idle;
+
+        Assert.Empty(search.Hits);
+        Assert.False(search.IsEmptyHanded);
+        Assert.Equal(["a"], _search.LocalCalls);
+    });
+
+    [Fact]
+    public void Nothing_found_is_said_only_when_the_search_is_done() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [];
+        var search = Create();
+        search.Question = "a";
+        Assert.False(search.IsEmptyHanded);
+        await search.Idle;
+        Assert.True(search.IsEmptyHanded);
+    });
+
+    [Fact]
+    public void Without_a_key_the_hint_is_shown_until_it_is_dismissed() => UiThread.Run(async () =>
+    {
+        _assistant.IsReady = false;
+        _search.Local["a"] = [1];
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+
+        var enter = search.EnterAsync();
+        Assert.False(search.IsThinking);
+        answer.SetResult(new SmartAnswer(Make.Result("a", 1), false, null, null, null));
+        await enter;
+        Assert.True(search.ShowAiHint);
+
+        search.DismissAiHintCommand.Execute(null);
+        Assert.False(search.ShowAiHint);
+        Assert.True(_host.AiHintDismissed);
+        Assert.False(Create().ShowAiHint);
+    });
+
+    [Fact]
+    public void Coming_back_to_a_search_finds_claudes_answer_again() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2];
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        var enter = search.EnterAsync();
+        answer.SetResult(Answer("a", 2, 2, 1));
+        await enter;
+
+        search.Leave();
+        Assert.Equal("", search.Question);
+        search.Return("a");
+        await search.Idle;
+
+        Assert.Equal("a", search.Question);
+        Assert.Equal(2, search.Best!.Id);
+        Assert.Single(_search.LocalCalls);
+    });
+}
