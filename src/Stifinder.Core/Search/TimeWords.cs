@@ -38,9 +38,11 @@ internal static partial class TimeWords
         "|(?:" + Weekday + ")s?" +
         "|" + Season + ")";
 
+    private const string PartOfDay = "(?:morges|formiddags|eftermiddags|aftes|aften|nat|morning|afternoon|evening|night)";
+
     /// <summary>Points in time that cannot mean anything else.</summary>
     private const string Relative =
-        "i ?dag|today|i morges|i formiddags|i eftermiddags|i ?gaar|i gaars|i aftes|yesterday|i ?forgaars" +
+        "i ?dag|today|i morges|i formiddags|i eftermiddags|i ?gaar(?: " + PartOfDay + ")?|i gaars|i aftes|yesterday(?: " + PartOfDay + ")?|i ?forgaars" +
         "|(?:i )?(?:denne|dette|this|sidste|forrige|last|previous) (?:uge|week|maaned|month|aar|year|semester|" + Season + ")" +
         "|i aar|i fjor" +
         "|(?:i|sidste|last|on) (?:" + Weekday + ")s?";
@@ -180,6 +182,7 @@ internal static partial class TimeWords
     private static Point? ReadMoment(string text, DateTime today)
     {
         text = Article().Replace(text, "");
+        text = text.StartsWith("i gaar ", StringComparison.Ordinal) || text.StartsWith("yesterday ", StringComparison.Ordinal) ? "yesterday" : text;
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         var month = new DateTime(today.Year, today.Month, 1);
         var year = new DateTime(today.Year, 1, 1);
@@ -383,13 +386,13 @@ internal static partial class TimeWords
     [GeneratedRegex(@"\b(?:(?:(?:fra|from) )?(?<a>" + Relative + ")|(?:(?:fra|i|in|from|on) )+(?<a>" + Absolute + "))" + End, RegexOptions.CultureInvariant)]
     private static partial Regex In();
 
-    [GeneratedRegex(@"\b(?:nyeste|seneste|sidste|sidst aendrede|sidst|newest|latest|most recent|last)" + End, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:\d{1,3} )?(?:nyeste|seneste|sidste|sidst aendrede|sidst|newest|latest|most recent|last)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex Newest();
 
-    [GeneratedRegex(@"\b(?:aeldste|oldest)" + End, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:\d{1,3} )?(?:aeldste|oldest)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex Oldest();
 
-    [GeneratedRegex(@"\b(?:stoerste|tungeste|largest|biggest|(?:der |som )?(?:fylder|fylde) mest|mest plads)" + End, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:\d{1,3} )?(?:stoerste|tungeste|largest|biggest|(?:der |som )?(?:fylder|fylde) mest|mest plads)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex Largest();
 
     [GeneratedRegex(@"^(?:den|d\.|the) ", RegexOptions.CultureInvariant)]

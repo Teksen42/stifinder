@@ -32,6 +32,7 @@ public class QueryParserTests
     [InlineData("SU", "SU")]
     [InlineData("P3", "P3")]
     [InlineData("kontrakt kontrakt", "kontrakt")]
+    [InlineData("hvor meget moms", "moms")]
     public void Filler_words_are_left_out(string question, string labels) =>
         Assert.Equal(labels.Split('|'), Labels(Parse(question)));
 
@@ -400,6 +401,32 @@ public class QueryParserTests
     public void Raw_is_the_question_as_it_was_written() => Assert.Equal("Find  MIN kontrakt?", Parse("Find  MIN kontrakt?").Raw);
 
     // ---- Claude's reading ----
+
+    [Theory]
+    [InlineData("den fil jeg arbejdede på i går aftes")]
+    [InlineData("i går eftermiddags")]
+    [InlineData("the file i worked on yesterday evening")]
+    public void A_part_of_yesterday_is_yesterday(string question)
+    {
+        var query = Parse(question);
+
+        Assert.Empty(query.Groups);
+        Assert.Equal(Utc(2026, 11, 19), query.FromUtc);
+        Assert.Equal(Utc(2026, 11, 20), query.ToUtc);
+    }
+
+    [Theory]
+    [InlineData("de 3 største billeder", SortOrder.Largest)]
+    [InlineData("de 10 nyeste billeder", SortOrder.Newest)]
+    [InlineData("the 5 oldest pictures", SortOrder.Oldest)]
+    public void How_many_is_not_something_to_search_for(string question, SortOrder sort)
+    {
+        var query = Parse(question);
+
+        Assert.Empty(query.Groups);
+        Assert.Equal([FileKind.Image], query.Kinds);
+        Assert.Equal(sort, query.Sort);
+    }
 
     [Fact]
     public void Interpretation_becomes_a_query()
