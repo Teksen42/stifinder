@@ -175,7 +175,10 @@
                             </WrapPanel>
                             <Rectangle Style="{StaticResource Divider}" />
                             <CheckBox Style="{StaticResource Switch}" Content="Læs tekst i billeder" IsChecked="{Binding ReadTextInImages}" />
-                            <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så kan et skærmbillede eller en scannet PDF findes på det, der står i det. Windows læser teksten her på computeren." />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så kan et skærmbillede eller en scannet PDF findes på det, der står i det. Windows læser teksten her på computeren."
+                                       Visibility="{Binding ReadTextInImages, Converter={x:Static c:ShowWhen.Instance}}" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Nye billeder læses ikke. Det, der allerede er læst, kan stadig findes, til du trykker på Læs alt igen."
+                                       Visibility="{Binding ReadTextInImages, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
                             <Rectangle Style="{StaticResource Divider}" />
                             <Grid Margin="0,4,0,8">
                                 <Grid.ColumnDefinitions>

@@ -39,13 +39,17 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <c:FileIcon Path="{Binding Path}" IsFolder="{Binding IsFolder}" Width="32" Height="32" VerticalAlignment="Top" Margin="0,2,0,0" />
                 <StackPanel Grid.Column="1" Margin="14,0,18,0">
                     <c:HighlightText Style="{StaticResource Body}" SourceText="{Binding Name}" Spans="{Binding Hit.NameHighlights}" />
                     <TextBlock Style="{StaticResource Caption}" Text="{Binding FolderText}" Margin="0,1,0,0" ToolTip="{Binding Path}" />
-                    <c:HighlightText Style="{StaticResource Soft}" Margin="0,5,0,0" SourceText="{Binding Hit.Snippet}" Spans="{Binding Hit.SnippetHighlights}"
-                                     Visibility="{Binding HasSnippet, Converter={x:Static c:ShowWhen.Instance}}" />
                 </StackPanel>
+                <c:HighlightText Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Style="{StaticResource Soft}" Margin="14,5,0,0" SourceText="{Binding Hit.Snippet}" Spans="{Binding Hit.SnippetHighlights}"
+                                 Visibility="{Binding HasSnippet, Converter={x:Static c:ShowWhen.Instance}}" />
                 <StackPanel Grid.Column="2" HorizontalAlignment="Right">
                     <TextBlock Style="{StaticResource Caption}" Text="{Binding DateText}" ToolTip="{Binding DateInFull}" HorizontalAlignment="Right" Margin="0,2,0,0" />
                     <TextBlock Style="{StaticResource Caption}" Text="{Binding Hit.Reason}" HorizontalAlignment="Right" Margin="0,3,0,0" />
