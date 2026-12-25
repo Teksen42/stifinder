@@ -110,13 +110,92 @@ public sealed class TidyUndoTests : IDisposable
     {
         _h.AddAll("a.pdf", "b.pdf");
         var outcome = await _h.Execute([Move("a.pdf", "Dokumenter"), Move("b.pdf", "Dokumenter")]);
-        File.Delete(Path.Combine(_h.Root, @"Dokumenter\a.pdf"));
+        var lost = Path.Combine(_h.Root, @"Dokumenter\a.pdf");
+        var elsewhere = _h.Temp.Combine("a.pdf");
+        File.Move(lost, elsewhere);
 
         var undo = await _h.Undo(outcome.JournalId);
 
         Assert.Equal(1, undo.Restored);
-        Assert.Single(undo.Failures);
+        var missing = Assert.Single(undo.Failures);
+        Assert.Equal(lost, missing.Path);
+        Assert.Contains("Dokumenter", missing.Message, StringComparison.Ordinal);
+        Assert.Equal(["b.pdf"], _h.Tree()); // The folder the tidy-up made does not stay behind empty.
+        Assert.False(_h.Service.History().Single().Undone);
+
+        File.Move(elsewhere, Path.Combine(_h.Root, "a.pdf")); // Put back by hand, where it belongs.
+        var again = await _h.Undo(outcome.JournalId);
+        Assert.Equal((1, 0), (again.Restored, again.Failures.Count));
         Assert.True(_h.Service.History().Single().Undone);
+    }
+
+    [Fact]
+    public async Task Folders_that_got_another_name_can_get_the_old_one_back_and_be_undone()
+    {
+        _h.AddAll("a.png", "b.png", "c.pdf", "d.pdf");
+        var before = _h.Tree();
+        var outcome = await _h.Execute((await _h.Plan()).Items);
+        var folders = Directory.GetDirectories(_h.Root);
+        Assert.Equal(2, folders.Length);
+        Array.ForEach(folders, folder => Directory.Move(folder, folder + " 2026"));
+        _h.Add("a.png", content: "et andet billede med samme navn");
+
+        var first = await _h.Undo(outcome.JournalId);
+        Assert.Equal((0, 4), (first.Restored, first.Failures.Count));
+        Assert.All(first.Failures, failure => Assert.Contains("navn", failure.Message, StringComparison.Ordinal));
+        Assert.False(_h.Service.History().Single().Undone);
+
+        File.Delete(Path.Combine(_h.Root, "a.png"));
+        Array.ForEach(folders, folder => Directory.Move(folder + " 2026", folder));
+        var second = await _h.Undo(outcome.JournalId);
+        Assert.Equal((4, 0), (second.Restored, second.Failures.Count));
+        Assert.Equal(before, _h.Tree());
+        Assert.True(_h.Service.History().Single().Undone);
+    }
+
+    [Fact]
+    public async Task Two_tidy_ups_undone_in_the_wrong_order_can_still_both_be_undone()
+    {
+        _h.AddAll("novafikt 1.docx", "novafikt 2.docx", "novafikt 3.docx", "hund.jpg", "kat.jpg");
+        var before = _h.Tree();
+        var one = await _h.Execute((await _h.Plan()).Items);
+        var inner = Path.Combine(_h.Root, "Novafikt");
+        var two = await _h.Service.ExecuteAsync(
+            inner, [.. Directory.GetFiles(inner).Select(file => new TidyItem(file, TidyAction.Move, "Under", "", true))], null, TestContext.Current.CancellationToken);
+        Assert.Equal((5, 3), (one.Moved, two.Moved));
+
+        Assert.Equal((2, 3), await Counts(one));
+        Assert.Equal((3, 0), await Counts(two));
+        Assert.Equal((3, 0), await Counts(one));
+        Assert.Equal(before, _h.Tree());
+        Assert.All(_h.Service.History(), item => Assert.True(item.Undone));
+
+        async Task<(int, int)> Counts(TidyOutcome outcome) => await _h.Undo(outcome.JournalId) is var undo ? (undo.Restored, undo.Failures.Count) : default;
+    }
+
+    /// <summary>Two clicks, or the window and a key at the same time.</summary>
+    [Fact]
+    public async Task Two_undos_at_once_take_turns()
+    {
+        var names = Enumerable.Range(1, 12).Select(number => $"{number}.pdf").ToArray();
+        _h.AddAll(names);
+        var before = _h.Tree();
+        var outcome = await _h.Execute(names.Select(name => Move(name, "Dokumenter")));
+        var (inside, most) = (0, 0);
+        _h.Files.BeforeMove = (_, _) =>
+        {
+            var now = Interlocked.Increment(ref inside);
+            most = Math.Max(most, now);
+            Thread.Sleep(20); // Long enough for the other one to get here, if it may.
+            Interlocked.Decrement(ref inside);
+        };
+
+        var undos = await Task.WhenAll(_h.Undo(outcome.JournalId), _h.Undo(outcome.JournalId));
+
+        Assert.Equal(1, most);
+        Assert.Equal([0, 12], undos.Select(undo => undo.Restored).Order());
+        Assert.Contains("allerede fortrudt", undos.Single(undo => undo.Restored == 0).Failures.Single().Message, StringComparison.Ordinal);
+        Assert.Equal(before, _h.Tree());
     }
 
     [Fact]
@@ -152,6 +231,142 @@ public sealed class TidyUndoTests : IDisposable
         Assert.Equal(2, undo.Restored);
         Assert.Equal(["a.pdf", "b.pdf", "c.pdf"], _h.Tree());
         Assert.True(service.History().Single().Undone);
+    }
+
+    /// <summary>
+    /// The power goes right after the last file has moved, and the user works on before the undo. The journal only knows
+    /// that the file was about to move, so the undo has to put it back or say that it is unsure.
+    /// </summary>
+    [Theory]
+    [InlineData("nothing", 2, 0)]
+    [InlineData("edited", 2, 0)] // The same file: it was made at the same moment.
+    [InlineData("a new one at the old place", 2, 1)] // Told, because it comes back as "b (2).pdf".
+    [InlineData("another file in the new place", 1, 1)]
+    [InlineData("gone", 1, 1)]
+    [InlineData("gone, and a new one at the old place", 1, 1)]
+    public async Task What_the_journal_did_not_hear_is_put_back_or_told(string since, int restored, int told)
+    {
+        _h.AddAll("a.pdf", "b.pdf");
+        var outcome = await _h.Execute([Move("a.pdf", "Dokumenter"), Move("b.pdf", "Dokumenter")]);
+        await ForgetTheLastLine(outcome);
+        var (old, moved) = (Path.Combine(_h.Root, "b.pdf"), Path.Combine(_h.Root, @"Dokumenter\b.pdf"));
+        if (since == "edited")
+        {
+            await File.AppendAllTextAsync(moved, "og en linje mere", TestContext.Current.CancellationToken);
+        }
+
+        if (since.StartsWith("gone", StringComparison.Ordinal) || since.StartsWith("another", StringComparison.Ordinal))
+        {
+            File.Move(moved, _h.Temp.Combine("gemt.pdf"));
+        }
+
+        if (since.StartsWith("another", StringComparison.Ordinal))
+        {
+            MakeAnother(moved);
+        }
+
+        if (since.EndsWith("a new one at the old place", StringComparison.Ordinal))
+        {
+            MakeAnother(old);
+        }
+
+        var service = _h.NewService();
+        Assert.Equal(2, service.History().Single().Moved);
+        var undo = await service.UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken);
+
+        Assert.Equal((restored, told), (undo.Restored, undo.Failures.Count));
+        Assert.Equal(restored == 2, service.History().Single().Undone);
+        if (since.StartsWith("another", StringComparison.Ordinal))
+        {
+            Assert.Equal("noget andet", await File.ReadAllTextAsync(moved, TestContext.Current.CancellationToken)); // Not ours, so not touched.
+        }
+
+        static void MakeAnother(string path)
+        {
+            File.WriteAllText(path, "noget andet");
+            File.SetCreationTimeUtc(path, TidyHarness.Now.AddHours(1)); // Windows gives a name that was just used its old time back.
+        }
+    }
+
+    [Fact]
+    public async Task A_file_of_the_same_size_is_not_taken_for_the_one_that_was_moved()
+    {
+        _h.Add("b.pdf", content: "12345");
+        var outcome = await _h.Execute([Move("b.pdf", "Dokumenter")]);
+        await ForgetTheLastLine(outcome);
+        var moved = Path.Combine(_h.Root, @"Dokumenter\b.pdf");
+        File.Delete(moved);
+        File.WriteAllText(moved, "abcde");
+        File.SetCreationTimeUtc(moved, TidyHarness.Now.AddHours(1));
+
+        var undo = await _h.NewService().UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, undo.Restored);
+        Assert.Contains("usikkert", Assert.Single(undo.Failures).Message, StringComparison.Ordinal);
+        Assert.Equal("abcde", File.ReadAllText(moved));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_file_on_its_way_to_the_bin_is_never_forgotten_in_silence(bool newOne)
+    {
+        var path = _h.Add("setup.exe");
+        var outcome = await _h.Execute([new(path, TidyAction.Recycle, null, "", true)]);
+        await ForgetTheLastLine(outcome);
+        if (newOne)
+        {
+            File.WriteAllText(path, "hentet igen");
+            File.SetCreationTimeUtc(path, TidyHarness.Now.AddHours(1));
+        }
+
+        var service = _h.NewService();
+        Assert.Equal(1, service.History().Single().Recycled);
+        var undo = await service.UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken);
+
+        Assert.Contains("Papirkurven", Assert.Single(undo.Failures).Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The power goes during the undo, right after a file came back under another name.</summary>
+    [Fact]
+    public async Task An_undo_that_stopped_knows_what_it_already_put_back()
+    {
+        _h.Add("brev.pdf", content: "det gamle");
+        var outcome = await _h.Execute([Move("brev.pdf", "Dokumenter")]);
+        _h.Add("brev.pdf", content: "et nyt brev");
+        await _h.Undo(outcome.JournalId);
+        await ForgetTheLastLine(outcome); // "undone",
+        await ForgetTheLastLine(outcome); // and "closed".
+        var after = _h.Tree();
+
+        var undo = await _h.NewService().UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken);
+
+        Assert.Equal((1, 0), (undo.Restored, undo.Failures.Count));
+        Assert.Equal(after, _h.Tree());
+        Assert.True(_h.Service.History().Single().Undone);
+    }
+
+    /// <summary>A journal from before the times were written down.</summary>
+    [Fact]
+    public async Task An_old_journal_without_times_can_still_be_undone()
+    {
+        _h.AddAll("a.pdf", "b.pdf");
+        var outcome = await _h.Execute([Move("a.pdf", "Dokumenter"), Move("b.pdf", "Dokumenter")]);
+        await ForgetTheLastLine(outcome);
+        var journal = Path.Combine(_h.Paths.JournalFolder, outcome.JournalId + ".jsonl");
+        var text = await File.ReadAllTextAsync(journal, TestContext.Current.CancellationToken);
+        var old = System.Text.RegularExpressions.Regex.Replace(text, @",""(modifiedUtc|createdUtc)"":""[^""]*""", "");
+        Assert.NotEqual(text, old);
+        await File.WriteAllTextAsync(journal, old, TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, (await _h.NewService().UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken)).Restored);
+    }
+
+    private async Task ForgetTheLastLine(TidyOutcome outcome)
+    {
+        var journal = Path.Combine(_h.Paths.JournalFolder, outcome.JournalId + ".jsonl");
+        var lines = await File.ReadAllLinesAsync(journal, TestContext.Current.CancellationToken);
+        await File.WriteAllLinesAsync(journal, lines[..^1], TestContext.Current.CancellationToken);
     }
 
     [Fact]

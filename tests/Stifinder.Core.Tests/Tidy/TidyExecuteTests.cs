@@ -1,4 +1,6 @@
 using Stifinder.Core.Model;
+using Stifinder.Core.Tidy;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Tests.Tidy;
 
@@ -272,6 +274,229 @@ public sealed class TidyExecuteTests : IDisposable
         Assert.Equal(0, outcome.Moved);
         Assert.Single(outcome.Failures);
         Assert.Equal(["a.pdf"], _h.Tree());
+    }
+
+    /// <summary>Windows can hold what is written back for seconds. At the moment a file moves, its line has to be on the disk itself.</summary>
+    [Fact]
+    public async Task Every_line_is_on_the_disk_before_its_file_is_touched()
+    {
+        _h.AddAll("a.pdf", "b.pdf", "setup.exe");
+        SeenStream? journal = null;
+        using var service = _h.NewService((path, mode, access) => journal = new SeenStream(path, mode, access));
+        var safe = new List<bool>();
+        void Look(string file) => safe.Add(journal!.OnDisk.Contains(Path.GetFileName(file), StringComparison.Ordinal));
+        _h.Files.BeforeMove = (source, _) => Look(source);
+        _h.Files.BeforeRecycle = Look;
+
+        await service.ExecuteAsync(_h.Root, [Move("a.pdf", "Dokumenter"), Move("b.pdf", "Dokumenter"), Bin("setup.exe")], null, TestContext.Current.CancellationToken);
+
+        Assert.Equal([true, true, true], safe);
+        Assert.Equal(3, journal!.OnDisk.Split("\"done\"").Length - 1); // At the end nothing is left hanging.
+    }
+
+    /// <summary>What <see cref="DesktopFiles"/> says itself is shown. What Windows says is only shown when we have words for it.</summary>
+    [Theory]
+    [InlineData(0, false, "Papirkurven er for fuld.", "for fuld")]
+    [InlineData(0, false, @"Could not use C:\Users\navn\setup.exe", "blevet liggende")]
+    [InlineData(0, true, "\"setup.exe\": Unspecified error", "blevet liggende")]
+    [InlineData(0x80004005, false, "Unspecified error", "blevet liggende")]
+    [InlineData(0x80070005, true, "Access is denied", "Windows giver ikke lov")]
+    [InlineData(0x80070020, true, "Sharing violation", "åben i et andet program")]
+    [InlineData(0x80270020, true, "The destination is a drive", "blevet liggende")] // Not the same 0x20.
+    [InlineData(0x80270027, true, "Sharing violation", "åben")]
+    [InlineData(0x800700DF, true, "The file size exceeds the limit", "for stor")]
+    [InlineData(0x8007FFFF, true, "Something new", "blevet liggende")]
+    public async Task The_reason_is_told_in_danish(uint code, bool behind, string message, string expected)
+    {
+        _h.Add("setup.exe");
+        _h.Files.BeforeRecycle = _ => throw Make();
+        _h.Files.BeforeMove = (_, _) => throw Make();
+
+        var outcome = await _h.Execute([Bin("setup.exe"), Move("setup.exe", "Programmer")]);
+
+        Assert.Equal(["setup.exe"], _h.Tree());
+        Assert.Equal(2, outcome.Failures.Count);
+        Assert.All(outcome.Failures, failure => Assert.Contains(expected, failure.Message, StringComparison.Ordinal));
+
+        IOException Make()
+        {
+            var error = new IOException(message, behind ? new InvalidOperationException() : null);
+            error.HResult = code == 0 ? error.HResult : unchecked((int)code);
+            return error;
+        }
+    }
+
+    /// <summary>With the real operations on real files. Nothing here reaches the bin.</summary>
+    [Fact]
+    public async Task A_file_that_is_open_is_explained_by_the_real_operations_too()
+    {
+        var path = _h.Add("åben.pdf");
+        using var service = new TidyService(_h.Paths, new DesktopFiles(), _h.Assistant, () => _h.Settings, null, _h.Places);
+        await using var open = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        var outcome = await service.ExecuteAsync(_h.Root, [Move("åben.pdf", "Dokumenter")], null, TestContext.Current.CancellationToken);
+
+        Assert.Contains("åben i et andet program", Assert.Single(outcome.Failures).Message, StringComparison.Ordinal);
+        Assert.Equal(["åben.pdf"], _h.Tree());
+    }
+
+    [Fact]
+    public async Task Long_paths_go_there_and_back_with_the_real_operations()
+    {
+        using var h = new TidyHarness(new string('m', 120) + "\\" + new string('n', 100));
+        h.AddAll([.. Enumerable.Range(0, 6).Select(number => $"{new string((char)('a' + number), 200)}.{(number % 2 == 0 ? "mp3" : "jpg")}")]);
+        var before = h.Tree();
+        using var service = new TidyService(h.Paths, new DesktopFiles(), h.Assistant, () => h.Settings, new FixedTime(TidyHarness.Now), h.Places);
+
+        var plan = await service.PlanAsync(h.Root, false, TestContext.Current.CancellationToken);
+        var outcome = await service.ExecuteAsync(h.Root, plan.Items, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal((6, 0), (outcome.Moved, outcome.Failures.Count));
+        Assert.Empty((await service.UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken)).Failures);
+        Assert.Equal(before, h.Tree());
+    }
+
+    /// <summary>The window and the command line each have a service of their own.</summary>
+    [Fact]
+    public async Task Two_programs_at_once_lose_nothing_and_count_no_file_twice()
+    {
+        var names = Enumerable.Range(1, 150).Select(number => $"fil {number}.{(number % 2 == 0 ? "mp3" : "jpg")}").ToArray();
+        _h.AddAll(names);
+        var before = _h.Tree();
+        using var one = _h.NewService();
+        using var two = _h.NewService();
+        var items = names.Select(name => Move(name, name.EndsWith("mp3", StringComparison.Ordinal) ? "Lyd" : "Billeder")).ToArray();
+
+        var outcomes = await Task.WhenAll(
+            one.ExecuteAsync(_h.Root, items, null, TestContext.Current.CancellationToken),
+            two.ExecuteAsync(_h.Root, [.. items.Reverse()], null, TestContext.Current.CancellationToken));
+
+        Assert.Equal(150, outcomes.Sum(outcome => outcome.Moved));
+        Assert.Equal(150, Directory.GetFiles(_h.Root, "*", SearchOption.AllDirectories).Length);
+        await Task.WhenAll(
+            one.UndoAsync(outcomes[0].JournalId, TestContext.Current.CancellationToken),
+            two.UndoAsync(outcomes[1].JournalId, TestContext.Current.CancellationToken));
+        Assert.Equal(before, _h.Tree());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_file_another_program_took_first_is_not_counted(bool nameIsTaken)
+    {
+        _h.Add("a.pdf");
+        _h.Files.BeforeMove = (source, destination) =>
+        {
+            File.Move(source, destination);
+            throw nameIsTaken ? new IOException("Findes allerede") { HResult = unchecked((int)0x800700B7) } : new FileNotFoundException();
+        };
+
+        var outcome = await _h.Execute([Move("a.pdf", "Dokumenter")]);
+
+        Assert.Equal(0, outcome.Moved);
+        Assert.Equal("Filen er der ikke længere.", Assert.Single(outcome.Failures).Message);
+        Assert.Empty(_h.Service.History());
+    }
+
+    [Fact]
+    public async Task A_file_that_is_gone_is_not_said_to_be_where_it_was()
+    {
+        _h.AddAll("setup.exe", "a.pdf");
+        _h.Files.BeforeRecycle = Lose;
+        _h.Files.BeforeMove = (source, _) => Lose(source);
+
+        var outcome = await _h.Execute([Bin("setup.exe"), Move("a.pdf", "Dokumenter")]);
+
+        Assert.Equal((0, 0, 2), (outcome.Moved, outcome.Recycled, outcome.Failures.Count));
+        Assert.All(outcome.Failures, failure => Assert.DoesNotContain("blevet liggende", failure.Message, StringComparison.Ordinal));
+        Assert.Contains("Papirkurven", outcome.Failures[0].Message, StringComparison.Ordinal);
+        Assert.Contains("Dokumenter", outcome.Failures[1].Message, StringComparison.Ordinal);
+
+        // The undo does not forget them either.
+        Assert.Equal((1, 1), (_h.Service.History().Single().Moved, _h.Service.History().Single().Recycled));
+        Assert.Equal(2, (await _h.Undo(outcome.JournalId)).Failures.Count);
+
+        static void Lose(string file)
+        {
+            File.Delete(file);
+            throw new IOException("Windows bekræftede det ikke.");
+        }
+    }
+
+    [Fact]
+    public async Task A_file_that_moved_although_windows_complained_counts_as_moved()
+    {
+        _h.Add("a.pdf");
+        _h.Files.BeforeMove = (source, destination) =>
+        {
+            File.Move(source, destination);
+            throw new IOException("Windows bekræftede det ikke.");
+        };
+
+        var outcome = await _h.Execute([Move("a.pdf", "Dokumenter")]);
+        _h.Files.BeforeMove = null;
+
+        Assert.Equal((1, 0), (outcome.Moved, outcome.Failures.Count));
+        Assert.Equal(1, (await _h.Undo(outcome.JournalId)).Restored);
+        Assert.Equal(["a.pdf"], _h.Tree());
+    }
+
+    /// <summary>Windows allows half an emoji in a name, but no text file can hold it, so the journal could not find the file again.</summary>
+    [Fact]
+    public async Task A_name_with_half_a_character_stays_where_it_is()
+    {
+        _h.AddAll("a.mp3", "b.mp3", "c.pdf", "d.pdf");
+        _h.Add("sang \uD83C.mp3", content: "x");
+        var before = _h.Tree();
+
+        var plan = await _h.Plan();
+        Assert.Equal(4, plan.Items.Count);
+        var outcome = await _h.Execute([.. plan.Items, Move("sang \uD83C.mp3", "Lyd"), Move("a.mp3", "Lyd \uD83C")]);
+
+        Assert.Equal(4, outcome.Moved);
+        Assert.Contains("tegn", outcome.Failures[0].Message, StringComparison.Ordinal);
+        Assert.Contains("sang \uD83C.mp3", _h.Tree());
+        await _h.Undo(outcome.JournalId);
+        Assert.Equal(before, _h.Tree());
+    }
+
+    [Fact]
+    public async Task A_whole_emoji_in_a_name_is_fine()
+    {
+        _h.AddAll("sang \U0001F3B5.mp3");
+        var outcome = await _h.Execute([Move("sang \U0001F3B5.mp3", "Lyd \U0001F3B5")]);
+
+        Assert.Equal(1, outcome.Moved);
+        Assert.Equal(1, (await _h.Undo(outcome.JournalId)).Restored);
+        Assert.Equal(["sang \U0001F3B5.mp3"], _h.Tree());
+    }
+
+    [Fact]
+    public async Task Nor_is_a_folder_with_such_a_name_tidied()
+    {
+        using var h = new TidyHarness("Rod \uD83C");
+        h.AddAll("a.mp3", "b.mp3", "c.pdf", "d.pdf");
+
+        var plan = await h.Plan();
+
+        Assert.Contains("tegn", plan.Refusal, StringComparison.Ordinal);
+        Assert.Equal(0, (await h.Execute([new(Path.Combine(h.Root, "a.mp3"), TidyAction.Move, "Lyd", "", true)])).Moved);
+    }
+
+    /// <summary>Knows which part of what was written has been forced to the disk.</summary>
+    private sealed class SeenStream(string path, FileMode mode, FileAccess access) : FileStream(path, mode, access, FileShare.Read, bufferSize: 0)
+    {
+        public string OnDisk { get; private set; } = "";
+
+        public override void Flush(bool flushToDisk)
+        {
+            base.Flush(flushToDisk);
+            if (flushToDisk)
+            {
+                using var written = new StreamReader(new FileStream(Name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite));
+                OnDisk = written.ReadToEnd();
+            }
+        }
     }
 
     private sealed class Direct(Action<int> report) : IProgress<int>
