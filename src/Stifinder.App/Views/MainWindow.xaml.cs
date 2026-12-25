@@ -83,7 +83,9 @@ internal sealed partial class MainWindow : Window
         if (!IsClosingForGood)
         {
             e.Cancel = true;
-            HideRequested?.Invoke(this, EventArgs.Empty);
+
+            // Afterwards, because the answer may be to close for good, and a window cannot be closed while it is closing.
+            Dispatcher.InvokeAsync(() => HideRequested?.Invoke(this, EventArgs.Empty));
         }
 
         base.OnClosing(e);
