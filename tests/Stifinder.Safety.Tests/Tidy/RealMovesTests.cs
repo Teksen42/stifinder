@@ -19,7 +19,7 @@ public sealed class RealMovesTests : TidyTest
         var from = Box.Write("rapport.pdf", "ny");
         Box.Write($"{Target}\\{taken}", "gammel");
 
-        Assert.ThrowsAny<IOException>(() => Subject.Current.Move(from, Box.In($"{Target}\\rapport.pdf")));
+        Assert.ThrowsAny<IOException>(() => Subject.Move(from, Box.In($"{Target}\\rapport.pdf")));
     }
 
     [Fact]
@@ -29,7 +29,7 @@ public sealed class RealMovesTests : TidyTest
         Box.Write($"{Target}\\rapport.pdf", "gammel");
         var before = Tree.Of(Box.Root);
 
-        Record.Exception(() => Subject.Current.Move(from, Box.In($"{Target}\\rapport.pdf")));
+        Record.Exception(() => Subject.Move(from, Box.In($"{Target}\\rapport.pdf")));
 
         Assert.Equal(before, Tree.Of(Box.Root));
     }
@@ -41,7 +41,7 @@ public sealed class RealMovesTests : TidyTest
         Box.Write($"{Target}\\bilag\\inde.txt", "i mappen");
         var before = Tree.Of(Box.Root);
 
-        Record.Exception(() => Subject.Current.Move(from, Box.In($"{Target}\\bilag")));
+        Record.Exception(() => Subject.Move(from, Box.In($"{Target}\\bilag")));
 
         Assert.Equal(before, Tree.Of(Box.Root));
     }
@@ -53,7 +53,7 @@ public sealed class RealMovesTests : TidyTest
         Directory.CreateDirectory(Box.In(Target));
         using (new FileStream(from, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            Record.Exception(() => Subject.Current.Move(from, Box.In($"{Target}\\rapport.pdf")));
+            Record.Exception(() => Subject.Move(from, Box.In($"{Target}\\rapport.pdf")));
         }
 
         Assert.Equal(["rapport.pdf"], Tree.Of(Box.Root).Keys);
@@ -66,7 +66,7 @@ public sealed class RealMovesTests : TidyTest
     {
         RandomTree.Fill(Box.Root, seed, 30);
         var before = Tree.Of(Box.Root);
-        var service = Subject.Current.Tidy(Box.Data, new RealMoves(), new RecordingAssistant { IsReady = false }, Box.UserProfile);
+        var service = Subject.Tidy(Box.Data, new RealMoves(), new RecordingAssistant { IsReady = false }, Box.UserProfile);
 
         var outcome = await service.ExecuteAsync(Box.Root, [.. RandomItems(seed).Where(item => item.Action == TidyAction.Move)], cancellationToken: Token);
         var tidied = Tree.Contents(Box.Root);
@@ -79,7 +79,7 @@ public sealed class RealMovesTests : TidyTest
 
     private sealed class RealMoves : IFileOperations
     {
-        public void Move(string source, string destination) => Subject.Current.Move(source, destination);
+        public void Move(string source, string destination) => Subject.Move(source, destination);
 
         public void Recycle(string path) => throw new NotSupportedException("The tests never use the real Recycle Bin.");
     }

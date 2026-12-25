@@ -55,7 +55,7 @@ public sealed class WhatClaudeSeesInASearchTests
     {
         var settings = new AppSettings { AiMaySeeExcerpts = true };
         var claude = new RecordingAssistant();
-        var search = Subject.Current.Search(Files(), claude, () => settings);
+        var search = Subject.Search(Files(), claude, () => settings);
         await search.AskAsync(Question, Token);
         var before = claude.Candidates.Count;
 
@@ -92,7 +92,7 @@ public sealed class WhatClaudeSeesInASearchTests
             .With("C:\\Mine filer\\kontrakt_novafikt_0102031234.pdf", "kontrakt");
         var claude = new RecordingAssistant();
 
-        await Subject.Current.Search(index, claude, () => new AppSettings()).AskAsync(Question, Token);
+        await Subject.Search(index, claude, () => new AppSettings()).AskAsync(Question, Token);
 
         Assert.NotEmpty(claude.Candidates);
         AssertNoCpr(claude);
@@ -105,7 +105,7 @@ public sealed class WhatClaudeSeesInASearchTests
         var index = new MadeUpIndex().With("C:\\Mine filer\\Kontrakt Novafikt.pdf", "kontrakt novafikt for 010203-1234 fra 2026");
         var claude = new RecordingAssistant();
 
-        await Subject.Current.Search(index, claude, () => new AppSettings { AiMaySeeExcerpts = true }).AskAsync(Question, Token);
+        await Subject.Search(index, claude, () => new AppSettings { AiMaySeeExcerpts = true }).AskAsync(Question, Token);
 
         Assert.Contains(claude.Candidates, candidate => candidate.Excerpt is not null);
         AssertNoCpr(claude);
@@ -182,7 +182,7 @@ public sealed class WhatClaudeSeesInASearchTests
         Assert.Equal(answer.Result.Hits.Count, answer.Result.Hits.Select(hit => hit.Entry.Id).Distinct().Count());
     }
 
-    private static ISmartSearch Search(IAssistant claude, AppSettings settings) => Subject.Current.Search(Files(), claude, () => settings);
+    private static ISmartSearch Search(IAssistant claude, AppSettings settings) => Subject.Search(Files(), claude, () => settings);
 
     private static MadeUpIndex Files() => new MadeUpIndex()
         .With("C:\\Mine filer\\Kontrakt Novafikt.pdf", $"Kontrakt novafikt {Secret} løn")

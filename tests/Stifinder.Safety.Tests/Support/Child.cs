@@ -68,7 +68,7 @@ public static class Child
     {
         var settings = new AppSettings { IndexedFolders = [folder] };
         List<IndexedFile> files;
-        await using (var index = Subject.Current.Indexer(new AppPaths(data), () => settings))
+        await using (var index = Subject.Indexer(new AppPaths(data), () => settings))
         {
             await index.StartAsync();
             await index.WaitForIdleAsync();
@@ -95,7 +95,7 @@ public static class Child
             files.After = Crash;
         }
 
-        var tidy = Subject.Current.Tidy(new AppPaths(data), files, new RecordingAssistant { IsReady = false }, Path.GetDirectoryName(root)!);
+        var tidy = Subject.Tidy(new AppPaths(data), files, new RecordingAssistant { IsReady = false }, Path.GetDirectoryName(root)!);
         if (undo)
         {
             await tidy.UndoAsync(tidy.History()[0].JournalId);

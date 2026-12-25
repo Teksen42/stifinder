@@ -31,7 +31,7 @@ public sealed class OnTheWireTests : TidyTest
         var example = CprCases.Masked[way];
         var index = new MadeUpIndex().With("C:\\Mine filer\\Kontrakt Novafikt.pdf", "kontrakt novafikt");
 
-        await Subject.Current.Search(index, claude, () => new AppSettings()).AskAsync($"kontrakt novafikt {example.Text}", Token);
+        await Subject.Search(index, claude, () => new AppSettings()).AskAsync($"kontrakt novafikt {example.Text}", Token);
 
         AssertNotSent(example);
     }
@@ -57,7 +57,7 @@ public sealed class OnTheWireTests : TidyTest
         using var claude = Claude(_wire);
         var index = new MadeUpIndex().With("C:\\Mine filer\\Kontrakt Novafikt.pdf", "kontrakt novafikt hemmeligholdt");
 
-        await Subject.Current.Search(index, claude, () => new AppSettings()).AskAsync("find kontrakt fra novafikt", Token);
+        await Subject.Search(index, claude, () => new AppSettings()).AskAsync("find kontrakt fra novafikt", Token);
 
         Assert.NotEmpty(_wire.Requests);
         Assert.DoesNotContain(_wire.Texts, text => text.Contains("hemmeligholdt", StringComparison.OrdinalIgnoreCase));
@@ -107,7 +107,7 @@ public sealed class OnTheWireTests : TidyTest
         var index = new MadeUpIndex().With("C:\\Mine filer\\Kontrakt Novafikt.pdf", "kontrakt novafikt");
         ThreeFiles();
 
-        await Subject.Current.Search(index, claude, () => new AppSettings { AiEnabled = false }).AskAsync("find kontrakt fra novafikt", Token);
+        await Subject.Search(index, claude, () => new AppSettings { AiEnabled = false }).AskAsync("find kontrakt fra novafikt", Token);
         await Service(claude).PlanAsync(Box.Root, useAi: true, Token);
 
         Assert.Empty(_wire.Requests);
@@ -123,8 +123,7 @@ public sealed class OnTheWireTests : TidyTest
 
     private ClaudeAssistant Claude(RecordingWire wire, AppSettings? settings = null)
     {
-        Assert.SkipWhen(Subject.IsToy, "There is no toy version of the connection to Claude.");
-        var keys = Subject.Current.Keys(Box.Data);
+        var keys = Subject.Keys(Box.Data);
         keys.Save(Key);
         return new ClaudeAssistant(keys, () => settings ?? new AppSettings(), wire, () => null);
     }
