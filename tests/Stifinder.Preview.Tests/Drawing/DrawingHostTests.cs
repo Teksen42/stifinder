@@ -101,6 +101,33 @@ public sealed class DrawingHostTests : IDisposable
         Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], reply.Picture.Pixels.AsSpan(0, 8).ToArray());
     }
 
+    /// <summary>
+    /// The window makes a place for every page, so a number of pages is memory in the window itself. Windows cannot count
+    /// more than a million or two in the time a file gets, so a larger number does not come from a file.
+    /// </summary>
+    [Theory]
+    [InlineData(int.MaxValue)]
+    [InlineData(DrawingHost.MostPages + 1)]
+    [InlineData(0)]
+    [InlineData(-3)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    public void A_number_of_pages_no_file_can_have_is_not_believed(double pages)
+    {
+        var reply = new DrawingReply(DrawingStatus.Done) { Numbers = [pages, 1.414] };
+
+        Assert.Equal(DrawingProblem.Broken, Assert.Throws<DrawingException>(() => DrawingHost.Outline(reply)).Problem);
+    }
+
+    [Fact]
+    public void A_long_document_keeps_its_pages()
+    {
+        var outline = DrawingHost.Outline(new DrawingReply(DrawingStatus.Done) { Numbers = [DrawingHost.MostPages, 1.414, double.NaN] });
+
+        Assert.Equal(DrawingHost.MostPages, outline.Pages);
+        Assert.Equal([1.414, 1.414], outline.HeightPerWidth);
+    }
+
     [Fact]
     public void Noise_is_not_an_answer()
     {
