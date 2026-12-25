@@ -52,10 +52,6 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     /// <summary>What to know about single files after a tidy-up or an undo.</summary>
     public ObservableCollection<string> Failures { get; } = [];
 
-    /// <summary>False when <see cref="Failures"/> only tells where a file is, and nothing is missing.</summary>
-    [ObservableProperty]
-    public partial bool IsWarning { get; private set; }
-
     public bool HasHistory => History.Count > 0;
 
     [ObservableProperty]
@@ -181,7 +177,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             var outcome = await Task.Run(() => _tidy.ExecuteAsync(root, items, progress));
             _journalId = outcome.JournalId;
             Reset();
-            ShowFailures(outcome.Failures, isWarning: true);
+            ShowFailures(outcome.Failures);
             OutcomeText = Describe(outcome);
             UndoText = "Fortryd";
             LoadHistory();
@@ -222,7 +218,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             LoadHistory();
             var isUndone = History.All(entry => entry.JournalId != journalId || entry.IsUndone);
             (_journalId, _outcomeRoot) = (journalId, root);
-            ShowFailures(outcome.Failures, isWarning: !isUndone);
+            ShowFailures(outcome.Failures);
             OutcomeText = (isUndone, outcome.Failures.Count) switch
             {
                 (true, 0) => "Fortrudt. Filerne ligger, hvor de lå før.",
@@ -245,9 +241,8 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void ShowFailures(IReadOnlyList<TidyFailure> failures, bool isWarning)
+    private void ShowFailures(IReadOnlyList<TidyFailure> failures)
     {
-        IsWarning = isWarning;
         Failures.Clear();
         foreach (var failure in failures)
         {

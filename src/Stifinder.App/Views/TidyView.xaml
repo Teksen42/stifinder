@@ -112,12 +112,7 @@
                                 <ItemsControl ItemsSource="{Binding Failures}" Focusable="False" Margin="0,8,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock x:Name="Line" Style="{StaticResource Soft}" Text="{Binding}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2" />
-                                            <DataTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding DataContext.IsWarning, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
-                                                    <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource Danger}" />
-                                                </DataTrigger>
-                                            </DataTemplate.Triggers>
+                                            <TextBlock Style="{StaticResource Soft}" Text="{Binding}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2" />
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
@@ -142,6 +137,7 @@
                         </c:GlassCard>
 
                         <StackPanel Visibility="{Binding HasFolder, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}">
+                            <Rectangle Height="26" Visibility="{Binding HasOutcome, Converter={x:Static c:ShowWhen.Instance}}" />
                             <TextBlock Style="{StaticResource Heading}" Text="Hvilken mappe skal der ryddes op i?" Margin="0,6,0,0" TextWrapping="Wrap" />
                             <TextBlock Style="{StaticResource Soft}" Margin="0,4,0,20" TextWrapping="Wrap" TextTrimming="None" Text="Du får et forslag at se først, og alt kan fortrydes bagefter." />
                             <ItemsControl ItemsSource="{Binding DataContext.Home.Folders, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False" AutomationProperties.Name="Mapper">

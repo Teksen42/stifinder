@@ -102,7 +102,6 @@ public sealed class TidyViewModelTests
 
         Assert.Equal("Ikke alt er lagt tilbage endnu", tidy.OutcomeText);
         Assert.Equal("a.pdf: Filen ligger ikke længere i Studie.", tidy.Failures.Single());
-        Assert.True(tidy.IsWarning);
         Assert.True(tidy.UndoCommand.CanExecute(null));
         Assert.Equal("Fortryd igen", tidy.UndoText);
         Assert.False(tidy.History[0].IsUndone);
@@ -116,7 +115,7 @@ public sealed class TidyViewModelTests
     });
 
     [Fact]
-    public void What_the_user_should_know_after_an_undo_is_not_shown_as_a_fault() => UiThread.Run(async () =>
+    public void What_the_user_should_know_after_an_undo_is_shown_and_there_is_nothing_more_to_undo() => UiThread.Run(async () =>
     {
         var tidy = await Planned(Move("a.pdf", "Studie"));
         await tidy.ExecuteCommand.ExecuteAsync(null);
@@ -126,7 +125,6 @@ public sealed class TidyViewModelTests
 
         Assert.Equal("Fortrudt, men læs lige det her:", tidy.OutcomeText);
         Assert.Single(tidy.Failures);
-        Assert.False(tidy.IsWarning);
         Assert.False(tidy.CanUndo);
     });
 

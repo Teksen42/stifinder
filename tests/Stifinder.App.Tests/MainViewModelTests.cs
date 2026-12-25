@@ -17,12 +17,15 @@ public sealed class MainViewModelTests
         await Wait.Until(() => main.Home.Projects.Count > 0 && main.Home.RecentFiles.Count > 0);
         main.Go(Location.Folder(GitHub));
         await main.Folder.Idle;
+        main.Go(Location.Tidy(DemoSetup.User + @"\Downloads"));
+        await main.Tidy.Idle;
 
-        object[] rows = [.. main.Sidebar.Items, .. main.Home.Projects, .. main.Home.RecentFiles, .. main.Home.Folders, .. main.Crumbs, .. main.Settings.IndexedFolders, .. main.Settings.Models, .. main.Settings.Hotkeys];
+        object[] rows = [.. main.Tidy.Rows, .. main.Tidy.History, .. main.Sidebar.Items, .. main.Home.Projects, .. main.Home.RecentFiles, .. main.Home.Folders, .. main.Crumbs, .. main.Settings.IndexedFolders, .. main.Settings.Models, .. main.Settings.Hotkeys];
 
         Assert.All(rows, row => Assert.DoesNotMatch("Stifinder\\.|[{]", row.ToString()!));
         Assert.NotEmpty(main.Home.Projects);
-        Assert.NotEmpty(main.Crumbs);
+        Assert.NotEmpty(main.Tidy.Rows);
+        Assert.NotEmpty(main.Tidy.History);
     });
 
     [Fact]
