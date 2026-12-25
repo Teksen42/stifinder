@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -137,6 +138,11 @@ internal sealed partial class FolderView : UserControl
 
     private void OnContextMenu(object sender, ContextMenuEventArgs e)
     {
+        if (RowAt(e.OriginalSource) is { IsRenaming: true })
+        {
+            return; // the field with the name has a menu of its own
+        }
+
         e.Handled = true;
         if (_folder is not { Folder: not null, Error: null } folder)
         {
@@ -188,7 +194,7 @@ internal sealed partial class FolderView : UserControl
 
     private async void OnRenameLeft(object sender, KeyboardFocusChangedEventArgs e)
     {
-        if (((TextBox)sender).DataContext is FolderItemViewModel row && _folder is not null)
+        if (e.NewFocus is not (MenuBase or MenuItem) && ((TextBox)sender).DataContext is FolderItemViewModel row && _folder is not null)
         {
             await _folder.CommitRenameAsync(row);
         }

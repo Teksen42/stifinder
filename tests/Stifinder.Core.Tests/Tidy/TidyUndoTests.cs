@@ -77,7 +77,7 @@ public sealed class TidyUndoTests : IDisposable
         var undo = await _h.Undo(outcome.JournalId);
 
         Assert.Equal(1, undo.Restored);
-        Assert.Contains("Papirkurven", Assert.Single(undo.Failures).Message, StringComparison.Ordinal);
+        Assert.Contains("papirkurven", Assert.Single(undo.Failures).Message, StringComparison.Ordinal);
         Assert.True(_h.Service.History().Single() is { Undone: true, Recycled: 1, Moved: 1 });
     }
 
@@ -324,7 +324,7 @@ public sealed class TidyUndoTests : IDisposable
         Assert.Equal(1, service.History().Single().Recycled);
         var undo = await service.UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken);
 
-        Assert.Contains("Papirkurven", Assert.Single(undo.Failures).Message, StringComparison.Ordinal);
+        Assert.Contains("papirkurven", Assert.Single(undo.Failures).Message, StringComparison.Ordinal);
     }
 
     /// <summary>The power goes during the undo, right after a file came back under another name.</summary>

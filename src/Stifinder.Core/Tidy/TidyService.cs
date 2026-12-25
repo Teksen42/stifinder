@@ -254,7 +254,7 @@ public sealed class TidyService : ITidyService, IDisposable
 
         if (bin > 0)
         {
-            parts.Add($"{TidyMessages.Files(bin)} kan i Papirkurven, hvis du selv sætter flueben ved {(bin == 1 ? "den" : "dem")}.");
+            parts.Add($"{TidyMessages.Files(bin)} kan lægges i papirkurven, hvis du selv sætter flueben ved {(bin == 1 ? "den" : "dem")}.");
         }
 
         var staying = loose - placements.Count - bin;
@@ -496,7 +496,7 @@ public sealed class TidyService : ITidyService, IDisposable
         {
             if (LooseFiles.IsCloudOnly(file.Attributes))
             {
-                return "Filen ligger kun i OneDrive og ville blive slettet uden om Papirkurven, så den er blevet liggende.";
+                return "Filen ligger kun i OneDrive og ville blive slettet uden om papirkurven, så den er blevet liggende.";
             }
 
             if (service.Known(item)?.Original is { } original && !IsUnchanged(original))
@@ -514,8 +514,8 @@ public sealed class TidyService : ITidyService, IDisposable
                 return Failed(
                     file,
                     e,
-                    "Filen kunne ikke lægges i Papirkurven og er blevet liggende.",
-                    "Filen er der ikke længere, men Windows bekræftede ikke, at den kom i Papirkurven. Kig efter den der.");
+                    "Filen kunne ikke lægges i papirkurven og er blevet liggende.",
+                    "Filen er der ikke længere, men Windows bekræftede ikke, at den kom i papirkurven. Kig efter den der.");
             }
 
             journal.TryWrite(new JournalLine(JournalFile.Done, Handled));
@@ -613,7 +613,7 @@ public sealed class TidyService : ITidyService, IDisposable
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     open = true;
-                    messages.Add(new TidyFailure(entry.To, TidyMessages.Explain(e, entry.To, "Filen kunne ikke flyttes tilbage.")));
+                    messages.Add(new TidyFailure(entry.To, TidyMessages.Explain(e, entry.To, "Filen kunne ikke flyttes tilbage. Prøv at fortryde igen om lidt.")));
                 }
             }
 

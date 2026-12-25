@@ -44,9 +44,9 @@ public sealed class ShellMenuTests : IDisposable
     {
         _menu.Install(Exe);
 
-        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i Stifinder", "Ryd op her"], Titles(@"Directory\shell"));
-        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i Stifinder", "Ryd op her"], Titles(@"Directory\Background\shell"));
-        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i Stifinder"], Titles(@"Drive\shell"));
+        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i programmet Stifinder", "Ryd op her"], Titles(@"Directory\shell"));
+        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i programmet Stifinder", "Ryd op her"], Titles(@"Directory\Background\shell"));
+        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i programmet Stifinder"], Titles(@"Drive\shell"));
         Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ"], Titles(@"*\shell"));
     }
 
@@ -58,7 +58,7 @@ public sealed class ShellMenuTests : IDisposable
         Assert.Equal($"\"{Exe}\" --editor vscode \"%V\"", Command(@"Directory\shell", "Åbn i VS Code"));
         Assert.Equal($"\"{Exe}\" --editor intellij \"%V\"", Command(@"Directory\Background\shell", "Åbn i IntelliJ"));
         Assert.Equal($"\"{Exe}\" --editor intellij \"%1\"", Command(@"*\shell", "Åbn i IntelliJ"));
-        Assert.Equal($"\"{Exe}\" --vis \"%V\"", Command(@"Directory\shell", "Vis i Stifinder"));
+        Assert.Equal($"\"{Exe}\" --vis \"%V\"", Command(@"Directory\shell", "Vis i programmet Stifinder"));
         Assert.Equal($"\"{Exe}\" --ryd-op \"%V\"", Command(@"Directory\shell", "Ryd op her"));
     }
 
@@ -68,8 +68,8 @@ public sealed class ShellMenuTests : IDisposable
     {
         _menu.Install(Exe);
 
-        Assert.Equal($"\"{Exe}\" \"%V\"", Command(@"Directory\Background\shell", "Vis i Stifinder"));
-        Assert.Equal($"\"{Exe}\" \"%V\"", Command(@"Drive\shell", "Vis i Stifinder"));
+        Assert.Equal($"\"{Exe}\" \"%V\"", Command(@"Directory\Background\shell", "Vis i programmet Stifinder"));
+        Assert.Equal($"\"{Exe}\" \"%V\"", Command(@"Drive\shell", "Vis i programmet Stifinder"));
     }
 
     /// <summary>The whole way: the command in the registry, split the way Windows does it, read by the parser.</summary>
@@ -94,7 +94,7 @@ public sealed class ShellMenuTests : IDisposable
 
         Assert.Equal(Code, Icon(@"Directory\shell", "Åbn i VS Code"));
         Assert.Equal(Idea, Icon(@"*\shell", "Åbn i IntelliJ"));
-        Assert.Equal(Exe, Icon(@"Directory\shell", "Vis i Stifinder"));
+        Assert.Equal(Exe, Icon(@"Directory\shell", "Vis i programmet Stifinder"));
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public sealed class ShellMenuTests : IDisposable
 
         _menu.Install(Exe);
 
-        Assert.Equal(["Åbn i IntelliJ", "Vis i Stifinder", "Ryd op her"], Titles(@"Directory\shell"));
+        Assert.Equal(["Åbn i IntelliJ", "Vis i programmet Stifinder", "Ryd op her"], Titles(@"Directory\shell"));
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public sealed class ShellMenuTests : IDisposable
 
         _menu.Install(Exe);
 
-        Assert.Equal(["Vis i Stifinder", "Ryd op her"], Titles(@"Directory\shell"));
+        Assert.Equal(["Vis i programmet Stifinder", "Ryd op her"], Titles(@"Directory\shell"));
         Assert.Empty(Titles(@"*\shell"));
     }
 

@@ -111,7 +111,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
             _window.Show();
             if (ActiveHotkey is null)
             {
-                _main.Tell($"{HotkeyGesture.DisplayName(_parts.Services.Settings.Load().Hotkey)} bruges af et andet program.", "Vælg en anden", () => _main.Go(Navigation.Location.Settings));
+                _main.Tell($"Genvejen {HotkeyGesture.DisplayName(_parts.Services.Settings.Load().Hotkey)} bruges af et andet program.", "Vælg en anden", () => _main.Go(Navigation.Location.Settings));
             }
         }
 
@@ -227,12 +227,12 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         {
             // Nothing to show the message in, or an error that keeps coming back.
             e.Handled = true;
-            NativeMessage.Show("Stifinder måtte stoppe. Hvad der skete, står i loggen:\n" + (_parts?.Services.Paths.LogFile ?? "%LOCALAPPDATA%\\Stifinder\\log.txt"));
+            NativeMessage.Show("Stifinder er nødt til at lukke. Åbn programmet igen.\n\nBliver det ved, står årsagen i denne fil:\n" + (_parts?.Services.Paths.LogFile ?? "%LOCALAPPDATA%\\Stifinder\\log.txt"));
             Environment.Exit(1);
         }
 
         e.Handled = true;
-        _main?.Tell("Noget gik galt. Dine filer er ikke rørt, og fejlen er skrevet i loggen.");
+        _main?.Tell("Noget gik galt i Stifinder. Prøv igen. Bliver det ved, så luk programmet, og åbn det igen.");
         Dispatcher.InvokeAsync(
             async () =>
             {

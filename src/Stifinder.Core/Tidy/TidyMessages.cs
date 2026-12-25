@@ -8,9 +8,9 @@ internal static class TidyMessages
 {
     public const string Gone = "Filen er der ikke længere.";
 
-    public const string InTheBin = "Ligger i Papirkurven. Åbn Papirkurven, højreklik på filen og vælg Gendan.";
+    public const string InTheBin = "Ligger i papirkurven. Åbn papirkurven, højreklik på filen, og vælg Gendan.";
 
-    public const string MaybeInTheBin = "Filen var på vej i Papirkurven, da noget gik galt, og ingen så den komme frem. Kig efter den i Papirkurven.";
+    public const string MaybeInTheBin = "Filen var på vej i papirkurven, da noget gik galt, og ingen så den komme frem. Kig efter den i papirkurven og i mappen.";
 
     private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
 
@@ -37,9 +37,9 @@ internal static class TidyMessages
         (DirectoryNotFoundException, _) => "Mappen er der ikke længere.",
         (PathTooLongException, _) or (IOException, 206) => "Navnet på filen og mapperne bliver for langt til Windows.",
         (UnauthorizedAccessException, _) or (IOException, 5) => "Windows giver ikke lov til at røre filen. Den er beskyttet eller åben i et andet program.",
-        (IOException, 32 or 33) => "Filen er åben i et andet program. Luk den og prøv igen.",
-        (IOException, 39 or 112) => "Der er ikke plads på disken.",
-        (IOException, >= 358 and <= 404) => "Filen ligger kun i OneDrive, og OneDrive svarer ikke. Start OneDrive og prøv igen.",
+        (IOException, 32 or 33) => "Filen er åben i et andet program. Luk den, og prøv igen.",
+        (IOException, 39 or 112) => "Der er ikke plads på drevet.",
+        (IOException, >= 358 and <= 404) => "Filen ligger kun i OneDrive, og OneDrive svarer ikke. Start OneDrive, og prøv igen.",
         (IOException, 0) when IsWrittenForTheUser(exception) => exception.Message,
         (IOException, _) => FileErrors.Known(exception.HResult, path)?.Message ?? otherwise,
         _ => otherwise,

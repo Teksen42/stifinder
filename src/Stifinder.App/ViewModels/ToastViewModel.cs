@@ -18,6 +18,17 @@ internal sealed partial class ToastViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsShown { get; private set; }
 
+    /// <summary>Goes up with every message, so a screen reader also says one that is the same as the last.</summary>
+    [ObservableProperty]
+    public partial int Told { get; private set; }
+
+    /// <summary>
+    /// How long a message stays: enough to read it slowly, and longer when there is something to press, because the
+    /// button also has to be reached with the keyboard.
+    /// </summary>
+    internal static TimeSpan TimeFor(string message, bool hasAction) =>
+        TimeSpan.FromMilliseconds(3000 + (message.Length * 65) + (hasAction ? 8000 : 0));
+
     public async void Show(string message, string? actionText, Action? action)
     {
         await _hiding.CancelAsync();
@@ -27,10 +38,10 @@ internal sealed partial class ToastViewModel : ObservableObject, IDisposable
         ActionText = actionText;
         _action = action;
         IsShown = true;
+        Told++;
         try
         {
-            // Long enough to be read, and longer when there is something to press.
-            await Task.Delay(TimeSpan.FromMilliseconds(2500 + (message.Length * 45) + (action is null ? 0 : 4000)), token);
+            await Task.Delay(TimeFor(message, action is not null), token);
             IsShown = false;
         }
         catch (OperationCanceledException)

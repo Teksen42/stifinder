@@ -28,29 +28,31 @@ internal sealed class ItemActions(
     public Task OpenFileAsync(string path)
     {
         host.LetGoOfFiles();
-        return TryAsync("Åbn", () => shell.Open(path));
+        return TryAsync("Filen kunne ikke åbnes. Prøv igen om lidt.", () => shell.Open(path));
     }
 
-    public Task OpenLinkAsync(Uri address) => TryAsync("Åbn link", () => browse(address));
+    public Task OpenLinkAsync(Uri address) => TryAsync("Linket kunne ikke åbnes. Prøv igen om lidt.", () => browse(address));
 
-    public Task OpenInEditorAsync(string editorId, string path) => TryAsync("Editor", () => editors.Open(editorId, path));
+    public Task OpenInEditorAsync(string editorId, string path) => TryAsync("Programmet kunne ikke åbnes. Prøv igen om lidt.", () => editors.Open(editorId, path));
 
-    public Task OpenWithAsync(string path) => TryAsync("Åbn med", () => shell.OpenWith(path));
+    public Task OpenWithAsync(string path) => TryAsync("Listen over programmer kunne ikke vises. Prøv igen om lidt.", () => shell.OpenWith(path));
 
-    public Task ShowInExplorerAsync(string path) => TryAsync("Vis i Windows", () => shell.ShowInExplorer(path));
+    public Task ShowInExplorerAsync(string path) => TryAsync("Windows' Stifinder kunne ikke åbnes. Prøv igen om lidt.", () => shell.ShowInExplorer(path));
 
-    public Task OpenTerminalAsync(string folder) => TryAsync("Terminal", () => shell.OpenTerminal(folder));
+    public Task OpenTerminalAsync(string folder) => TryAsync("Terminalen kunne ikke åbnes. Prøv igen om lidt.", () => shell.OpenTerminal(folder));
 
     public Task ShowPropertiesAsync(string path)
     {
         var owner = host.Handle;
-        return TryAsync("Egenskaber", () => shell.ShowProperties(path, owner));
+        return TryAsync("Egenskaberne kunne ikke vises. Prøv igen om lidt.", () => shell.ShowProperties(path, owner));
     }
 
     public void CopyPaths(IReadOnlyList<string> paths)
     {
-        Try("Kopiér sti", () => clipboard.SetText(string.Join(Environment.NewLine, paths)));
-        host.Tell(paths.Count == 1 ? "Stien er kopieret" : $"{Danish.Number(paths.Count)} stier er kopieret");
+        if (Try("Stien blev ikke kopieret. Prøv igen om lidt.", () => clipboard.SetText(string.Join(Environment.NewLine, paths))))
+        {
+            host.Tell(paths.Count == 1 ? "Stien er kopieret" : $"{Danish.Number(paths.Count)} stier er kopieret");
+        }
     }
 
     public void Copy(IReadOnlyList<string> paths) => ToClipboard(paths, cut: false);
@@ -77,7 +79,7 @@ internal sealed class ItemActions(
     public async Task<bool> PasteAsync(string folder)
     {
         ClipboardFiles? content = null;
-        Try("Sæt ind", () => content = clipboard.Get());
+        Try("Der blev ikke sat noget ind. Prøv igen om lidt.", () => content = clipboard.Get());
         if (content is null || content.Paths.Count == 0)
         {
             return false;
@@ -90,7 +92,7 @@ internal sealed class ItemActions(
 
         if (content.IsCut)
         {
-            Try("Udklipsholder", clipboard.Clear);
+            Try("Filerne er flyttet. Windows husker dem stadig som klippet, så sæt dem ikke ind igen.", clipboard.Clear);
             SetCut([]);
         }
 
@@ -118,7 +120,7 @@ internal sealed class ItemActions(
             host.LetGoOfFiles();
         }
 
-        return TryAsync(move ? "Flyt" : "Kopiér", () =>
+        return TryAsync(move ? "Ikke alt blev flyttet. Kig i begge mapper, og prøv igen." : "Ikke alt blev kopieret. De filer, du kopierede fra, er ikke rørt.", () =>
         {
             if (move)
             {
@@ -135,21 +137,21 @@ internal sealed class ItemActions(
     {
         var owner = host.Handle;
         host.LetGoOfFiles();
-        return TryAsync("Papirkurv", () => files.RecycleAll(paths, owner));
+        return TryAsync("Ikke alt kom i papirkurven. Kig i mappen, og prøv igen.", () => files.RecycleAll(paths, owner));
     }
 
     public async Task<string?> RenameAsync(string path, string newName)
     {
         string? renamed = null;
         host.LetGoOfFiles();
-        await TryAsync("Omdøb", () => renamed = files.Rename(path, newName));
+        await TryAsync("Navnet blev ikke ændret. Prøv igen om lidt.", () => renamed = files.Rename(path, newName));
         return renamed;
     }
 
     public async Task<string?> CreateFolderAsync(string parent)
     {
         string? created = null;
-        await TryAsync("Ny mappe", () => created = files.CreateFolder(parent));
+        await TryAsync("Mappen kunne ikke laves her. Prøv igen om lidt.", () => created = files.CreateFolder(parent));
         return created;
     }
 
@@ -157,7 +159,7 @@ internal sealed class ItemActions(
 
     private void ToClipboard(IReadOnlyList<string> paths, bool cut)
     {
-        if (paths.Count > 0 && Try("Udklipsholder", () => clipboard.Set(paths, cut)))
+        if (paths.Count > 0 && Try(cut ? "Filerne blev ikke klippet. De er ikke rørt. Prøv igen om lidt." : "Filerne blev ikke kopieret. Prøv igen om lidt.", () => clipboard.Set(paths, cut)))
         {
             SetCut(cut ? paths : []);
         }
@@ -170,7 +172,7 @@ internal sealed class ItemActions(
     }
 
     // The shell wants a single-threaded apartment, and its dialogs must not hold up the window.
-    private async Task<bool> TryAsync(string what, Action action)
+    private async Task<bool> TryAsync(string otherwise, Action action)
     {
         try
         {
@@ -183,12 +185,12 @@ internal sealed class ItemActions(
         }
         catch (Exception e)
         {
-            Tell(what, e);
+            Tell(otherwise, e);
             return false;
         }
     }
 
-    private bool Try(string what, Action action)
+    private bool Try(string otherwise, Action action)
     {
         try
         {
@@ -197,15 +199,16 @@ internal sealed class ItemActions(
         }
         catch (Exception e)
         {
-            Tell(what, e);
+            Tell(otherwise, e);
             return false;
         }
     }
 
-    private void Tell(string what, Exception e)
+    /// <summary>The core writes these two for the user. The others come straight from Windows or .NET, often in English.</summary>
+    private void Tell(string otherwise, Exception e)
     {
-        Log.Error(what, e);
-        host.Tell(IsExpected(e) && e.Message.Length < 200 ? e.Message : $"{what} lykkedes ikke.");
+        Log.Error(otherwise, e);
+        host.Tell(e is IOException or InvalidOperationException ? e.Message : otherwise);
     }
 
     private static bool IsExpected(Exception e) =>

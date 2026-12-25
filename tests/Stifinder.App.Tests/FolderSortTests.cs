@@ -27,6 +27,15 @@ public sealed class FolderSortTests
     }
 
     [Fact]
+    public void Only_the_heading_the_list_is_sorted_by_says_so()
+    {
+        var sort = FolderSort.Default.Click(SortColumn.Size);
+
+        Assert.Equal(["", "", "", "Sorteret faldende"], [sort.NameStatus, sort.ModifiedStatus, sort.TypeStatus, sort.SizeStatus]);
+        Assert.Equal("Sorteret stigende", sort.Click(SortColumn.Size).SizeStatus);
+    }
+
+    [Fact]
     public void Casing_does_not_matter() =>
         Assert.Equal(["alfa.txt", "Beta.txt", "gamma.txt"], Sorted(FolderSort.Default, File("gamma.txt"), File("Beta.txt"), File("alfa.txt")));
 

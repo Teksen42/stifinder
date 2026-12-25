@@ -29,9 +29,15 @@
         <GradientStop Offset="0" Color="#38FFFFFF" />
         <GradientStop Offset="1" Color="#14FFFFFF" />
     </LinearGradientBrush>
+    <!-- A field that has no text of its own to show where it is. The lower edge stands out at least 3 to 1. -->
+    <LinearGradientBrush x:Key="InputEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#38FFFFFF" />
+        <GradientStop Offset="1" Color="#64FFFFFF" />
+    </LinearGradientBrush>
+    <!-- All text is at least 4.5 to 1 against everything it lies on, also a chosen row. ContrastTests measures it. -->
     <SolidColorBrush x:Key="Ink" Color="#E5E8EC" />
-    <SolidColorBrush x:Key="Ink2" Color="#ADB1B9" />
-    <SolidColorBrush x:Key="Ink3" Color="#8F949D" />
+    <SolidColorBrush x:Key="Ink2" Color="#B7BBC3" />
+    <SolidColorBrush x:Key="Ink3" Color="#9FA4AD" />
     <SolidColorBrush x:Key="Accent" Color="#FBB275" />
     <LinearGradientBrush x:Key="AccentEdge" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Offset="0" Color="#E6FBB275" />
@@ -45,11 +51,13 @@
     <SolidColorBrush x:Key="Pressed" Color="#1AD6E0FF" />
     <SolidColorBrush x:Key="Selected" Color="#1CD6E0FF" />
     <SolidColorBrush x:Key="SelectedSoft" Color="#12D6E0FF" />
+    <!-- The edge of a chosen line in a menu. Only high contrast needs one. -->
+    <SolidColorBrush x:Key="PickedEdge" Color="Transparent" />
     <SolidColorBrush x:Key="Line" Color="#14FFFFFF" />
     <SolidColorBrush x:Key="Danger" Color="#F28885" />
     <SolidColorBrush x:Key="Contour" Color="#16E5E8EC" />
-    <SolidColorBrush x:Key="Thumb" Color="#40FFFFFF" />
-    <SolidColorBrush x:Key="ThumbHover" Color="#70FFFFFF" />
+    <SolidColorBrush x:Key="Thumb" Color="#60FFFFFF" />
+    <SolidColorBrush x:Key="ThumbHover" Color="#8CFFFFFF" />
     <SolidColorBrush x:Key="CloseHover" Color="#C42B1C" />
     <!-- Keywords in code in the preview. Its own choice is the accent, which here is the colour of text in quotes. -->
     <SolidColorBrush x:Key="Stifinder.Preview.Keyword" Color="#C7B6FF" />
