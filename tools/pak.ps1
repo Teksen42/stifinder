@@ -33,15 +33,37 @@ function Assert-Ok([string] $Hvad) {
     if ($LASTEXITCODE -ne 0) { Write-Fejl "$Hvad gik ikke (svarkode $LASTEXITCODE)."; exit 1 }
 }
 
-# Vinduet og kommandolinjen deler de samme biblioteker, så de ligger i én mappe.
 # ContinuousIntegrationBuild og PathMap tager stierne til kildekoden og byggemappen (og dermed brugernavnet) ud af filerne.
 $skjulSti = "-p:PathMap=$((Get-Byggemappe).TrimEnd('\'))\=/_byg/"
+New-Item -ItemType Directory -Path $mappe | Out-Null
+$uens = @()
 foreach ($projekt in $programmer) {
+    $del = Join-Path $ud $projekt
     & dotnet publish (Get-Projektfil $projekt) -c Release -r win-x64 --self-contained false `
         -p:PublishReadyToRun=true "-p:Version=$Version" -p:ContinuousIntegrationBuild=true $skjulSti `
-        -o $mappe $Byggevalg | Out-Host
+        -o $del $Byggevalg | Out-Host
     Assert-Ok "Udgivelsen af $projekt"
+
+    # De to programmer deler biblioteker og ligger i én mappe. Det går kun, når de bruger samme version af hvert bibliotek.
+    foreach ($fil in Get-ChildItem -LiteralPath $del -Filter *.dll) {
+        $findes = Join-Path $mappe $fil.Name
+        if (Test-Path -LiteralPath $findes) {
+            $foer = (Get-Item -LiteralPath $findes).VersionInfo.FileVersion
+            if ($foer -ne $fil.VersionInfo.FileVersion) { $uens += "$($fil.Name) ($foer og $($fil.VersionInfo.FileVersion))" }
+        }
+    }
+    Copy-Item -Path (Join-Path $del '*') -Destination $mappe -Recurse -Force
+    Remove-Item -LiteralPath $del -Recurse -Force
 }
+
+if ($uens.Count -gt 0) {
+    Write-Fejl "Vinduet og kommandolinjen bruger hver sin version af: $($uens -join ', '). Sæt versionen fast i Directory.Packages.props."
+    exit 1
+}
+
+# Mangler der en fil i pakken, opdages det her og ikke hos den, der henter den.
+& (Join-Path $mappe 'stifinder-cli.exe') --help | Out-Null
+Assert-Ok 'At starte kommandolinjen fra pakken'
 
 $zip = Join-Path $ud "$navn.zip"
 # Windows' egen tar og ikke Compress-Archive: den skriver i PowerShell 5.1 mapper med omvendt skråstreg, som andre programmer snubler over.
