@@ -107,7 +107,6 @@ internal static partial class TimeWords
 
         Order(Newest(), SortOrder.Newest);
         Order(Oldest(), SortOrder.Oldest);
-        Order(Largest(), SortOrder.Largest);
         return new TimeReading(text, new Period(from, to), sort);
 
         // No file has been saved in a time that is still to come, so then the words are what the file is about. "I december"
@@ -417,9 +416,6 @@ internal static partial class TimeWords
 
     [GeneratedRegex(@"\b(?:\d{1,3} )?(?:aeldste|oldest)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex Oldest();
-
-    [GeneratedRegex(@"\b(?:\d{1,3} )?(?:stoerste|tungeste|largest|biggest|(?:der |som )?(?:fylder|fylde) mest|mest plads)" + End, RegexOptions.CultureInvariant)]
-    private static partial Regex Largest();
 
     [GeneratedRegex("^(?:" + Relative + ")$", RegexOptions.CultureInvariant)]
     private static partial Regex RelativeOnly();

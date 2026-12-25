@@ -463,6 +463,45 @@ public class SearchEngineTests
     }
 
     [Theory]
+    [InlineData("zip", "a.zip|b.rar")]
+    [InlineData("største zip-fil", "b.rar|a.zip")]
+    [InlineData("iso", "c.iso")]
+    public void A_disk_image_is_not_a_zip_file(string question, string names)
+    {
+        var files = new FakeFiles().Add("a.zip", "2026-01-01").Add("b.rar", "2025-01-01", size: 5000).Add("c.iso", size: 90000);
+
+        Assert.Equal(names.Split('|'), Names(Search(files, question)));
+    }
+
+    private static FakeFiles Sizes() => new FakeFiles()
+        .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
+        .Add(@"Film\ferie.mp4", size: 3L << 30)
+        .Add(@"Film\fest.mov", size: 700 << 20)
+        .Add(@"Papirer\bog.pdf", size: 30 << 20)
+        .Add(@"Papirer\Gamle\brev.pdf", size: 40 << 10)
+        .Add(@"Papirer\tom.txt", size: 0);
+
+    [Theory]
+    [InlineData("filer over 1 gb", "ferie.mp4")]
+    [InlineData("filer over 500 mb", "ferie.mp4|fest.mov")]
+    [InlineData("hvad fylder mest på computeren", "ferie.mp4|fest.mov|bog.pdf|brev.pdf|tom.txt")]
+    [InlineData("pdf'er under 1 mb", "brev.pdf")]
+    [InlineData("små pdf'er", "brev.pdf|bog.pdf")]
+    [InlineData("tomme filer", "tom.txt")]
+    [InlineData("tomme mapper", "Tom mappe")]
+    [InlineData("hvilken mappe fylder mest", "Film|Papirer|Gamle|Tom mappe")]
+    [InlineData("mapper over 1 gb", "Film")]
+    [InlineData("filer mellem 10 og 100 mb", "bog.pdf")]
+    public void Size_in_words(string question, string names) => Assert.Equal(names.Split('|'), Names(Search(Sizes(), question)));
+
+    [Theory]
+    [InlineData("filer over 500 mb", "Fylder 3 GB")]
+    [InlineData("hvilken mappe fylder mest", "Fylder 3,7 GB")]
+    [InlineData("den mindste pdf", "Fylder 40 KB")]
+    [InlineData("tomme mapper", "Mappen er tom")]
+    public void The_reason_says_the_size(string question, string reason) => Assert.Equal(reason, Search(Sizes(), question).Hits[0].Reason);
+
+    [Theory]
     [InlineData("pdf i downloads")]
     [InlineData("pdf i overførsler")]
     public void Windows_folders_go_by_their_danish_and_english_names(string question)

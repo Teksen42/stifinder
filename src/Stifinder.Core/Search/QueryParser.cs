@@ -49,10 +49,18 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         var folder = TakeQuotedFolder(ref text, question, mapped);
         TakeQuotes(ref text, question, mapped, groups);
         var time = TimeWords.Read(text, nowLocal);
-        text = time.Text;
+        var size = SizeWords.Read(time.Text);
+        text = size.Text;
         folder ??= TakeFolder(ref text, question, mapped);
 
+        var sort = time.Sort == SortOrder.Relevance ? size.Sort : time.Sort;
         var tokens = Tokenize(text);
+        var anywhere = Tokenize(SizeWords.WithoutEverywhere(text));
+        if (sort != SortOrder.Relevance || size.Min is not null || size.Max is not null || anywhere.TrueForAll(token => FillerWords.Contains(token.Text) || SaysOnlyWhatKind(token)))
+        {
+            tokens = anywhere;
+        }
+
         var kinds = new HashSet<FileKind>();
         var extensions = new HashSet<string>(StringComparer.Ordinal);
         ReadWords(tokens, question, mapped, groups, kinds, extensions, ref folder);
@@ -65,7 +73,11 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             ToUtc(time.Period.From),
             ToUtc(time.Period.To),
             folder,
-            time.Sort);
+            sort == SortOrder.Relevance && size.Min is not null && groups.Count == 0 ? SortOrder.Largest : sort)
+        {
+            MinSize = size.Min,
+            MaxSize = size.Max,
+        };
 
         if (query.IsEmpty && query.Sort == SortOrder.Relevance && tokens.Count > 0)
         {
@@ -114,6 +126,10 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         }
 
         var last = to is null || to == DateOnly.MaxValue ? null : to?.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var size = SizeWords.Read(TextNormalizer.Normalize(raw)); // there is no place for it in the interpretation
+        var sort = interpretation.Sort != SortOrder.Relevance ? interpretation.Sort
+            : size.Min is not null && groups.Count == 0 ? SortOrder.Largest
+            : size.Sort;
         return new SearchQuery(
             raw,
             Distinct(groups),
@@ -122,7 +138,11 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             ToUtc(from?.ToDateTime(TimeOnly.MinValue)),
             ToUtc(last),
             string.IsNullOrWhiteSpace(interpretation.FolderHint) ? null : interpretation.FolderHint.Trim(),
-            interpretation.Sort);
+            sort)
+        {
+            MinSize = size.Min,
+            MaxSize = size.Max,
+        };
     }
 
     // ---- Words ----
@@ -210,6 +230,9 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             kinds.UnionWith([FileKind.Document, FileKind.Pdf, FileKind.Text, FileKind.Spreadsheet, FileKind.Presentation]);
         }
     }
+
+    private static bool SaysOnlyWhatKind(Token token) =>
+        token.IsExtension || KindWords.IsFileWord(token.Text) || KindWords.Find(token.Text) is { KeepWord: false };
 
     /// <summary>The first real word after "fra": "kontrakten fra min klub". A year or a month is a time and not a place.</summary>
     private static bool IsOrigin(List<Token> tokens, int at)
@@ -615,7 +638,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside) " + Owner + @"(?<f>[\p{L}\p{N}#+_]+)[ -](?:mappen|folderen|folder)\b", RegexOptions.CultureInvariant)]
     private static partial Regex FolderBefore();
 
-    [GeneratedRegex(@"\b(?:(?:i|fra|paa|in|from|on|under) " + Owner + "(?:(?:mappen|the folder) )?(?<p>downloads|download|overfoersler|skrivebordet|skrivebord|desktop|github|onedrive)(?:[ -](?:mappen|folder|folderen))?|(?:i|in) " + Owner + "(?:(?:mappen|the folder) )?(?<p>dokumenter|documents|billeder|pictures|musik|music|videoer|videos))" + @"(?![\w-])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:(?:i|fra|paa|in|from|on|under) " + Owner + "(?:(?:mappen|the folder) )?(?<p>downloads|download|overfoersler|skrivebordet|skrivebord|desktop|github|onedrive)(?:[ -](?:mappen|folder|folderen))?|(?:i|in) " + Owner + "(?:(?:mappen|the folder) )?(?<p>dokumenter|documents|billeder|pictures|musik|music|videoer|videos)(?:[ -](?:mappen|folder|folderen))?)" + @"(?![\w-])", RegexOptions.CultureInvariant)]
     private static partial Regex KnownPlace();
 
     [GeneratedRegex(@"\G[. ]+(?<w>[\p{L}\p{N}]+)", RegexOptions.CultureInvariant)]

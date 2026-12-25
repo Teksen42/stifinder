@@ -363,6 +363,162 @@ public class QueryParserTests
         Assert.All(group.Alternatives, term => Assert.True(term.Weight < 0.7));
     }
 
+    // ---- Size ----
+
+    private const long Mb = 1024 * 1024;
+
+    [Theory]
+    [InlineData("filer over 1 GB", 1024.0, null)]
+    [InlineData("filer på over 1 gb", 1024.0, null)]
+    [InlineData("filer over 1gb", 1024.0, null)]
+    [InlineData("filer der fylder mere end 1,5 gigabyte", 1536.0, null)]
+    [InlineData("filer der er større end 500 mb", 500.0, null)]
+    [InlineData("filer på mindst 20 megabyte", 20.0, null)]
+    [InlineData("alle filer der fylder over en halv gigabyte", 512.0, null)]
+    [InlineData("filer som fylder over en gigabyte", 1024.0, null)]
+    [InlineData("files bigger than 500 mb", 500.0, null)]
+    [InlineData("files larger than a gigabyte", 1024.0, null)]
+    [InlineData("files over 2.5 GB", 2560.0, null)]
+    [InlineData("files that are more than 100 megabytes", 100.0, null)]
+    [InlineData("filer under 1 MB", null, 1.0)]
+    [InlineData("filer der er mindre end 512 kb", null, 0.5)]
+    [InlineData("files smaller than 10 MB", null, 10.0)]
+    [InlineData("filer på højst 5 mb", null, 5.0)]
+    [InlineData("filer mellem 10 og 50 mb", 10.0, 50.0)]
+    [InlineData("filer mellem 500 mb og 2 gb", 500.0, 2048.0)]
+    [InlineData("files between 10 and 50 MB", 10.0, 50.0)]
+    [InlineData("filer på 4 GB", 3072.0, 5120.0)]
+    [InlineData("filer på cirka 100 mb", 75.0, 125.0)]
+    public void A_size_is_a_filter(string question, double? from, double? to)
+    {
+        var query = Parse(question);
+
+        Assert.Empty(query.Groups);
+        Assert.Equal(from is null ? null : (long)(from * Mb), query.MinSize);
+        Assert.Equal(to is null ? null : (long)(to * Mb), query.MaxSize);
+        Assert.True(query.HasFilters);
+        Assert.Equal(from is null ? SortOrder.Relevance : SortOrder.Largest, query.Sort);
+    }
+
+    [Theory]
+    [InlineData("den største video", FileKind.Video, SortOrder.Largest)]
+    [InlineData("hvilken video er størst", FileKind.Video, SortOrder.Largest)]
+    [InlineData("hvilken video fylder mest på min computer", FileKind.Video, SortOrder.Largest)]
+    [InlineData("store videoer", FileKind.Video, SortOrder.Largest)]
+    [InlineData("large videos", FileKind.Video, SortOrder.Largest)]
+    [InlineData("the biggest video on my laptop", FileKind.Video, SortOrder.Largest)]
+    [InlineData("small pdfs", FileKind.Pdf, SortOrder.Smallest)]
+    [InlineData("små pdf'er", FileKind.Pdf, SortOrder.Smallest)]
+    [InlineData("den mindste pdf", FileKind.Pdf, SortOrder.Smallest)]
+    [InlineData("pdf'en der fylder mindst", FileKind.Pdf, SortOrder.Smallest)]
+    [InlineData("hvilken mappe fylder mest", FileKind.Folder, SortOrder.Largest)]
+    [InlineData("de ti største mapper", FileKind.Folder, SortOrder.Largest)]
+    [InlineData("hvor store er mine videoer", FileKind.Video, SortOrder.Largest)]
+    public void The_largest_and_the_smallest_of_a_kind(string question, FileKind kind, SortOrder sort)
+    {
+        var query = Parse(question);
+
+        Assert.Empty(query.Groups);
+        Assert.Equal([kind], query.Kinds);
+        Assert.Equal(sort, query.Sort);
+        Assert.Null(query.MinSize);
+        Assert.Null(query.MaxSize);
+    }
+
+    [Theory]
+    [InlineData("hvad fylder mest")]
+    [InlineData("hvad fylder mest på min computer")]
+    [InlineData("hvad er det der fylder så meget")]
+    [InlineData("hvad tager al min plads")]
+    [InlineData("hvad er det der tager så meget plads")]
+    [InlineData("hvad optager mest plads på harddisken")]
+    [InlineData("hvad bruger mest plads")]
+    [InlineData("store filer")]
+    [InlineData("top 10 største filer")]
+    [InlineData("de fem største filer på hele computeren")]
+    [InlineData("mine tungeste filer")]
+    [InlineData("what is taking up all my space")]
+    [InlineData("what takes up the most space on my pc")]
+    [InlineData("biggest files")]
+    [InlineData("what uses the most disk space")]
+    [InlineData("min harddisk er fuld")]
+    [InlineData("filer der er for store")]
+    [InlineData("hvad kan jeg slette for at få plads")]
+    [InlineData("jeg mangler plads på computeren")]
+    [InlineData("i need to free up some space")]
+    [InlineData("what's eating my disk")]
+    [InlineData("sorter efter størrelse")]
+    [InlineData("files sorted by size")]
+    public void Whatever_takes_the_space(string question)
+    {
+        var query = Parse(question);
+
+        Assert.Empty(query.Groups);
+        Assert.Empty(query.Kinds);
+        Assert.Equal(SortOrder.Largest, query.Sort);
+    }
+
+    [Theory]
+    [InlineData("tomme filer")]
+    [InlineData("empty files")]
+    [InlineData("filer på 0 kb")]
+    [InlineData("find en tom fil")]
+    public void Empty_files_have_no_size(string question)
+    {
+        var query = Parse(question);
+
+        Assert.Empty(query.Groups);
+        Assert.Equal(0, query.MaxSize);
+    }
+
+    [Theory]
+    [InlineData("hvor meget fylder ubuntu", "ubuntu")]
+    [InlineData("hvor stor er min rapport", "rapport")]
+    [InlineData("how big is the report", "report")]
+    [InlineData("rapporten på 23 mb", "rapporten")]
+    public void The_size_of_one_thing_is_about_that_thing(string question, string label) =>
+        Assert.Equal([label], Labels(Parse(question)));
+
+    [Theory]
+    [InlineData("mobilabonnement 10 gb")]
+    [InlineData("kvittering iphone 128 gb")]
+    [InlineData("alle over 18 år")]
+    [InlineData("den store rapport")]
+    [InlineData("mindst 3 referencer")]
+    [InlineData("kvittering på min computer")]
+    [InlineData("tomme flasker")]
+    [InlineData("få plads i børnehaven")]
+    public void Other_numbers_and_sizes_are_words(string question)
+    {
+        var query = Parse(question);
+
+        Assert.Null(query.MinSize);
+        Assert.Null(query.MaxSize);
+        Assert.Equal(SortOrder.Relevance, query.Sort);
+        Assert.NotEmpty(query.Groups);
+    }
+
+    [Fact]
+    public void Size_goes_with_words_and_places_and_times()
+    {
+        var query = Parse("videoer fra norge over 100 mb i downloads fra sidste år");
+
+        Assert.Equal(["norge"], Labels(query));
+        Assert.Equal([FileKind.Video], query.Kinds);
+        Assert.Equal(100 * Mb, query.MinSize);
+        Assert.Equal("Downloads", query.FolderHint);
+        Assert.Equal(Utc(2025, 1, 1), query.FromUtc);
+        Assert.Equal(SortOrder.Relevance, query.Sort);
+    }
+
+    [Fact]
+    public void Everywhere_is_not_a_word_to_look_for()
+    {
+        Assert.Empty(Parse("alle pdf'er på min computer").Groups);
+        Assert.Empty(Parse("all videos on my computer").Groups);
+        Assert.Equal(["kvittering", "computer"], Labels(Parse("kvittering på min computer")));
+    }
+
     // ---- Places ----
 
     [Theory]
@@ -578,6 +734,15 @@ public class QueryParserTests
         Assert.Equal(Utc(2026, 8, 1), query.ToUtc); // the last day is included
         Assert.Equal("Dokumenter", query.FolderHint);
         Assert.Equal(SortOrder.Newest, query.Sort);
+    }
+
+    [Fact]
+    public void Claude_has_no_word_for_a_size_so_it_is_taken_from_the_question()
+    {
+        var query = _parser.FromInterpretation("videoer over 1 gb", new Interpretation([], [FileKind.Video], [], null, null, null, SortOrder.Relevance));
+
+        Assert.Equal(1024 * Mb, query.MinSize);
+        Assert.Equal(SortOrder.Largest, query.Sort);
     }
 
     [Fact]

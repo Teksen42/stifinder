@@ -49,6 +49,7 @@ internal sealed class Ranking : IDisposable
     private bool[]? _allowedFolders;
     private bool _wantsCode;
     private Evidence? _key;
+    private long[]? _folderSizes;
 
     public Ranking(NameIndex names, IFileIndex index, SearchQuery query, DateTime now, CancellationToken cancellationToken)
     {
@@ -753,7 +754,7 @@ internal sealed class Ranking : IDisposable
     private double Fit(int i)
     {
         var entry = _names.Entries[i];
-        if ((_query.Kinds.Count > 0 || _query.Extensions.Count > 0) && !_query.Kinds.Contains(entry.Kind) && !_query.Extensions.Contains(entry.Extension))
+        if ((_query.Kinds.Count > 0 || _query.Extensions.Count > 0) && !IsAskedKind(entry))
         {
             return 0;
         }
@@ -763,7 +764,46 @@ internal sealed class Ranking : IDisposable
             return 0;
         }
 
-        return FitsPeriod(i);
+        return FitsSize(entry) ? FitsPeriod(i) : 0;
+    }
+
+    /// <summary>An .iso is packed like a zip file, but it is a whole disk and nobody calls it one.</summary>
+    private bool IsAskedKind(FileEntry entry) =>
+        _query.Extensions.Contains(entry.Extension) || (_query.Kinds.Contains(entry.Kind) && !(entry.Kind == FileKind.Archive && entry.Extension == "iso"));
+
+    /// <summary>A folder is only an answer to a question about size when folders were asked for.</summary>
+    private bool FitsSize(FileEntry entry)
+    {
+        if (_query.MinSize is null && _query.MaxSize is null)
+        {
+            return true;
+        }
+
+        if (entry.IsFolder && !_query.Kinds.Contains(FileKind.Folder))
+        {
+            return false;
+        }
+
+        if (entry.IsFolder && _query.MaxSize == 0)
+        {
+            return IsEmptyFolder(entry); // and not one with an empty file in it
+        }
+
+        var size = SizeOf(entry);
+        return size >= (_query.MinSize ?? 0) && size <= (_query.MaxSize ?? long.MaxValue);
+    }
+
+    private bool IsEmptyFolder(FileEntry entry) => _names.FolderAt(entry.Path) is var at && (at < 0 || _names.Folders[at].EntryCount == 0);
+
+    private long SizeOf(FileEntry entry)
+    {
+        if (!entry.IsFolder)
+        {
+            return entry.Size;
+        }
+
+        _folderSizes ??= _names.FolderSizes();
+        return _names.FolderAt(entry.Path) is >= 0 and var at ? _folderSizes[at] : 0;
     }
 
     private double FitsPeriod(int i)
@@ -818,7 +858,7 @@ internal sealed class Ranking : IDisposable
     {
         var ranked = new List<Ranked>();
         var filesOnly = !_query.Kinds.Contains(FileKind.Folder) &&
-            (_query.Sort != SortOrder.Relevance || _query.FromUtc is not null || _query.ToUtc is not null);
+            (_query.Sort != SortOrder.Relevance || _query.FromUtc is not null || _query.ToUtc is not null || _query.MinSize is not null || _query.MaxSize is not null);
         for (var i = 0; i < _count; i++)
         {
             Breathe(i);
@@ -994,7 +1034,7 @@ internal sealed class Ranking : IDisposable
     {
         var entry = _names.Entries[i];
         var traits = _names.Folders[_names.FolderOf[i]].Traits;
-        var asked = _query.Kinds.Contains(entry.Kind) || _query.Extensions.Contains(entry.Extension);
+        var asked = IsAskedKind(entry);
         var value = asked ? 1 : entry.Kind switch
         {
             FileKind.Pdf or FileKind.Document => 1,
@@ -1042,7 +1082,8 @@ internal sealed class Ranking : IDisposable
         return _query.Sort switch
         {
             SortOrder.Oldest => -date.Ticks,
-            SortOrder.Largest => entry.Size,
+            SortOrder.Largest => SizeOf(entry),
+            SortOrder.Smallest => -SizeOf(entry),
             _ => date.Ticks,
         };
     }
@@ -1231,9 +1272,9 @@ internal sealed class Ranking : IDisposable
     private string FilterReason(int i)
     {
         var entry = _names.Entries[i];
-        if (_query.Sort == SortOrder.Largest)
+        if (_query.Sort is SortOrder.Largest or SortOrder.Smallest || _query.MinSize is not null || _query.MaxSize is not null)
         {
-            return "Fylder " + Size(entry.Size);
+            return entry.IsFolder && IsEmptyFolder(entry) ? "Mappen er tom" : "Fylder " + Size(SizeOf(entry));
         }
 
         if (_query.FromUtc is not null || _query.ToUtc is not null || _query.Sort != SortOrder.Relevance)

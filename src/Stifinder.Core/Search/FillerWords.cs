@@ -15,8 +15,8 @@ internal static class FillerWords
         arbejdede arbejdet sagde sagt siger sige sendte sendt sender sende hentet hentede downloadet downloadede gemte gemt gemmer lagde lagt lægge modtog modtaget modtager kom kommer komme
         gav givet giver give tog taget tager tage gik går gå set ser se så mangler mangle tror ved hedder hed kaldt kaldte kaldes handler handlede indeholder stå
         ting noget nogle nogen andre alt alle al hele helt meget mange lidt mere mest flere langt længe cirka ca fil filer filen filerne sammen mellem samt siden før inden ikke ej aldrig altid ofte allerede stadig fordi mens
-        find show me my the a an where is are was were i you please can could would of for from to in on at with about by and or that this those these
-        which what who when how did do does have has had got get open search look looking some any our your we need want made wrote written worked saved sent
+        find show me my the a an all every where is are was were i you please can could would of for from to in on at with about by and or that this those these
+        which what who when how did do does have has had got get open search look looking some any anything something everything our your we need want made wrote written worked saved sent
         received downloaded file files am be been not never always already still because
         """;
 
