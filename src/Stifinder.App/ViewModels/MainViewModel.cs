@@ -24,7 +24,7 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         _onUiThread = onUiThread;
         var services = parts.Services;
         Actions = new ItemActions(services.Files, services.Shell, services.Editors, parts.Clipboard, parts.Browse, this);
-        _paths = new PathSearch(parts.Folders, services.Search);
+        _paths = new PathSearch(parts.Folders, services.Index.Snapshot);
         Search = new SearchViewModel(services.Search, services.Assistant, this, _paths);
         Folder = new FolderViewModel(parts.Folders, Actions, this)
         {

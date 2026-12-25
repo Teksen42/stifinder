@@ -10,7 +10,8 @@ namespace Stifinder.App.Navigation;
 /// path is followed as far as it goes, and from there the names that come nearest. A file with the same name in quite
 /// another place comes from the index. Nothing here is sent to Claude.
 /// </summary>
-internal sealed partial class PathSearch(IFolderSource folders, ISmartSearch search)
+/// <param name="known">The files and folders in the index. They may have been moved since.</param>
+internal sealed partial class PathSearch(IFolderSource folders, Func<IReadOnlyList<FileEntry>> known)
 {
     private const int MostShown = 8;
 
@@ -56,24 +57,25 @@ internal sealed partial class PathSearch(IFolderSource folders, ISmartSearch sea
     private List<SearchHit> Near(TypedPath typed, CancellationToken cancellationToken)
     {
         var found = new Dictionary<string, FolderItem>(StringComparer.OrdinalIgnoreCase);
-        if (typed.Drive is not null)
+        if (typed.Drive is not null && typed.Names.Length > 0)
         {
-            Follow(typed.Drive, typed.Names, found, cancellationToken);
+            Follow(typed.Drive, typed.Names, found, asFarAsItGoes: true, cancellationToken);
         }
 
         // The way there may be quite wrong, as when OneDrive has moved the desktop. Then the names are known somewhere else.
-        for (var i = typed.Names.Length - 1; i >= 0 && i >= typed.Names.Length - 3; i--)
+        var before = found.Count;
+        for (var i = typed.Names.Length - 1; i >= 0 && i >= typed.Names.Length - 3 && found.Count == before; i--)
         {
-            var known = Known(typed.Names[i], foldersOnly: i < typed.Names.Length - 1, cancellationToken);
-            foreach (var item in known)
+            foreach (var item in Named(typed, i))
             {
-                found.TryAdd(item.Path, item);
-                Follow(item.Path, typed.Names[(i + 1)..], found, cancellationToken);
-            }
-
-            if (known.Count > 0)
-            {
-                break;
+                if (i == typed.Names.Length - 1)
+                {
+                    found.TryAdd(item.Path, item);
+                }
+                else
+                {
+                    Follow(item.Path, typed.Names[(i + 1)..], found, asFarAsItGoes: false, cancellationToken);
+                }
             }
         }
 
@@ -82,13 +84,15 @@ internal sealed partial class PathSearch(IFolderSource folders, ISmartSearch sea
             .. found.Values
                 .Select(item => (Item: item, Cost: Cost(typed, NamesIn(item.Path))))
                 .OrderBy(near => near.Cost).ThenBy(near => near.Item.Path.Length).ThenBy(near => near.Item.Path, StringComparer.OrdinalIgnoreCase)
+                .Where(near => folders.Look(near.Item.Path) != PathKind.Missing)
                 .Take(MostShown)
                 .Select(near => Hit(near.Item, typed.Drive is null && near.Cost < 0.01 ? 1 : 0, Reason(typed, near.Item))),
         ];
     }
 
     /// <summary>Goes down through the folders with the names that look most like the ones that were typed.</summary>
-    private void Follow(string start, string[] names, Dictionary<string, FolderItem> found, CancellationToken cancellationToken)
+    /// <param name="asFarAsItGoes">Also when the last name is not there, and then it is the folder where the path stops.</param>
+    private void Follow(string start, string[] names, Dictionary<string, FolderItem> found, bool asFarAsItGoes, CancellationToken cancellationToken)
     {
         List<(FolderItem Item, double Likeness)> tracks = [(new(start, "", true, 0, default, false, false), 1)];
         for (var i = 0; i < names.Length; i++)
@@ -105,9 +109,9 @@ internal sealed partial class PathSearch(IFolderSource folders, ISmartSearch sea
 
             if (next.Count == 0)
             {
-                if (i > 0)
+                if (i > 0 && asFarAsItGoes)
                 {
-                    Keep(tracks[..1]); // as far as the path goes
+                    Keep(tracks[..1]);
                 }
 
                 return;
@@ -116,10 +120,7 @@ internal sealed partial class PathSearch(IFolderSource folders, ISmartSearch sea
             tracks = next;
         }
 
-        if (names.Length > 0)
-        {
-            Keep(tracks);
-        }
+        Keep(tracks);
 
         void Keep(List<(FolderItem Item, double Likeness)> items)
         {
@@ -130,13 +131,33 @@ internal sealed partial class PathSearch(IFolderSource folders, ISmartSearch sea
         }
     }
 
-    private List<FolderItem> Known(string name, bool foldersOnly, CancellationToken cancellationToken) =>
-    [
-        .. search.SearchLocal(name, 50, cancellationToken).Hits.Select(hit => hit.Entry)
-            .Where(entry => (entry.IsFolder || !foldersOnly) && NameLikeness.Of(name, entry.Name) >= (foldersOnly ? 0.85 : 0.75))
-            .Take(foldersOnly ? Tracks : MostShown)
-            .Select(entry => new FolderItem(entry.Path, entry.Name, entry.IsFolder, entry.Size, entry.ModifiedUtc, false, false)),
-    ];
+    /// <summary>
+    /// The ones in the index with the name at this place in the path, or else with almost that name. There may be hundreds
+    /// of README.md, so the ones that share most of the way come first.
+    /// </summary>
+    private List<FolderItem> Named(TypedPath typed, int place)
+    {
+        var name = typed.Names[place];
+        var isLast = place == typed.Names.Length - 1;
+        var possible = known().Where(entry => isLast || entry.IsFolder).ToList();
+        var named = possible.Where(entry => entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count == 0)
+        {
+            var most = Math.Max(2, name.Length / 4);
+            var stem = Path.GetFileNameWithoutExtension(name);
+            named = [.. possible.Where(entry =>
+                (Math.Abs(entry.Name.Length - name.Length) <= most || Path.GetFileNameWithoutExtension(entry.Name.AsSpan()).Equals(stem, StringComparison.OrdinalIgnoreCase))
+                && NameLikeness.Of(name, entry.Name) >= 0.75)];
+        }
+
+        string[] way = [.. typed.Names.Where((_, i) => i != place).Select(folder => $@"\{folder}\")];
+        return
+        [
+            .. named.OrderByDescending(entry => way.Count(folder => entry.Path.Contains(folder, StringComparison.OrdinalIgnoreCase)))
+                .Take(isLast ? 5 * MostShown : 2 * Tracks)
+                .Select(entry => new FolderItem(entry.Path, entry.Name, entry.IsFolder, entry.Size, entry.ModifiedUtc, false, false)),
+        ];
+    }
 
     private FolderItem? Item(string path)
     {

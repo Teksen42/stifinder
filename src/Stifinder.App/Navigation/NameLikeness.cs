@@ -28,7 +28,7 @@ internal static class NameLikeness
         }
 
         var (shortest, longest) = a.Length < b.Length ? (a, b) : (b, a);
-        if (shortest.Length >= 2 && longest.StartsWith(shortest, StringComparison.Ordinal))
+        if ((shortest.Length >= 2 || shortest == a) && longest.StartsWith(shortest, StringComparison.Ordinal))
         {
             return 0.7 + (0.25 * shortest.Length / longest.Length);
         }

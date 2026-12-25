@@ -20,9 +20,10 @@ public sealed class PathSearchTests
         User + @"\Dokumenter\Studievejledning\samtale.docx",
         User + @"\Billeder\ferie.jpg",
         Desktop + @"\GitHub\madplan\README.md",
+        Desktop + @"\GitHub\madplan\docs\plan.md",
         Desktop + @"\Arkiv\lejekontrakt.pdf");
 
-    private PathSearch Create() => new(_disk, _disk);
+    private PathSearch Create() => new(_disk, () => _disk.Known);
 
     private SearchResult? Find(string typed) => Create().Find(typed, TestContext.Current.CancellationToken);
 
@@ -69,6 +70,7 @@ public sealed class PathSearchTests
     [InlineData(User + @"\Dokumenter\Studie\P2\noter", User + @"\Dokumenter\Studie\P2\noter.txt")]
     [InlineData(User + @"\Dokumenter\Studie\P2\noter.docx", User + @"\Dokumenter\Studie\P2\noter.txt")]
     [InlineData(User + @"\Dokumenter\Studie\P3\aarsopgorelse_2025.pdf", User + @"\Dokumenter\Studie\P3\Årsopgørelse 2025.pdf")]
+    [InlineData(User + @"\D", User + @"\Dokumenter")]
     [InlineData(User + @"\Dokumenter\Stud", User + @"\Dokumenter\Studie")]
     [InlineData(@"C:\Users\alna\Billeder\ferie.jpg", User + @"\Billeder\ferie.jpg")]
     public void A_small_mistake_is_seen_through(string typed, string meant)
@@ -94,6 +96,8 @@ public sealed class PathSearchTests
     [InlineData(User + @"\Skrivebord\GitHub\madplan", Desktop + @"\GitHub\madplan")]
     [InlineData(User + @"\Skrivebord\GitHub\madplna", Desktop + @"\GitHub\madplan")]
     [InlineData(@"D:\GitHub\madplan\README.md", Desktop + @"\GitHub\madplan\README.md")]
+    [InlineData(User + @"\Skrivebord\GitHub\madplan\docs", Desktop + @"\GitHub\madplan\docs")]
+    [InlineData(User + @"\Desktop\lejekontrakt", Desktop + @"\Arkiv\lejekontrakt.pdf")]
     public void Something_that_has_moved_is_found_where_it_is_now(string typed, string now) => Assert.Equal(now, Near(typed)[0]);
 
     [Fact]
@@ -105,6 +109,14 @@ public sealed class PathSearchTests
         Assert.Equal("Så langt findes stien", hit.Reason);
     }
 
+    /// <summary>A "docs" somewhere else says nothing about a file that is not in it.</summary>
+    [Fact]
+    public void A_folder_with_a_name_from_the_way_is_not_an_answer_in_itself()
+    {
+        Assert.Empty(Near(@"D:\docs\kvartalsregnskab.xlsx"));
+        Assert.Empty(Near(@"D:\"));
+    }
+
     [Fact]
     public void A_piece_of_a_path_is_found_wherever_it_is()
     {
@@ -113,6 +125,26 @@ public sealed class PathSearchTests
         Assert.Equal(User + @"\Dokumenter\Studie\P2", hits[0].Entry.Path);
         Assert.Equal(1, hits[0].Fit);
         Assert.Null(Find(@"hverken\eller"));
+    }
+
+    /// <summary>Every project has a README.md. The way to it says which one was meant.</summary>
+    [Fact]
+    public void Among_many_with_the_same_name_the_one_that_shares_the_way_comes_first()
+    {
+        for (var i = 0; i < 300; i++)
+        {
+            _disk.Add($@"C:\Arkiv\projekt{i}\README.md");
+        }
+
+        Assert.Equal(Desktop + @"\GitHub\madplan\README.md", Near(User + @"\Skrivebord\GitHub\madplan\README.md")[0]);
+    }
+
+    [Fact]
+    public void What_the_index_still_knows_but_the_disk_does_not_is_left_out()
+    {
+        _disk.Gone.Add(Desktop + @"\Arkiv\lejekontrakt.pdf");
+
+        Assert.DoesNotContain(Desktop + @"\Arkiv\lejekontrakt.pdf", Near(User + @"\Dokumenter\lejekontrakt.pdf"));
     }
 
     [Fact]
@@ -204,21 +236,16 @@ public sealed class PathSearchTests
     }
 
     /// <summary>Files in memory. As the index, it knows every one of them by name.</summary>
-    private sealed class FakeDisk : IFolderSource, ISmartSearch
+    private sealed class FakeDisk : IFolderSource
     {
         private readonly Dictionary<string, FolderItem> _items = new(StringComparer.OrdinalIgnoreCase);
 
-        public FakeDisk(params string[] files)
-        {
-            foreach (var file in files)
-            {
-                _items[file] = Item(file, isFolder: false);
-                for (var folder = Path.GetDirectoryName(file); folder is not null; folder = Path.GetDirectoryName(folder))
-                {
-                    _items[folder] = Item(folder, isFolder: true);
-                }
-            }
-        }
+        public FakeDisk(params string[] files) => Array.ForEach(files, Add);
+
+        public IReadOnlyList<FileEntry> Known => [.. _items.Values.Select((item, i) => new FileEntry(
+            i, item.Path, item.Name, Path.GetDirectoryName(item.Path) ?? "", "", item.IsFolder ? FileKind.Folder : FileKind.Other, 1, default, default, ContentState.NotApplicable))];
+
+        public HashSet<string> Gone { get; } = [];
 
         public HashSet<string> Locked { get; } = [];
 
@@ -227,18 +254,20 @@ public sealed class PathSearchTests
             : _items.ContainsKey(folder) ? [.. _items.Values.Where(item => string.Equals(Path.GetDirectoryName(item.Path), Path.TrimEndingDirectorySeparator(folder), StringComparison.OrdinalIgnoreCase) || (folder == @"C:\" && Path.GetDirectoryName(item.Path) == folder))]
             : throw new DirectoryNotFoundException();
 
-        public PathKind Look(string path) => !_items.TryGetValue(path, out var item) ? PathKind.Missing : item.IsFolder ? PathKind.Folder : PathKind.File;
+        public void Add(string file)
+        {
+            _items[file] = Item(file, isFolder: false);
+            for (var folder = Path.GetDirectoryName(file); folder is not null; folder = Path.GetDirectoryName(folder))
+            {
+                _items[folder] = Item(folder, isFolder: true);
+            }
+        }
+
+        public PathKind Look(string path) => Gone.Contains(path) || !_items.TryGetValue(path, out var item) ? PathKind.Missing : item.IsFolder ? PathKind.Folder : PathKind.File;
 
         public IReadOnlyList<DriveItem> Drives() => [];
 
         public IDisposable Watch(string folder, Action changed) => throw new NotSupportedException();
-
-        public SearchResult SearchLocal(string question, int limit = 200, CancellationToken cancellationToken = default) =>
-            new(SearchQuery.Empty, [.. _items.Values.Where(item => NameLikeness.Of(question, item.Name) > 0.6).Select((item, i) => new SearchHit(
-                new FileEntry(i, item.Path, item.Name, Path.GetDirectoryName(item.Path)!, "", item.IsFolder ? FileKind.Folder : FileKind.Other, 1, default, default, ContentState.NotApplicable),
-                1, [], null, [], ""))], 1, default);
-
-        public Task<SmartAnswer> AskAsync(string question, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         private static FolderItem Item(string path, bool isFolder) => new(path, Path.GetFileName(path) is { Length: > 0 } name ? name : path, isFolder, 1, default, false, false);
     }
