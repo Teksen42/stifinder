@@ -91,6 +91,6 @@ internal static class PathText
 
     private static PathTarget Missing(string text) => new(null, null, $"Kan ikke finde “{text.Trim()}”.");
 
-    private static bool SamePath(string a, string b) =>
-        string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
+    public static bool SamePath(string? a, string b) =>
+        a is not null && string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
 }

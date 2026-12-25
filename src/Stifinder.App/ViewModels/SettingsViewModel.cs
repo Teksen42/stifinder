@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Stifinder.App.Navigation;
 using Stifinder.App.Shell;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
@@ -202,7 +203,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public Task AddFolderAsync(string path) => ChangeFoldersAsync(settings => settings with
     {
         IndexedFolders = SettingsStore.WithoutNested(settings.IndexedFolders.Append(path)),
-        ExcludedFolders = [.. settings.ExcludedFolders.Where(folder => !SamePath(folder, path))],
+        ExcludedFolders = [.. settings.ExcludedFolders.Where(folder => !PathText.SamePath(folder, path))],
     });
 
     public Task ExcludeFolderAsync(string path) => ChangeFoldersAsync(settings => settings with
@@ -331,14 +332,14 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         return ChangeFoldersAsync(settings => settings with
         {
-            IndexedFolders = [.. settings.IndexedFolders.Where(path => !SamePath(path, folder.Path))],
+            IndexedFolders = [.. settings.IndexedFolders.Where(path => !PathText.SamePath(path, folder.Path))],
         });
     }
 
     [RelayCommand]
     private Task IncludeFolderAsync(IndexedFolder folder) => ChangeFoldersAsync(settings => settings with
     {
-        ExcludedFolders = [.. settings.ExcludedFolders.Where(path => !SamePath(path, folder.Path))],
+        ExcludedFolders = [.. settings.ExcludedFolders.Where(path => !PathText.SamePath(path, folder.Path))],
     });
 
     private bool CanRebuild => !IsIndexRunning;
@@ -490,9 +491,6 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     private static string Lower(string text) => char.ToLowerInvariant(text[0]) + text[1..];
-
-    private static bool SamePath(string a, string b) => string.Equals(
-        Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
 
     private static T Ask<T>(Func<T> question, T otherwise)
     {
