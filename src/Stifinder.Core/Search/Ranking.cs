@@ -106,6 +106,9 @@ internal sealed class Ranking : IDisposable
         /// <summary>For each entry what it is worth to have both halves of a compound, when the word is one.</summary>
         public float[]? Both { get; private set; }
 
+        /// <summary>The entries that only have the first half of a compound, where that half says too little alone.</summary>
+        public HashSet<int>? OnlyFirst { get; set; }
+
         public short Year { get; set; }
 
         public byte Month { get; set; }
@@ -274,10 +277,16 @@ internal sealed class Ranking : IDisposable
     {
         var first = FindHalf(halves.First);
         var last = halves.Last.Count == 0 ? null : FindHalf(halves.Last);
+        evidence.OnlyFirst = halves.FirstSaysEnough ? null : [];
         for (var i = 0; i < _count; i++)
         {
             var one = Best(first, i);
             var other = last is null ? 0 : Best(last, i);
+            if (one > 0 && other <= 0 && one >= Best(evidence, i))
+            {
+                evidence.OnlyFirst?.Add(i);
+            }
+
             if (one > 0 && other > 0)
             {
                 evidence.AddBoth()[i] = (float)Math.Min(MostForHalves * weight, one + other + (BothHalves * weight));
@@ -1313,7 +1322,10 @@ internal sealed class Ranking : IDisposable
         var name = evidence.Name[entry] / evidence.TopWeight;
         var folder = evidence.Folder[_names.FolderOf[entry]] * InFolder / evidence.TopWeight;
         name *= name <= Synonyms.Related ? OnlyRelated : 1;
-        return Math.Min(1, Math.Max(Math.Max(name, folder), Math.Max(evidence.Text[entry], evidence.Both?[entry] ?? 0) / evidence.TopWeight));
+        var best = Math.Min(1, Math.Max(Math.Max(name, folder), Math.Max(evidence.Text[entry], evidence.Both?[entry] ?? 0) / evidence.TopWeight));
+
+        // With another word that fits, as in "aftalen med cykelbutikken", the first half is a sign that it is the right one.
+        return evidence.OnlyFirst?.Contains(entry) == true && _evidence.Count(other => other.IsDemand) == 1 ? best * OnlyRelated : best;
     }
 
     public SearchHit Describe(Ranked hit, bool withSnippet)

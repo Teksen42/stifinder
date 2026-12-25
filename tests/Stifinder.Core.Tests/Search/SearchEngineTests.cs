@@ -650,6 +650,24 @@ public class SearchEngineTests
         Assert.Equal("Kontrakt Nordlys 2.pdf", Names(Search(files, "min kontrakt fra nordlys"))[0]);
     }
 
+    [Theory]
+    [InlineData("find min pilotlicens", "Pilot - SQL og data.pdf", true)]
+    [InlineData("jagtbevis", "Jagt i Sverige.docx", true)]
+    [InlineData("telefonkontrakt", "Telefon.txt", true)]
+    [InlineData("hundeforsikring", "Hunden Bella.jpg", true)]
+    [InlineData("pilotlicens", "Licens til pilot.pdf", false)]
+    [InlineData("pilotlicens", "Pilotlicens.pdf", false)]
+    [InlineData("pensionsaftale", "Pensionsordning.pdf", false)] // an aftale can be called anything
+    [InlineData("skoleplan", "Skole 2026.pdf", false)]
+    [InlineData("aftalen med cykelbutikken", "Samarbejdsaftale Fjordby Cykler.pdf", false)]
+    public void The_first_half_of_a_word_is_not_the_whole_answer(string question, string name, bool isUnsure)
+    {
+        var result = Search(new FakeFiles().Add(name).Add("Andet.pdf"), question);
+
+        Assert.Equal(name, Names(result)[0]);
+        Assert.Equal(isUnsure, result.NothingFits);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)

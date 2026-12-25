@@ -30,6 +30,15 @@ internal static class DanishWords
         oversigt papir plan politik program protokol rapport referat regel regler reglement regning regnskab seddel skema skrivelse svar tabel tekst tilbud tilladelse udkast udskrift udtog vejledning vurdering
         """;
 
+    /// <summary>
+    /// The papers that can be called almost anything. A "pensionsaftale" may well be the file "Pensionsordning", but a
+    /// "pilotlicens" is a licens, and a file that only has to do with a pilot is not it.
+    /// </summary>
+    private const string LoosePapers = """
+        aftale ark arkiv besked beskrivelse bilag brev data dokument fil forslag info kursus kurset kurser liste materiale meddelelse møde nota note noter notat oplysning
+        oversigt papir plan program rapport sag skema skrivelse tabel tekst ting udkast vejledning
+        """;
+
     /// <summary>Words of two letters that begin compounds: "elregning", "tvlicens".</summary>
     private static readonly HashSet<string> Shortest = ["el", "su", "tv", "it", "cv", "eu"];
 
@@ -46,11 +55,15 @@ internal static class DanishWords
         [.. "e en et er ens ets ers erne ernes ene enes es s n ns ne r rs rne rnes t ts ere eren erens erer eres eret erede ede ed".Split(' ')];
 
     private static readonly HashSet<string> Known = BuildKnown();
+    private static readonly HashSet<string> LoosePaperWords = new(TextNormalizer.Words(LoosePapers), StringComparer.Ordinal);
     private static readonly HashSet<string> PaperWords = new(TextNormalizer.Words(Papers), StringComparer.Ordinal);
 
     public static bool IsKnown(string word) => Known.Contains(word);
 
     public static IReadOnlyCollection<string> AllKnown => Known;
+
+    /// <summary>True for the last half of a compound when the first half alone can be the answer.</summary>
+    public static bool IsLoosePaper(string word) => LoosePaperWords.Contains(word);
 
     /// <summary>True for a word such as "aftale" or "rapport", which says what kind of paper it is and not what it is about.</summary>
     public static bool SaysOnlyWhatPaper(string word) => PaperWords.Contains(word);

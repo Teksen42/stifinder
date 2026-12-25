@@ -461,7 +461,8 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     }
 
     /// <summary>What each half of a compound is worth alone, with other words for it. A file with both is worth more than either.</summary>
-    internal sealed record CompoundHalves(IReadOnlyList<SearchTerm> First, IReadOnlyList<SearchTerm> Last);
+    /// <param name="FirstSaysEnough">True when a file with only the first half may well be the answer.</param>
+    internal sealed record CompoundHalves(IReadOnlyList<SearchTerm> First, IReadOnlyList<SearchTerm> Last, bool FirstSaysEnough);
 
     /// <summary>Null when the word is not a compound, or is one that has synonyms of its own and needs no guessing.</summary>
     internal static CompoundHalves? Halves(string word)
@@ -478,12 +479,12 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         var (first, last) = DanishWords.SaysOnlyWhatPaper(parts.Head) ? (0.65, LoosePart) : (0.45, 0.4 + (0.4 * parts.Head.Length / word.Length));
         if (KindWords.IsPaperWord(parts.Head))
         {
-            return new(Half(parts.Modifier, 0.8), []); // everything is a paper
+            return new(Half(parts.Modifier, 0.8), [], true); // everything is a paper
         }
 
         // "Husorden" is related to "regler", but in "husordensreglement" that word belongs to the last half and counts once.
         var ofLast = Synonyms.SameAs(parts.Head);
-        return new([.. Half(parts.Modifier, first).Where(term => !ofLast.Contains(term.Text))], Half(parts.Head, last));
+        return new([.. Half(parts.Modifier, first).Where(term => !ofLast.Contains(term.Text))], Half(parts.Head, last), DanishWords.IsLoosePaper(parts.Head));
 
         static List<SearchTerm> Half(string word, double weight)
         {
