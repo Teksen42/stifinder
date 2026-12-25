@@ -46,6 +46,19 @@ public sealed class FileIndexerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Knows_the_words_of_the_texts()
+    {
+        Files.Write("notat.txt", "Mødet med Kvistgårdsen. Bilag 123456.");
+        Assert.Empty(Index.SimilarWords("kvistgaardsne", 2)); // not started
+
+        await _fixture.StartAsync();
+
+        Assert.Equal(["kvistgaardsen"], Index.SimilarWords("kvistgaardsne", 2));
+        Assert.Empty(Index.SimilarWords("123457", 2));
+        Assert.Empty(Index.SimilarWords("mode", 2));
+    }
+
+    [Fact]
     public async Task Is_empty_and_quiet_before_it_is_started()
     {
         Assert.Empty(Index.Snapshot());

@@ -183,65 +183,6 @@ internal static class DanishWords
         return null;
     }
 
-    /// <summary>
-    /// Typing mistakes between two words: a letter missing, added, wrong, or two swapped.
-    /// Returns <paramref name="limit"/> + 1 as soon as there are more than <paramref name="limit"/>.
-    /// </summary>
-    public static int Distance(ReadOnlySpan<char> left, ReadOnlySpan<char> right, int limit)
-    {
-        if (Math.Abs(left.Length - right.Length) > limit)
-        {
-            return limit + 1;
-        }
-
-        var width = right.Length + 1;
-        var rented = ArrayPool<int>.Shared.Rent(width * 3);
-        try
-        {
-            var before = rented.AsSpan(0, width);
-            var previous = rented.AsSpan(width, width);
-            var current = rented.AsSpan(width * 2, width);
-            for (var j = 0; j < width; j++)
-            {
-                previous[j] = j;
-            }
-
-            for (var i = 1; i <= left.Length; i++)
-            {
-                current[0] = i;
-                var best = i;
-                for (var j = 1; j < width; j++)
-                {
-                    var cost = left[i - 1] == right[j - 1] ? 0 : 1;
-                    var value = Math.Min(Math.Min(current[j - 1], previous[j]) + 1, previous[j - 1] + cost);
-                    if (i > 1 && j > 1 && left[i - 1] == right[j - 2] && left[i - 2] == right[j - 1])
-                    {
-                        value = Math.Min(value, before[j - 2] + 1);
-                    }
-
-                    current[j] = value;
-                    best = Math.Min(best, value);
-                }
-
-                if (best > limit)
-                {
-                    return limit + 1;
-                }
-
-                var oldest = before;
-                before = previous;
-                previous = current;
-                current = oldest;
-            }
-
-            return Math.Min(previous[right.Length], limit + 1);
-        }
-        finally
-        {
-            ArrayPool<int>.Shared.Return(rented);
-        }
-    }
-
     /// <summary>The first word of a compound in its own form: "eksamens" is eksamen, "skatte" is skat.</summary>
     public static string? Modifier(string left)
     {

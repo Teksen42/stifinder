@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -334,6 +335,47 @@ internal sealed class IndexDatabase : IDisposable
         });
     }
 
+    /// <summary>
+    /// The words closest to a misspelled one, from the full-text table's own list of them. It is the same masked text that
+    /// can be searched, and nothing more is stored. The likeliest are tried first, in case the time runs out.
+    /// </summary>
+    public IReadOnlyCollection<string> SimilarWords(string word, int mistakes, TimeSpan within)
+    {
+        if (!CloseWords.CanBeMisspelled(word) || mistakes <= 0)
+        {
+            return [];
+        }
+
+        var close = new CloseWords(word, mistakes);
+        return Read(close.Found, connection =>
+        {
+            var watch = Stopwatch.StartNew();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT term FROM temp.vocabulary WHERE term >= $from AND term < $to";
+            var from = command.Parameters.Add("$from", SqliteType.Text);
+            var to = command.Parameters.Add("$to", SqliteType.Text);
+            var start = word[..2];
+            foreach (var (first, last) in ((string, string)[])[(start, After(start)), (word[..1], start), (After(start), After(word[..1])), (word[1..2], After(word[1..2]))])
+            {
+                (from.Value, to.Value) = (first, last);
+                using var row = command.ExecuteReader();
+                while (row.Read())
+                {
+                    if (watch.Elapsed > within)
+                    {
+                        return close.Found;
+                    }
+
+                    close.Try(row.GetString(0));
+                }
+            }
+
+            return close.Found;
+        });
+
+        static string After(string text) => text[..^1] + (char)(text[^1] + 1);
+    }
+
     public void Dispose()
     {
         _closing.EnterWriteLock();
@@ -426,7 +468,7 @@ internal sealed class IndexDatabase : IDisposable
             if (!_readers.TryTake(out var connection))
             {
                 connection = Connect(_path);
-                Execute(connection, "PRAGMA query_only = 1; PRAGMA cache_size = -8000;");
+                Execute(connection, "PRAGMA temp_store = MEMORY; CREATE VIRTUAL TABLE temp.vocabulary USING fts5vocab(main, words, row); PRAGMA query_only = 1; PRAGMA cache_size = -8000;");
             }
 
             try

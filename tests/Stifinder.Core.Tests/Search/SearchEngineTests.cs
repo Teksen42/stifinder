@@ -686,6 +686,33 @@ public class SearchEngineTests
         Assert.Equal(name, Names(Search(files, question))[0]);
     }
 
+    [Theory]
+    [InlineData("vandmålerne")]
+    [InlineData("vandmålren")]
+    [InlineData("find noget om vandmåelren")]
+    public void A_misspelled_word_that_is_only_in_a_text_is_found(string question)
+    {
+        var files = new FakeFiles().Add("dokument (4).pdf", text: "Aflæs vandmåleren den første i måneden").Add("dokument (5).pdf", text: "Noget om vandkunst");
+
+        var result = Search(files, question);
+
+        Assert.Equal("dokument (4).pdf", Names(result)[0]);
+    }
+
+    [Fact]
+    public void A_corrected_word_is_always_below_one_that_was_spelled_like_that()
+    {
+        var files = new FakeFiles().Add("a.pdf", "2026-11-19", "Vandmåleren, vandmåleren, vandmåleren").Add("b.pdf", "2020-01-01", "Lang tekst om alt muligt andet, og så om vandmålerne et sted til sidst");
+
+        Assert.Equal("b.pdf", Names(Search(files, "vandmålerne"))[0]);
+    }
+
+    [Theory]
+    [InlineData("kode")] // "kone" is one letter away, but so is every other word of four letters
+    [InlineData("xy12345")]
+    public void Short_words_and_numbers_are_not_corrected_from_the_texts(string question) =>
+        Assert.Empty(Search(new FakeFiles().Add("a.pdf", text: "Min kone har xy12346"), question).Hits);
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)

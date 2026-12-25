@@ -71,15 +71,4 @@ public class DanishWordsTests
     [InlineData("marketing")]
     [InlineData("accounting")]
     public void Words_that_are_not_compounds_stay_whole(string word) => Assert.Null(DanishWords.SplitCompound(word));
-
-    [Theory]
-    [InlineData("kontarkt", "kontrakt", 1)] // two letters swapped is one mistake
-    [InlineData("loensedel", "loenseddel", 1)]
-    [InlineData("kontrakt", "kontrakt", 0)]
-    [InlineData("abc", "xyz", 3)]
-    public void Distance_counts_mistakes(string left, string right, int expected) =>
-        Assert.Equal(expected, DanishWords.Distance(left, right, 5));
-
-    [Fact]
-    public void Distance_gives_up_beyond_the_limit() => Assert.Equal(2, DanishWords.Distance("kontrakt", "rapport", 1));
 }

@@ -119,6 +119,23 @@ public sealed class InMemoryFileIndex : IFileIndex
             .ToDictionary(score => score.Key, score => best > worst ? (score.Value - worst) / (best - worst) : 1);
     }
 
+    public IReadOnlyCollection<string> SimilarWords(string normalizedWord, int mistakes)
+    {
+        ArgumentNullException.ThrowIfNull(normalizedWord);
+        if (!CloseWords.CanBeMisspelled(normalizedWord))
+        {
+            return [];
+        }
+
+        var close = new CloseWords(normalizedWord, mistakes);
+        foreach (var word in _sortedWords)
+        {
+            close.Try(word);
+        }
+
+        return close.Found;
+    }
+
     private IEnumerable<Posting> Matching(string word, bool prefix)
     {
         if (!prefix)

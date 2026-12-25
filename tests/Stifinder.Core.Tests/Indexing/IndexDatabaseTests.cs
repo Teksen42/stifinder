@@ -8,6 +8,8 @@ public sealed class IndexDatabaseTests : IDisposable
 {
     private readonly TempFolder _folder = new();
 
+    private static readonly TimeSpan Long = TimeSpan.FromMinutes(1);
+
     private string DatabasePath => _folder.Combine("indeks.db");
 
     public void Dispose() => _folder.Dispose();
@@ -88,6 +90,45 @@ public sealed class IndexDatabaseTests : IDisposable
             stream.ReadExactly(bytes);
             return bytes;
         }
+    }
+
+    [Theory]
+    [InlineData("vandmaalerne", "vandmaaleren")] // two letters changed places
+    [InlineData("vndmaaleren", "vandmaaleren")] // the second one is left out
+    [InlineData("avndmaaleren", "vandmaaleren")] // the first two have changed places
+    [InlineData("novafitk", "novafikt")]
+    [InlineData("vandmaaleren", "")] // spelled right
+    [InlineData("vand", "")] // too short to tell
+    [InlineData("zandmaaleren", "")]
+    [InlineData("ab123457", "")] // a number is not misspelled
+    public void Finds_words_like_a_misspelled_one(string word, string expected)
+    {
+        using var database = With("Aflæsning af vandmåleren hos Novafikt", "Kode AB123456 og en vane", "Vanddamp");
+
+        Assert.Equal(expected, string.Join(' ', database.SimilarWords(word, word.Length < 8 ? 1 : 2, Long)));
+    }
+
+    [Fact]
+    public void Similar_words_are_only_from_texts_that_are_still_there()
+    {
+        using var database = With("Aflæsning af vandmåleren", "Varmemåleren");
+        database.Write(() => database.Remove(1));
+        Assert.Empty(database.SimilarWords("vandmaalerne", 2, Long));
+
+        database.Write(() => database.SaveText(2, StoredText.From(MaskedText.From("Vandmåleren"))));
+        Assert.Equal(["vandmaaleren"], database.SimilarWords("vandmaalerne", 2, Long));
+        Assert.Empty(database.SimilarWords("varmemaalerne", 2, Long));
+        database.ScrubWords();
+        Assert.Empty(database.SimilarWords("varmemaalerne", 2, Long));
+    }
+
+    [Fact]
+    public void Looking_for_similar_words_stops_when_the_time_is_up()
+    {
+        using var database = With(string.Join(' ', Enumerable.Range(0, 20_000).Select(i => "vandm" + (char)('a' + (i % 25)) + (char)('a' + (i / 25 % 25)) + (char)('a' + (i / 625 % 25)) + (char)('a' + (i / 15625)))));
+
+        Assert.Empty(database.SimilarWords("vandmaalerne", 2, TimeSpan.Zero));
+        Assert.Empty(database.SimilarWords("vandmaalerne", 2, Long));
     }
 
     [Fact]

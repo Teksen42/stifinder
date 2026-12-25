@@ -588,69 +588,59 @@ internal sealed class Ranking : IDisposable
     /// </summary>
     private void FindMistakes(Evidence evidence, TermGroup group)
     {
-        var corrections = new HashSet<string>(StringComparer.Ordinal);
-        var closest = int.MaxValue;
         var written = group.Alternatives.TakeWhile(term => term.Weight >= 0.9).Select(term => term.Text).ToList();
         if (written.Count == 0 || written.Any(DanishWords.IsKnown) || (DanishWords.SplitCompound(written[0]) is { } parts && DanishWords.IsKnown(parts.Modifier)))
         {
             return; // spelled right, there just is no such file
         }
 
-        foreach (var term in written)
+        var misspelled = written.Find(CloseWords.CanBeMisspelled);
+        if (misspelled is null)
         {
-            if (term.Length < 5 || term.Contains(' ', StringComparison.Ordinal) || term.AsSpan().ContainsAnyInRange('0', '9'))
-            {
-                continue;
-            }
-
-            var allowed = term.Length < 8 ? 1 : 2;
-            for (var word = 0; word < _names.WordCount; word++)
-            {
-                Try(term, _names.Word(word), allowed);
-            }
-
-            foreach (var word in DanishWords.AllKnown)
-            {
-                Try(term, word, allowed);
-            }
+            return;
         }
 
-        var added = new List<SearchTerm>();
-        foreach (var word in corrections.Take(6))
+        var close = new CloseWords(misspelled, CloseWords.Allowed(misspelled));
+        for (var word = 0; word < _names.WordCount; word++)
         {
-            evidence.Mistakes.Add(word);
-            var factor = closest <= 1 ? 0.8 : 0.65;
-            added.AddRange(QueryParser.Expand(word).Select(term => term with { Weight = term.Weight * factor }));
+            close.Try(_names.Word(word));
         }
 
-        foreach (var term in added)
+        foreach (var word in DanishWords.AllKnown)
         {
-            FindInNames(evidence, term, term.Text);
+            close.Try(word);
         }
 
-        FindInText(evidence, added);
-        evidence.Terms.AddRange(added);
-
-        void Try(string term, ReadOnlySpan<char> word, int allowed)
+        if (!Correct(close))
         {
-            if (word.Length < 4 || (word[0] != term[0] && word[0] != term[1]))
+            // A name of a person or a place may only be in a text, and then the index knows how it is spelled.
+            var inTexts = new CloseWords(misspelled, CloseWords.Allowed(misspelled));
+            foreach (var word in _index.SimilarWords(misspelled, CloseWords.Allowed(misspelled)))
             {
-                return;
+                inTexts.Try(word);
             }
 
-            var distance = DanishWords.Distance(term, word, Math.Min(allowed, closest));
-            if (distance > allowed || distance > closest || distance == 0)
+            Correct(inTexts);
+        }
+
+        bool Correct(CloseWords words)
+        {
+            var factor = words.Mistakes <= 1 ? 0.8 : 0.65;
+            var added = new List<SearchTerm>();
+            foreach (var word in words.Found.Take(6))
             {
-                return;
+                evidence.Mistakes.Add(word);
+                added.AddRange(QueryParser.Expand(word).Select(term => term with { Weight = term.Weight * factor }));
             }
 
-            if (distance < closest)
+            var best = 0.0;
+            foreach (var term in added)
             {
-                corrections.Clear();
-                closest = distance;
+                best = Math.Max(best, FindInNames(evidence, term, term.Text));
             }
 
-            corrections.Add(word.ToString());
+            evidence.Terms.AddRange(added);
+            return FindInText(evidence, added) || best > 0;
         }
     }
 
