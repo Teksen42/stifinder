@@ -106,7 +106,7 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
 
         var name = TextNormalizer.NormalizeWithMap(entry.Name);
         var folder = TextNormalizer.Normalize(entry.Directory[DemoWorld.User.Length..]);
-        var original = index.GetText(entry.Id);
+        var original = index.GetText(entry.Id)?.Split('\n')[0]; // the first line is enough for a hit
         var text = original is null ? null : TextNormalizer.NormalizeWithMap(original);
         var (nameSpans, textSpans) = (new List<TextSpan>(), new List<TextSpan>());
         double score = 0;

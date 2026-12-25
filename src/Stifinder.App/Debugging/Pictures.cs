@@ -121,6 +121,19 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await Settle();
             Window.FolderPage.Mark(1, 2);
         });
+        yield return ("visning", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
+            await Main.Folder.Idle;
+            await Settle();
+            Window.FolderPage.Mark(Main.Folder.Items.IndexOf(Main.Folder.Items.First(item => item.Name == "README.md")));
+            await Task.Delay(400);
+        });
+        yield return ("hurtigt-kig", async () =>
+        {
+            Main.Preview.ToggleQuick();
+            await Task.Delay(400);
+        });
         yield return ("mappe-peg", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
@@ -203,7 +216,12 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await Main.Tidy.Idle;
             Main.Tidy.Groups[0].Items[1].IsSelected = false;
         });
-        yield return ("ryd-op-gjort", () => Main.Tidy.ExecuteCommand.ExecuteAsync(null));
+        yield return ("ryd-op-gjort", async () =>
+        {
+            Main.Go(Location.Tidy(DemoWorld.User + @"\Downloads"));
+            await Main.Tidy.Idle;
+            await Main.Tidy.ExecuteCommand.ExecuteAsync(null);
+        });
         yield return ("ryd-op-nej", async () =>
         {
             Main.Go(Location.Tidy(DemoWorld.User + @"\Documents\GitHub\skakmotor"));
