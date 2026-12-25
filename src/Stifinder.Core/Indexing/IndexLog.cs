@@ -16,7 +16,9 @@ internal sealed class IndexLog(string path)
         var line = string.Create(CultureInfo.InvariantCulture, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} indeks: {what}");
         if (error is not null)
         {
-            line += $" ({error.GetType().Name}, 0x{error.HResult:X8})";
+            // From the reading process comes the name of the error it met, which says more than the name of ours.
+            var name = error is ReadingFailedException failed ? failed.Kind : error.GetType().Name;
+            line += $" ({CprMasker.Mask(name)}, 0x{error.HResult:X8})";
         }
 
         if (file is not null)

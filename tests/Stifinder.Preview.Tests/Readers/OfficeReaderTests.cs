@@ -128,6 +128,36 @@ public sealed class OfficeReaderTests : IDisposable
     }
 
     [Fact]
+    public void Elements_inside_each_other_without_end_do_not_fill_the_memory()
+    {
+        // 30 KB on the disk. The reader has to remember every element that is still open, and before there was a limit
+        // on how deep they may go, a file like this took gigabytes on the thread that shows the preview.
+        var open = string.Concat(Enumerable.Repeat("<a>", 5_000_000));
+        var path = OfficeFiles.Word(_folder.Combine("dyb.docx"), OfficeFiles.Paragraph("start") + open);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var text = Word(path); // what came before the depth is still shown
+
+        Assert.Equal("start", TextOf(Assert.Single(text.Blocks)));
+        var megabytes = (GC.GetAllocatedBytesForCurrentThread() - before) / (1024 * 1024);
+        Assert.True(megabytes < 100, $"{megabytes} MB");
+    }
+
+    [Fact]
+    public void Elements_inside_each_other_are_not_let_through_in_a_part_that_is_skipped()
+    {
+        // The reader skips a drawing in one step. The step still has to go through everything inside it.
+        var path = OfficeFiles.Word(_folder.Combine("dyb.docx"), OfficeFiles.Paragraph("start") + "<w:p><w:r><w:pict>" + string.Concat(Enumerable.Repeat("<a>", 5_000_000)));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        var text = Word(path);
+
+        Assert.Equal("start", TextOf(text.Blocks[0]));
+        var megabytes = (GC.GetAllocatedBytesForCurrentThread() - before) / (1024 * 1024);
+        Assert.True(megabytes < 100, $"{megabytes} MB");
+    }
+
+    [Fact]
     public void Deep_nesting_is_refused()
     {
         var deep = string.Concat(Enumerable.Repeat("<w:p><w:r><w:txbxContent>", 20_000)) + string.Concat(Enumerable.Repeat("</w:txbxContent></w:r></w:p>", 20_000));

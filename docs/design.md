@@ -45,8 +45,19 @@ The user is Danish, so everything on screen is Danish. Code, comments and this d
 | `--vis <path>` | Opens the window at the item |
 | `--ryd-op <folder>` | Opens the window with a tidy-up plan for the folder |
 | `--demo` | Runs on made-up files and touches nothing |
+| `--laeser` | Not for the user. The program starts itself this way to read files in a process of its own, see below |
 
 The program runs once: a second start hands its arguments to the first and ends.
+
+## Reading files happens in a process of its own
+
+Reading a PDF, an Office file or a picture means running a lot of code on a file made by a stranger. A file made for it
+can use all the memory, never finish, or end the process with a stack overflow, and none of that can be caught from the
+inside. So the index starts the program once more with `--laeser` (`ReadingWorker`), asks it for the text of one file at
+a time over a pipe, and masks the answer again before it is stored. The reading processes sit in a Windows job object
+that limits their memory and ends them with the program. A file that ends its reading process, or takes too long, is
+written off, and the next file gets a new process. This is not a sandbox: the reading process runs as the user and can
+read and write what the user can.
 
 ## Conventions
 

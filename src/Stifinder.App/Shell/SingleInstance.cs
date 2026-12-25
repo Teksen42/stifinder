@@ -80,8 +80,7 @@ internal sealed partial class SingleInstance : IDisposable
                 limit.CancelAfter(TimeSpan.FromSeconds(5));
                 var message = new byte[MaxMessage];
                 var length = await pipe.ReadAtLeastAsync(message, MaxMessage, throwOnEndOfStream: false, limit.Token).ConfigureAwait(false);
-                var arguments = JsonSerializer.Deserialize<string[]>(message.AsSpan(0, length));
-                Received?.Invoke(this, arguments ?? []);
+                Received?.Invoke(this, Arguments(message.AsSpan(0, length)));
             }
             catch (Exception e) when (e is IOException or JsonException or OperationCanceledException or UnauthorizedAccessException)
             {
@@ -93,6 +92,12 @@ internal sealed partial class SingleInstance : IDisposable
             }
         }
     }
+
+    /// <summary>What a second start sent. Anything else than a list of texts is not from us and is read as no arguments.</summary>
+    internal static IReadOnlyList<string> Arguments(ReadOnlySpan<byte> message) =>
+        JsonSerializer.Deserialize<string?[]>(message) is { } arguments && Array.TrueForAll(arguments, argument => argument is not null)
+            ? [.. arguments.OfType<string>()]
+            : [];
 
     private static string PipeName(string name) => $"{name}-{System.Diagnostics.Process.GetCurrentProcess().SessionId}";
 

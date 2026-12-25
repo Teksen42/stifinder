@@ -28,6 +28,7 @@ public sealed class FileIndexer : IIndexControl
     private readonly Lock _startGate = new();
     private readonly Lock _publishGate = new();
     private readonly Timer _publishTimer;
+    private readonly ReadingHost? _readingHost;
 
     private Task? _start;
     private Task? _dispose;
@@ -46,10 +47,33 @@ public sealed class FileIndexer : IIndexControl
     private long _lastPublish;
     private int _raising;
     private int _readSinceTidying;
+    private long _lastScrub;
+    private int _isScrubbing;
 
     public FileIndexer(AppPaths paths, Func<AppSettings> settings)
         : this(paths, settings, new IndexerOptions())
     {
+    }
+
+    /// <param name="paths">Where the index is kept.</param>
+    /// <param name="settings">The settings as they are now.</param>
+    /// <param name="readerProgram">
+    /// The program file to start as a reading process, so the files are read outside the program itself. See
+    /// <see cref="ReadingWorker"/>. Null reads them in the program.
+    /// </param>
+    public FileIndexer(AppPaths paths, Func<AppSettings> settings, string? readerProgram)
+        : this(paths, settings, new IndexerOptions(), readerProgram is null ? null : new ReadingHost(readerProgram))
+    {
+    }
+
+    private FileIndexer(AppPaths paths, Func<AppSettings> settings, IndexerOptions options, ReadingHost? readingHost)
+        : this(paths, settings, readingHost is null ? options : options with { ReadText = readingHost.ReadText, ReadPicture = readingHost.ReadPicture })
+    {
+        _readingHost = readingHost;
+        if (readingHost is not null)
+        {
+            readingHost.Log = (what, error) => _log.Write(what, error);
+        }
     }
 
     internal FileIndexer(AppPaths paths, Func<AppSettings> settings, IndexerOptions options)
@@ -60,7 +84,7 @@ public sealed class FileIndexer : IIndexControl
         _settings = settings;
         _options = options;
         _log = new IndexLog(paths.LogFile);
-        _tracker = new WorkTracker(PublishNow, OnWorkChanged);
+        _tracker = new WorkTracker(BeforeIdle, OnWorkChanged);
         _queue = new ReadingQueue(_tracker, options.IsBatteryLow, options.BatteryCheckInterval);
         _disk = new DiskWatch(options, _tracker, _log, ReadScope, ScanAll, ScanSome);
         _publishTimer = new Timer(_ => PublishNow());
@@ -188,7 +212,12 @@ public sealed class FileIndexer : IIndexControl
         var suspects = _catalog.Load(files, _guard.Suspects);
         if (suspects.Count > 0)
         {
-            _log.Write($"Programmet stoppede sidst, mens {suspects.Count} filer blev læst.");
+            _log.Write($"Programmet stoppede sidst, mens {suspects.Count} filer blev læst. Sker det to gange for en fil, bliver den ikke læst igen.");
+            foreach (var suspect in suspects)
+            {
+                _log.Write($"Blev læst, da programmet stoppede (gang nr. {suspect.Crashes}).", file: suspect.Path);
+            }
+
             database.Write(() => suspects.ForEach(database.SaveFile));
         }
 
@@ -253,6 +282,7 @@ public sealed class FileIndexer : IIndexControl
         await _stop.CancelAsync().ConfigureAwait(false);
         _queue.Close();
         _disk.Stop(Patience);
+        _readingHost?.Dispose(); // stops the reading processes, so the threads that wait for them come back at once
         _textPool?.Stop(Patience);
         _slowPool?.Stop(Patience);
         _writer?.Stop(Patience * 5);
@@ -345,14 +375,23 @@ public sealed class FileIndexer : IIndexControl
     private void Apply(IReadOnlyList<ScannedItem> found, Func<string, bool> shouldBeFound, IReadOnlyList<(string Old, string New)> renames)
     {
         var changes = _catalog.Reconcile(found, shouldBeFound, renames, _readPictures, Save);
-        Enqueue(changes.Jobs);
-        if (!changes.IsEmpty)
+        if (changes.IsEmpty)
+        {
+            Enqueue(changes.Jobs); // nothing to save first: the rows are as they were
+        }
+        else
         {
             MarkStale();
         }
     }
 
-    /// <summary>Hands the changes to the writer. Called inside the lock of the catalog, so it must not wait.</summary>
+    /// <summary>
+    /// Hands the changes to the writer. Called inside the lock of the catalog, so it must not wait.
+    /// <para>
+    /// The files are only read when their rows have been saved. A file that takes the whole program down is found again
+    /// through its row (see <see cref="CrashGuard"/>), so a file read before its row was saved could do it at every start.
+    /// </para>
+    /// </summary>
     private void Save(CatalogChanges changes)
     {
         if (changes.IsEmpty)
@@ -368,7 +407,11 @@ public sealed class FileIndexer : IIndexControl
                 changes.Saved.ForEach(database.SaveFile);
                 changes.Emptied.ForEach(id => database.SaveText(id, null));
             },
-            _ => _tracker.End()));
+            _ =>
+            {
+                Enqueue(changes.Jobs);
+                _tracker.End();
+            }));
     }
 
     /// <summary>What to look at, from the settings as they are now.</summary>
@@ -481,15 +524,11 @@ public sealed class FileIndexer : IIndexControl
 
     /// <summary>The file itself is the problem, so trying again will not help.</summary>
     private static bool IsBroken(Exception e) =>
-        e is not (OperationCanceledException or CloudOnlyException or UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException) && !IsPassing(e);
+        e is not (OperationCanceledException or CloudOnlyException or UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException or ReadingFailedException { IsEncrypted: true }) &&
+        !IsPassing(e);
 
     /// <summary>Locked by another program, or gone. Says nothing about the file, so it is tried again when it is seen next.</summary>
-    private static bool IsPassing(Exception e)
-    {
-        const int SharingViolation = unchecked((int)0x80070020);
-        const int LockViolation = unchecked((int)0x80070021);
-        return e is FileNotFoundException or DirectoryNotFoundException || (e is IOException && e.HResult is SharingViolation or LockViolation);
-    }
+    private static bool IsPassing(Exception e) => ReadingWorker.IsPassing(e);
 
     private void FinishSlow(ReadingJob job, ReadingAnswer? answer)
     {
@@ -616,6 +655,39 @@ public sealed class FileIndexer : IIndexControl
         }
 
         Raise();
+    }
+
+    /// <summary>The last things to do before the index calls itself up to date.</summary>
+    private void BeforeIdle()
+    {
+        PublishNow();
+        ScrubWhenDue();
+    }
+
+    /// <summary>
+    /// A deleted file's words are only marked as gone in the full-text table. When nothing else is waiting they are
+    /// cleared out for good, so the text of a deleted document cannot be read out of the database file.
+    /// </summary>
+    private void ScrubWhenDue()
+    {
+        if (!_tracker.IsIdle || _stop.IsCancellationRequested || _writer is not { Database.HasLeftoverWords: true } writer)
+        {
+            return;
+        }
+
+        var last = Interlocked.Read(ref _lastScrub);
+        if ((last != 0 && Stopwatch.GetElapsedTime(last) < _options.ScrubInterval) || Interlocked.Exchange(ref _isScrubbing, 1) == 1)
+        {
+            return;
+        }
+
+        Interlocked.Exchange(ref _lastScrub, Stopwatch.GetTimestamp());
+        _tracker.Begin();
+        writer.Scrub(() =>
+        {
+            Interlocked.Exchange(ref _isScrubbing, 0);
+            _tracker.End();
+        });
     }
 
     private void Raise()

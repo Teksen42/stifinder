@@ -72,6 +72,42 @@ public sealed class McpCommandTests : IAsyncDisposable
         Assert.DoesNotContain("HEMMELIGT", result.GetRawText(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task A_personal_number_in_a_name_or_a_folder_is_hidden_and_the_client_is_told()
+    {
+        _services.Index.Files.Clear();
+        _services.Index.Files.AddRange(
+        [
+            FakeServices.File(1, @"C:\Users\Åse\Lønseddel 010203-1234.pdf"),
+            FakeServices.File(2, @"C:\Users\Åse\0102031234\kontrakt.pdf"),
+            FakeServices.File(3, @"C:\Users\Åse\budget.xlsx"),
+            FakeServices.File(4, "C:\\Users\\Åse\\0102\u200B03-12\u200B34.pdf"), // pulled apart by characters nobody sees
+        ]);
+        _services.Projects = [new(@"C:\Kode\010203-1234", "010203-1234", ProjectKind.DotNet, CliRun.Now.UtcDateTime)];
+        await using var client = await ConnectAsync();
+
+        var files = await CallAsync(client, "find_files", new() { ["question"] = "alt" });
+        var projects = await CallAsync(client, "list_projects", []);
+
+        Assert.DoesNotContain("1234", files.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("1234", projects.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(
+            ["Lønseddel [CPR].pdf", "kontrakt.pdf", "budget.xlsx", "[CPR].pdf"],
+            files.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("name").GetString()));
+        Assert.Equal(@"C:\Users\Åse\[CPR]\kontrakt.pdf", files.GetProperty("files")[1].GetProperty("path").GetString());
+        Assert.Contains("[CPR]", files.GetProperty("note").GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_personal_numbers_there_is_no_note()
+    {
+        await using var client = await ConnectAsync();
+
+        var files = await CallAsync(client, "find_files", new() { ["question"] = "kontrakt" });
+
+        Assert.Equal(JsonValueKind.Null, files.GetProperty("note").ValueKind);
+    }
+
     [Theory]
     [InlineData("find_files")]
     [InlineData("list_projects")]

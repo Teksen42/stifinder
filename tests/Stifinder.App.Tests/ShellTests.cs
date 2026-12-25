@@ -56,6 +56,26 @@ public sealed class ShellTests
     }
 
     [Fact]
+    public void A_message_that_is_not_a_list_of_texts_is_read_as_no_arguments()
+    {
+        Assert.Equal(["--vis", "C:\\a"], SingleInstance.Arguments("[\"--vis\",\"C:\\\\a\"]"u8));
+        Assert.Empty(SingleInstance.Arguments("[\"--vis\",null]"u8)); // would otherwise fail on the window's own thread
+        Assert.Empty(SingleInstance.Arguments("null"u8));
+        Assert.Throws<System.Text.Json.JsonException>(() => SingleInstance.Arguments("{\"a\":1}"u8));
+        Assert.Throws<System.Text.Json.JsonException>(() => SingleInstance.Arguments(""u8));
+    }
+
+    [Fact]
+    public void The_log_hides_personal_numbers_in_the_paths_an_error_quotes()
+    {
+        var line = Log.Line(new DateTime(2026, 12, 25, 10, 0, 0), "Mappe", new FileNotFoundException(@"Could not find file 'C:\Mine filer\Lønseddel 010203-1234.pdf'."));
+
+        Assert.StartsWith("2026-12-25 10:00:00 Mappe: System.IO.FileNotFoundException", line, StringComparison.Ordinal);
+        Assert.Contains("Lønseddel [CPR].pdf", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("1234", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_window_remembers_and_a_broken_file_is_no_problem()
     {
         var root = Directory.CreateTempSubdirectory("stifinder-tilstand-").FullName;

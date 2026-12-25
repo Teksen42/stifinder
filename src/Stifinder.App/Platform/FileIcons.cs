@@ -17,8 +17,8 @@ internal sealed partial class FileIcons(bool filesExist) : IFileIcons, IDisposab
     private const int MostOwnIcons = 1500;
     private const FileAttributes OnlyInCloud = (FileAttributes)0x00400000 | (FileAttributes)0x00040000 | FileAttributes.Offline;
 
-    // These files carry an icon of their own.
-    private static readonly HashSet<string> OwnIcon = new([".exe", ".ico", ".lnk", ".cur", ".ani", ".url", ".msc", ".appref-ms"], StringComparer.OrdinalIgnoreCase);
+    // These files carry an icon of their own. A shortcut is looked at first: see ShortcutIcon.
+    private static readonly HashSet<string> OwnIcon = new([".exe", ".ico", ".lnk", ".cur", ".ani", ".url"], StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, ImageSource> _known = new(StringComparer.OrdinalIgnoreCase);
 
     // The newest question first: when the user scrolls, the rows on screen matter, not the ones that passed by.
@@ -103,7 +103,8 @@ internal sealed partial class FileIcons(bool filesExist) : IFileIcons, IDisposab
     private BitmapSource? Load(IconRequest request)
     {
         // Reading the icon out of a file that is only in OneDrive's cloud would download it.
-        var useFile = HasOwnIcon(request) && File.Exists(request.Path) && (File.GetAttributes(request.Path) & OnlyInCloud) == 0;
+        var useFile = HasOwnIcon(request) && File.Exists(request.Path) && (File.GetAttributes(request.Path) & OnlyInCloud) == 0 &&
+            ShortcutIcon.MayAskWindows(request.Path);
         var attributes = request.Subject == IconSubject.Folder ? FileAttributeDirectory : FileAttributeNormal;
         var info = default(ShellFileInfo);
         unsafe

@@ -17,7 +17,8 @@ internal sealed class Composition(string? dataFolder) : ICliServices
 
     public SettingsStore Settings => field ??= new SettingsStore(Paths);
 
-    public IIndexControl CreateIndex(Func<AppSettings> settings) => new FileIndexer(Paths, settings);
+    // The files are read in a process of their own, started from this program file.
+    public IIndexControl CreateIndex(Func<AppSettings> settings) => new FileIndexer(Paths, settings, ReadingWorker.ProgramForThisProcess());
 
     // The key belongs to the user and not to --data, so it is always read from Stifinder's own folder. This is only called
     // with --ai, and whoever writes that has chosen Claude, so a key in the environment counts here and not in the window.

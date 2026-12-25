@@ -16,6 +16,12 @@ internal sealed record IndexerOptions
 
     public TimeSpan PublishInterval { get; init; } = TimeSpan.FromMilliseconds(400);
 
+    /// <summary>
+    /// How often, at most, the words of removed and changed texts are cleared out of the database file. It writes the
+    /// whole full-text table anew, so a log file that changes every minute must not set it off every minute.
+    /// </summary>
+    public TimeSpan ScrubInterval { get; init; } = TimeSpan.FromHours(1);
+
     public TimeSpan TextTimeout { get; init; } = TimeSpan.FromSeconds(30);
 
     public TimeSpan PictureTimeout { get; init; } = TimeSpan.FromSeconds(90);
