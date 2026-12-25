@@ -76,12 +76,20 @@ public sealed class TidyRefusalTests : IDisposable
     }
 
     [Fact]
-    public async Task An_empty_folder_is_refused()
+    public async Task An_empty_folder_has_nothing_to_tidy_and_that_is_no_refusal()
     {
-        Assert.Contains("tom", (await _h.Plan()).Refusal, StringComparison.Ordinal);
+        await AssertEmpty();
 
         File.SetAttributes(_h.Add("desktop.ini"), FileAttributes.Hidden | FileAttributes.System);
-        Assert.Contains("tom", (await _h.Plan()).Refusal, StringComparison.Ordinal);
+        await AssertEmpty();
+
+        async Task AssertEmpty()
+        {
+            var plan = await _h.Plan();
+            Assert.Null(plan.Refusal);
+            Assert.Empty(plan.Items);
+            Assert.Equal("Mappen er tom.", plan.Summary);
+        }
     }
 
     [Theory]
@@ -133,11 +141,75 @@ public sealed class TidyRefusalTests : IDisposable
     [Fact]
     public async Task A_link_to_a_protected_place_is_refused()
     {
-        var link = _h.Junction("genvej", Path.Combine(_h.Paths.Root, "inde"));
+        var inside = Path.Combine(_h.Paths.Root, "inde");
+        var link = _h.Junction("genvej", inside);
+        foreach (var name in new[] { "a.pdf", "b.pdf", "a.jpg", "b.jpg" })
+        {
+            await File.WriteAllTextAsync(Path.Combine(inside, name), name, TestContext.Current.CancellationToken);
+            File.SetLastWriteTimeUtc(Path.Combine(inside, name), TidyHarness.Now.AddDays(-10));
+        }
 
         var plan = await _h.Service.PlanAsync(link, false, TestContext.Current.CancellationToken);
+        var outcome = await _h.Service.ExecuteAsync(
+            link, [new(Path.Combine(link, "a.pdf"), Model.TidyAction.Move, "Dokumenter", "", true)], null, TestContext.Current.CancellationToken);
 
-        Assert.NotNull(plan.Refusal);
+        Assert.Equal("Stifinders egne data", plan.Refusal); // The folder has something to tidy, so nothing else can be the reason.
+        Assert.Equal(0, outcome.Moved);
+        Assert.True(File.Exists(Path.Combine(inside, "a.pdf")));
+    }
+
+    [Theory]
+    [InlineData("Spil")]
+    [InlineData(@"Spil\data\baner")] // Everything below a program belongs to it.
+    public async Task A_program_with_its_own_files_is_not_taken_apart(string folder)
+    {
+        _h.Add(@"Spil\Spil.exe");
+        _h.Add(@"Spil\motor.DLL");
+        foreach (var name in new[] { "config.json", "levels.json", "logo.png", "ikon.png", "license.txt", "vejledning.txt" })
+        {
+            _h.Add(Path.Combine(folder, name));
+        }
+
+        var plan = await _h.Service.PlanAsync(Path.Combine(_h.Root, folder), false, TestContext.Current.CancellationToken);
+
+        Assert.Contains("Spil.exe", plan.Refusal, StringComparison.Ordinal);
+        Assert.Contains("programmet", plan.Refusal, StringComparison.Ordinal);
+        Assert.Empty(plan.Items);
+    }
+
+    [Fact]
+    public async Task A_program_is_no_place_for_other_files()
+    {
+        _h.Add(@"Billeder\Billeder.exe");
+        _h.Add(@"Billeder\motor.dll");
+        _h.AddAll("a.png", "b.png", "c.pdf", "d.pdf");
+
+        Assert.Equal(["c.pdf", "d.pdf"], (await _h.Plan()).Moves().Keys.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The root is a folder like Overførsler here, where installers are what one expects to find.</summary>
+    [Theory]
+    [InlineData("Spil.exe", "motor.dll", false)]
+    [InlineData("ChromeSetup.exe", "motor.dll", true)]
+    [InlineData("rufus-4.5.exe", "motor.dll", true)]
+    [InlineData("Spil.exe", "motor.txt", true)]
+    [InlineData("Spil.txt", "motor.dll", true)]
+    public async Task In_the_downloads_folder_an_installer_is_not_a_program_that_lives_there(string program, string library, bool allowed)
+    {
+        _h.AddAll(program, library, "a.png", "b.png", "c.pdf", "d.pdf");
+
+        var plan = await _h.Plan();
+
+        Assert.Equal(allowed, plan.Refusal is null);
+        Assert.Equal(allowed, plan.Items.Count > 0);
+    }
+
+    [Fact]
+    public async Task A_program_in_the_downloads_folder_does_not_lock_the_folders_in_it()
+    {
+        _h.AddAll("Spil.exe", "motor.dll", @"Ferie\a.png", @"Ferie\b.png", @"Ferie\c.pdf", @"Ferie\d.pdf");
+
+        Assert.Null((await _h.Service.PlanAsync(Path.Combine(_h.Root, "Ferie"), false, TestContext.Current.CancellationToken)).Refusal);
     }
 
     [Fact]

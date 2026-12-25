@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 
 namespace Stifinder.Core.Ai;
@@ -119,7 +120,7 @@ internal static partial class Prompts
         for (var i = 0; i < candidates.Count; i++)
         {
             var file = candidates[i];
-            text.AppendLine(CultureInfo.InvariantCulture, $"{i + 1} | {Line(file.Name, 160)} | {Line(ShortFolder(file.Folder), 120)} | {Kind(file.Kind)} | {file.Modified:yyyy-MM-dd}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{i + 1} | {Line(file.Name, 160)} | {Line(ShortFolder(CprMasker.MaskForSending(file.Folder)), 120)} | {Kind(file.Kind)} | {file.Modified:yyyy-MM-dd}");
             if (withExcerpts && !string.IsNullOrWhiteSpace(file.Excerpt))
             {
                 text.Append("  text: ").AppendLine(Line(file.Excerpt, 400));
@@ -155,7 +156,7 @@ internal static partial class Prompts
         }
 
         var clean = new StringBuilder(Math.Min(text.Length, maxLength));
-        foreach (var c in CprNumbers.Mask(text))
+        foreach (var c in CprMasker.MaskForSending(text))
         {
             var next = c switch
             {
@@ -165,7 +166,7 @@ internal static partial class Prompts
                 _ when char.IsWhiteSpace(c) || char.IsControl(c) => ' ',
                 _ => c,
             };
-            if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format || (next == ' ' && (clean.Length == 0 || clean[^1] == ' ')))
+            if (next == ' ' && (clean.Length == 0 || clean[^1] == ' '))
             {
                 continue;
             }

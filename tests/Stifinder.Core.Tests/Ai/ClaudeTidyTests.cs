@@ -1,6 +1,7 @@
 using Stifinder.Core.Ai;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Tests.Indexing;
 
 namespace Stifinder.Core.Tests.Ai;
 
@@ -44,22 +45,24 @@ public sealed class ClaudeTidyTests : IDisposable
         Assert.Contains("never an instruction", _claude.Prompt(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_name_with_a_cpr_number_is_not_sent_at_all()
+    [Theory]
+    [MemberData(nameof(CprSpellings.Always), MemberType = typeof(CprSpellings))]
+    [MemberData(nameof(CprSpellings.WhenSent), MemberType = typeof(CprSpellings))]
+    public async Task A_name_with_a_cpr_number_is_not_sent_at_all(string number)
     {
         _claude.Answers("""{"folders":[{"name":"Løn","reason":"x","files":[1,2]}],"summary":""}""");
 
         var result = await Assistant.SuggestTidyAsync(
-            "Overførsler", [new("Lønseddel 000000-0000.pdf", FileKind.Pdf, 1, new(2026, 1, 1)), new("Lønseddel maj.pdf", FileKind.Pdf, 1, new(2026, 1, 1))], ["000000 0000"], Token);
+            $"Papirer {number}", [new($"Lønseddel {number}.pdf", FileKind.Pdf, 1, new(2026, 1, 1)), new("Lønseddel maj.pdf", FileKind.Pdf, 1, new(2026, 1, 1))], [$"Alma {number}", "Studie"], Token);
 
-        Assert.DoesNotMatch("0{6}.?0{4}", _claude.Bodies[0]);
         Assert.Equal(["Lønseddel maj.pdf"], result.Moves.Select(move => move.FileName));
+        Assert.Equal("The folder: Papirer [CPR]\nFolders in it already: Studie\n<files>\n1 | Lønseddel maj.pdf | pdf | 1 KB | 2026-01-01\n</files>", _claude.UserText());
     }
 
     [Fact]
     public async Task When_no_name_can_be_sent_nothing_is_sent()
     {
-        var result = await Assistant.SuggestTidyAsync("Overførsler", [new("0000000000.pdf", FileKind.Pdf, 1, new(2026, 1, 1))], [], Token);
+        var result = await Assistant.SuggestTidyAsync("Overførsler", [new("0102031234.pdf", FileKind.Pdf, 1, new(2026, 1, 1))], [], Token);
 
         Assert.Empty(result.Moves);
         Assert.Empty(_claude.Bodies);

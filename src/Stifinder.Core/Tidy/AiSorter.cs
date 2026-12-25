@@ -1,4 +1,5 @@
 using Stifinder.Core.Ai;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 
 namespace Stifinder.Core.Tidy;
@@ -19,14 +20,14 @@ internal static class AiSorter
         IAssistant assistant, string rootName, IReadOnlyList<LooseFile> files, IReadOnlyList<string> existing, CancellationToken cancellationToken)
     {
         // A name with a CPR number never leaves the computer, not even with the number taken out.
-        var left = files.Where(file => CprNumbers.In(file.Name)).ToList();
+        var left = files.Where(file => CprMasker.IsIn(file.Name)).ToList();
         var allowed = files.Except(left).OrderByDescending(file => file.ModifiedUtc).ToList();
         left.AddRange(allowed.Skip(MaxFiles));
 
         // By name, so files that belong together come in the same batch.
         var batches = allowed.Take(MaxFiles).OrderBy(file => file.Name, StringComparer.CurrentCultureIgnoreCase).Chunk(FilesPerBatch).ToList();
-        var shownFolders = existing.Where(folder => !CprNumbers.In(folder)).Take(MaxFoldersShown).ToList();
-        var shownRoot = CprNumbers.Mask(rootName);
+        var shownFolders = existing.Where(folder => !CprMasker.IsIn(folder)).Take(MaxFoldersShown).ToList();
+        var shownRoot = CprMasker.MaskForSending(rootName);
 
         var placements = new List<Placement>();
         var made = new List<string>();

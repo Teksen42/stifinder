@@ -10,6 +10,7 @@ namespace Stifinder.Core.Indexing;
 /// them and judges the shape, instead of looking for one spelling. When in doubt it masks: a hidden order number
 /// is a nuisance, a leaked personal number is not allowed to happen.
 /// </para>
+/// <para>This is the only place in the program that knows what such a number looks like.</para>
 /// </summary>
 public static class CprMasker
 {
@@ -17,9 +18,11 @@ public static class CprMasker
 
     private const int Digits = 10;
     private const int Split = 6; // the gap between date and serial number
+    private const int Century = 2; // the digits a year has more when it is written in full
     private const int LongestGap = 12;
     private const int LongestInnerSpace = 3;
     private const int KeywordDistance = 24;
+    private const char SoftHyphen = '\u00AD';
 
     private enum GapKind
     {
@@ -39,7 +42,21 @@ public static class CprMasker
         public bool IsNoneOrSpace => Kind == GapKind.None || (Kind == GapKind.Space && Length <= LongestInnerSpace);
     }
 
-    public static string Mask(string text)
+    public static string Mask(string text) => Mask(text, strict: false);
+
+    /// <summary>
+    /// The text as it may leave the computer: masked, and without invisible characters, since a number they pull apart
+    /// would be whole again at the other end. It is stricter than <see cref="Mask(string)"/>. A date and four digits,
+    /// such as "01-02-2024 1500", are most often a day and an amount. The index needs those, but nobody else does.
+    /// </summary>
+    public static string MaskForSending(string text) =>
+        // Twice, because a soft hyphen can be the hyphen in the number or something nobody sees.
+        Mask(WithoutInvisible(Mask(text, strict: true)), strict: true);
+
+    /// <summary>True when there is a personal number in the text, in the strict reading.</summary>
+    public static bool IsIn(string text) => MaskForSending(text).Contains(Replacement, StringComparison.Ordinal);
+
+    private static string Mask(string text, bool strict)
     {
         ArgumentNullException.ThrowIfNull(text);
         StringBuilder? result = null;
@@ -53,7 +70,7 @@ public static class CprMasker
                 continue;
             }
 
-            var length = Match(text, i);
+            var length = Match(text, i, strict);
             if (length == 0)
             {
                 i++;
@@ -84,7 +101,7 @@ public static class CprMasker
     }
 
     /// <summary>The length of the personal number that begins at <paramref name="start"/>, or 0.</summary>
-    private static int Match(string text, int start)
+    private static int Match(string text, int start, bool strict)
     {
         Span<int> digits = stackalloc int[Digits];
         Span<Gap> gaps = stackalloc Gap[Digits];
@@ -100,10 +117,10 @@ public static class CprMasker
             return lookalike > 0 || Value(text[start]) < 0 ? lookalike : MatchNineAfterKeyword(text, start);
         }
 
-        return IsPersonalNumber(text, start, end, digits, gaps) ? end - start : 0;
+        return IsPersonalNumber(text, start, end, digits, gaps, strict) ? end - start : MatchWithCentury(text, start, strict);
     }
 
-    private static bool IsPersonalNumber(string text, int start, int end, ReadOnlySpan<int> digits, ReadOnlySpan<Gap> gaps)
+    private static bool IsPersonalNumber(string text, int start, int end, ReadOnlySpan<int> digits, ReadOnlySpan<Gap> gaps, bool strict)
     {
         var date = IsDate(digits);
         var split = gaps[Split];
@@ -142,7 +159,7 @@ public static class CprMasker
             return true;
         }
 
-        if (date && IsDotted(gaps) && split.Kind == GapKind.Dash && !digitFollows)
+        if (date && IsDotted(gaps) && !digitFollows && (split.Kind == GapKind.Dash || (strict && split.Kind is GapKind.Space or GapKind.LineBreak or GapKind.Dot)))
         {
             return true;
         }
@@ -168,6 +185,34 @@ public static class CprMasker
         }
 
         return IsAfterKeyword(text, start) && IsLoose(gaps) && !digitFollows && (date || !IsConnected(text, start, end));
+    }
+
+    /// <summary>01-02-2003-1234 or 010220031234. With a space or a dot before the last four it takes the strict reading.</summary>
+    private static int MatchWithCentury(string text, int start, bool strict)
+    {
+        const int CenturySplit = Split + Century;
+        Span<int> digits = stackalloc int[Digits + Century];
+        Span<Gap> gaps = stackalloc Gap[Digits + Century];
+        if (!Read(text, start, digits, gaps, out var end, CenturySplit) ||
+            !IsDate(digits) ||
+            ((digits[4] * 10) + digits[5]) is not (18 or 19 or 20) ||
+            (end < text.Length && Value(text[end]) >= 0)) // 01-02-2024-123456 is a day and a time.
+        {
+            return 0;
+        }
+
+        for (var i = 1; i < gaps.Length; i++)
+        {
+            if (i is not (2 or 4 or CenturySplit) && !gaps[i].IsNone)
+            {
+                return 0;
+            }
+        }
+
+        var split = gaps[CenturySplit];
+        var isWritten = gaps[2].Kind == gaps[4].Kind && gaps[2].Kind is not (GapKind.Other or GapKind.LineBreak) && gaps[2].Length <= LongestInnerSpace;
+        var belongs = split.IsNone || (split.Kind == GapKind.Dash && split.Length == 1) || (strict && split.Kind != GapKind.Other);
+        return isWritten && belongs ? end - start : 0;
     }
 
     /// <summary>
@@ -275,13 +320,13 @@ public static class CprMasker
         return ends && IsDate(digits) && IsAfterKeyword(text, start) ? position - start : 0;
     }
 
-    /// <summary>Ten digits from <paramref name="start"/> and the gaps before each of them.</summary>
-    private static bool Read(string text, int start, Span<int> digits, Span<Gap> gaps, out int end)
+    /// <summary>As many digits as there is room for from <paramref name="start"/>, and the gaps before each of them.</summary>
+    private static bool Read(string text, int start, Span<int> digits, Span<Gap> gaps, out int end, int split = Split)
     {
         end = start;
-        for (var i = 0; i < Digits; i++)
+        for (var i = 0; i < digits.Length; i++)
         {
-            gaps[i] = i == 0 ? default : ReadGap(text, ref end, i == Split);
+            gaps[i] = i == 0 ? default : ReadGap(text, ref end, i == split);
             if (end >= text.Length)
             {
                 return false;
@@ -314,7 +359,7 @@ public static class CprMasker
                 break;
             }
 
-            if (IsInvisible(c) || (c == '\u00AD' && !isSplit))
+            if (IsInvisible(c) || (c == SoftHyphen && !isSplit))
             {
                 continue;
             }
@@ -333,7 +378,7 @@ public static class CprMasker
             {
                 lineBreak = true;
             }
-            else if (char.IsWhiteSpace(c) || char.IsControl(c))
+            else if (char.IsWhiteSpace(c) || char.IsControl(c) || c == '_') // File names use _ for a space.
             {
                 spaces++;
             }
@@ -472,11 +517,15 @@ public static class CprMasker
         _ => -1,
     };
 
-    private static bool IsSpace(char c, bool alsoLineBreaks) => (alsoLineBreaks || c is not ('\n' or '\r')) && (char.IsWhiteSpace(c) || IsInvisible(c));
+    private static bool IsSpace(char c, bool alsoLineBreaks) => (alsoLineBreaks || c is not ('\n' or '\r')) && (char.IsWhiteSpace(c) || c == '_' || IsInvisible(c));
 
-    private static bool IsInvisible(char c) => c is '\u200B' or '\u200C' or '\u200D' or '\u200E' or '\u200F' or '\u2060' or '\uFEFF';
+    /// <summary>Joiners, marks for the reading direction and the like. The soft hyphen is one too, but it can also be the hyphen in the number.</summary>
+    private static bool IsInvisible(char c) => c > 127 && c != SoftHyphen && CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.Format;
+
+    private static string WithoutInvisible(string text) =>
+        text.Any(c => c == SoftHyphen || IsInvisible(c)) ? string.Concat(text.Where(c => c != SoftHyphen && !IsInvisible(c))) : text;
 
     /// <summary>A soft hyphen counts, because PDFs often use it for a visible one.</summary>
     private static bool IsDash(char c) =>
-        c is '-' or '\u00AD' or '\u2043' or '\u2212' or '~' or '\u2053' || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.DashPunctuation;
+        c is '-' or SoftHyphen or '\u2043' or '\u2212' or '~' or '\u2053' || CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.DashPunctuation;
 }

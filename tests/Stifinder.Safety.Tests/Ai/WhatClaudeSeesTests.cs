@@ -186,7 +186,7 @@ public sealed class WhatClaudeSeesInASearchTests
 
     private static MadeUpIndex Files() => new MadeUpIndex()
         .With("C:\\Mine filer\\Kontrakt Novafikt.pdf", $"Kontrakt novafikt {Secret} løn")
-        .With("C:\\Mine filer\\Kontrakt Bilka.pdf", $"Kontrakt {Secret} føtex")
+        .With("C:\\Mine filer\\Kontrakt Storkøb.pdf", $"Kontrakt {Secret} butik")
         .With("C:\\Mine filer\\Novafikt frokostordning.docx", $"Novafikt {Secret} frokost")
         .With("C:\\Mine filer\\ferie.jpg", "");
 

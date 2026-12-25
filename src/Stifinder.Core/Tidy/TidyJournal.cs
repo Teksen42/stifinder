@@ -9,7 +9,8 @@ namespace Stifinder.Core.Tidy;
 
 /// <summary>
 /// One line in a journal. A journal is one JSON object per line and is only ever added to, so a power cut can damage
-/// the last line at most. "move" and "recycle" are written before the file is touched and "done" after.
+/// the last line at most. "move" and "recycle" are written before the file is touched and "done" after. Size and times
+/// are those of the file before it was touched. Moving it changes none of them.
 /// </summary>
 internal sealed record JournalLine(
     string Type,
@@ -19,7 +20,18 @@ internal sealed record JournalLine(
     long? Size = null,
     string? Folder = null,
     string? Root = null,
-    DateTime? TimeUtc = null);
+    DateTime? TimeUtc = null,
+    DateTime? ModifiedUtc = null,
+    DateTime? CreatedUtc = null);
+
+internal enum Fate
+{
+    Moved,
+    NotMoved,
+
+    /// <summary>The program stopped in the middle, and what is on the disk does not tell what happened.</summary>
+    Unknown,
+}
 
 internal sealed class JournalEntry(JournalLine line)
 {
@@ -31,25 +43,64 @@ internal sealed class JournalEntry(JournalLine line)
 
     public string To { get; } = line.To ?? "";
 
-    public long Size { get; } = line.Size ?? -1;
-
     public bool Confirmed { get; set; }
 
     public bool Failed { get; set; }
 
-    /// <summary>Put back, or given up because the file is gone.</summary>
+    /// <summary>Put back.</summary>
     public bool Closed { get; set; }
 
+    /// <summary>Where the undo was about to put the file, when its old name was taken.</summary>
+    public string? Back { get; set; }
+
     /// <summary>
-    /// True when the file was moved. Without a confirmation the disk decides: the program can have stopped between the
-    /// move and the line that says so.
+    /// What happened to the file. Without a confirmation the disk decides: the program can have stopped between the move
+    /// and the line that says so. Then the file can also have been changed, or another one can have got its name.
     /// </summary>
-    public bool Happened => !Failed && (Confirmed || (!File.Exists(From) && (IsRecycle || LiesAt(To))));
+    public Fate Fate
+    {
+        get
+        {
+            if (Failed || Confirmed)
+            {
+                return Failed ? Fate.NotMoved : Fate.Moved;
+            }
 
-    /// <summary>True when the undo moved the file back but stopped before it was written down.</summary>
-    public bool IsBackAlready => !File.Exists(To) && LiesAt(From);
+            var (here, there) = (Look(From), IsRecycle ? Match.Missing : Look(To));
+            return (here, there) switch
+            {
+                (_, Match.Same) => Fate.Moved,
+                (Match.Same, _) => Fate.NotMoved,
+                (_, Match.Changed) => Fate.Moved,
+                (Match.Changed, Match.Missing) => Fate.NotMoved,
+                _ => Fate.Unknown,
+            };
+        }
+    }
 
-    private bool LiesAt(string path) => new FileInfo(path) is { Exists: true } file && (Size < 0 || file.Length == Size);
+    /// <summary>True when the file lies in the folder again: the undo stopped before it wrote so, or the user has moved it.</summary>
+    public bool IsBackAlready => !File.Exists(To) && (Look(From) == Match.Same || (Back is not null && Look(Back) == Match.Same));
+
+    private enum Match
+    {
+        Missing,
+
+        /// <summary>Another file with the name.</summary>
+        Other,
+
+        /// <summary>Made at the same moment, so it is the same file with new content.</summary>
+        Changed,
+        Same,
+    }
+
+    private Match Look(string path)
+    {
+        var file = new FileInfo(path);
+        return !file.Exists ? Match.Missing
+            : (line.Size ?? file.Length) == file.Length && (line.ModifiedUtc ?? file.LastWriteTimeUtc) == file.LastWriteTimeUtc ? Match.Same
+            : line.CreatedUtc == file.CreationTimeUtc ? Match.Changed
+            : Match.Other;
+    }
 }
 
 internal sealed record JournalContent(string Id, string Root, DateTime TimeUtc, IReadOnlyList<JournalEntry> Entries, IReadOnlyList<string> Folders, bool Undone);
@@ -62,6 +113,7 @@ internal sealed partial class JournalFile : IDisposable
     public const string Recycle = "recycle";
     public const string Done = "done";
     public const string Failed = "failed";
+    public const string Back = "back";
     public const string Closed = "closed";
     public const string Undone = "undone";
 
@@ -79,7 +131,9 @@ internal sealed partial class JournalFile : IDisposable
 
     public string Id { get; }
 
-    public static JournalFile Create(string folder, string root, DateTime nowUtc)
+    public static FileStream Open(string path, FileMode mode, FileAccess access) => new(path, mode, access, FileShare.Read, bufferSize: 0);
+
+    public static JournalFile Create(string folder, string root, DateTime nowUtc, Func<string, FileMode, FileAccess, FileStream> open)
     {
         Directory.CreateDirectory(folder);
         for (var number = 1; ; number++)
@@ -91,7 +145,7 @@ internal sealed partial class JournalFile : IDisposable
                 continue;
             }
 
-            var journal = new JournalFile(id, new FileStream(PathOf(folder, id), FileMode.CreateNew, FileAccess.Write, FileShare.Read, bufferSize: 0));
+            var journal = new JournalFile(id, open(PathOf(folder, id), FileMode.CreateNew, FileAccess.Write));
             try
             {
                 journal.Write(new JournalLine(Start, Root: root, TimeUtc: nowUtc), toDisk: true);
@@ -105,9 +159,9 @@ internal sealed partial class JournalFile : IDisposable
         }
     }
 
-    public static JournalFile Append(string folder, string id)
+    public static JournalFile Append(string folder, string id, Func<string, FileMode, FileAccess, FileStream> open)
     {
-        var stream = new FileStream(PathOf(folder, id), FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0);
+        var stream = open(PathOf(folder, id), FileMode.Open, FileAccess.ReadWrite);
         if (stream.Length > 0)
         {
             // A line that was cut off must not swallow the next one.
@@ -148,6 +202,22 @@ internal sealed partial class JournalFile : IDisposable
         catch (IOException)
         {
             // The undo looks at the files themselves when a line is missing.
+        }
+    }
+
+    /// <summary>
+    /// The lines from <see cref="TryWrite"/> are not waited for, because the next line that is takes them along. This is
+    /// for the last one.
+    /// </summary>
+    public void TryFlush()
+    {
+        try
+        {
+            _stream.Flush(flushToDisk: true);
+        }
+        catch (IOException)
+        {
+            // As above.
         }
     }
 
@@ -193,6 +263,9 @@ internal sealed partial class JournalFile : IDisposable
                         break;
                     case Failed when entry is not null:
                         entry.Failed = true;
+                        break;
+                    case Back when entry is not null:
+                        entry.Back = line.To;
                         break;
                     case Closed when entry is not null:
                         entry.Closed = true;
