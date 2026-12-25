@@ -103,7 +103,11 @@ try {
         if (-not $KunByg) {
             Write-Trin 'Pakken har ingen signatur, så Windows vil have en administrators ja. Den kan fjernes igen med Fjern-foerste-menu.cmd.'
             if (-not (Read-JaNej 'Skal "Åbn i IntelliJ" i den første menu?' $true)) {
-                if ($mappe) { Remove-VoresFiler $mappe }
+                if ($mappe) {
+                    Remove-VoresFiler $mappe
+                    if (Test-TomMappe $Maalmappe) { [IO.Directory]::Delete($Maalmappe, $false) }
+                }
+
                 Write-Host '  Intet er ændret.'
                 exit 0
             }

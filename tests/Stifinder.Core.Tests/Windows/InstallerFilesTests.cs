@@ -269,6 +269,48 @@ public sealed class InstallerFilesTests : IClassFixture<InstallerFunctions>, IDi
         Assert.Contains("ny :", output, StringComparison.Ordinal);
     }
 
+    /// <summary>Ctrl+C runs no catch block, so the old version must also be put back without one.</summary>
+    [Fact]
+    public async Task Ctrl_c_in_the_middle_puts_the_old_version_back()
+    {
+        await Install(Version1);
+        Write(_target + ".ny", Version2);
+
+        var (code, output) = await _functions.Run($$"""
+            $skal = [PowerShell]::Create()
+            [void]$skal.AddScript(@'
+                . {{InstallerScript.Quote(Path.Combine(InstallerScript.Root, "installer", "faelles.ps1"))}}
+                $global:Rigtig = ${function:Move-Fil}; $global:Trin = 0
+                function Move-Fil { if ((++$global:Trin) -eq 6) { [IO.File]::WriteAllText({{Quote("midtvejs")}}, ''); Start-Sleep -Seconds 20 }; & $global:Rigtig @args }
+                Switch-Mappe {{InstallerScript.Quote(_target + ".ny")}} {{Target}}
+            '@)
+            [void]$skal.BeginInvoke()
+            $frist = (Get-Date).AddSeconds(15)
+            while (-not [IO.File]::Exists({{Quote("midtvejs")}}) -and (Get-Date) -lt $frist) { Start-Sleep -Milliseconds 50 }
+            "midtvejs: $([IO.File]::Exists({{Quote("midtvejs")}})), exe væk: $(-not (Test-Path -LiteralPath (Join-Path {{Target}} 'Stifinder.exe')))"
+            $skal.Stop()
+            """);
+
+        Assert.True(code == 0, output);
+        Assert.Contains("midtvejs: True, exe væk: True", output, StringComparison.Ordinal);
+        AssertVersion(Version1);
+    }
+
+    [Fact]
+    public async Task A_changed_file_that_has_no_place_to_go_back_to_stays_where_it_is()
+    {
+        await Install(Version1);
+        Junction.Create(Path.Combine(_target, "link"), Directory.CreateDirectory(_temp.Combine("andet sted")).FullName);
+        var waiting = _temp.Write(Path.GetFileName(_target) + @".gammel\link\min.dll", "rettet");
+        _temp.Write(Path.GetFileName(_target) + @".gammel\" + List, $"# Stifinder filliste 1\r\naendret|{Fingerprint("rettet")}|link\\min.dll\r\n");
+
+        var (code, output) = await _functions.Run($"Repair-Installation {Target}");
+
+        Assert.True(code == 0, output);
+        Assert.Equal("rettet", File.ReadAllText(waiting));
+        Assert.Empty(Directory.GetFileSystemEntries(_temp.Combine("andet sted")));
+    }
+
     [Theory]
     [InlineData(@"..\udenfor.txt")]
     [InlineData(@"da\..\..\udenfor.txt")]
@@ -302,6 +344,39 @@ public sealed class InstallerFilesTests : IClassFixture<InstallerFunctions>, IDi
         Assert.True(code == 0, output);
         Assert.Equal(others.Order(StringComparer.Ordinal), Files().Keys.Order(StringComparer.Ordinal));
         Assert.Contains("speciale.docx", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>STIFINDER_DATA can point at any folder, and a log.txt can be anybody's.</summary>
+    [Fact]
+    public async Task A_data_folder_that_does_not_look_like_ours_is_left_alone()
+    {
+        Put("log.txt", "min egen log");
+
+        var (code, _) = await _functions.Run($"Remove-Data {Target}");
+
+        Assert.Equal(1, code);
+        Assert.Equal(["log.txt"], Files().Keys);
+    }
+
+    /// <summary>OneDrive marks its folders the way Windows marks links, and it may take the files off the computer.</summary>
+    [Fact]
+    public async Task The_program_is_not_put_in_onedrive()
+    {
+        var (code, output) = await _functions.Run($$"""
+            $foer = $env:OneDriveConsumer; $env:OneDriveConsumer = {{Quote("")}}
+            try { Get-Maalmappe {{Target}} 'C:\x' } finally { $env:OneDriveConsumer = $foer }
+            """);
+
+        Assert.Equal(1, code);
+        Assert.Contains("OneDrive", output, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(@"C:\")]
+    [InlineData("C:/")]
+    public async Task A_whole_drive_is_not_a_folder_for_the_program(string folder)
+    {
+        Assert.Equal(1, (await _functions.Run($"Get-Maalmappe '{folder}' 'C:\\x'")).Code);
     }
 
     [Fact]

@@ -29,7 +29,7 @@ function New-Genvej([string]$Mappe, [string]$Program) {
     $skal = New-Object -ComObject WScript.Shell
     $fil = Join-Path $Mappe 'Stifinder.lnk'
     $genvej = $skal.CreateShortcut($fil)
-    if ((Test-Path -LiteralPath $fil) -and (Split-Path $genvej.TargetPath -Leaf) -ne 'Stifinder.exe') {
+    if ((Test-Path -LiteralPath $fil) -and [IO.Path]::GetFileName($genvej.TargetPath) -ne 'Stifinder.exe') {
         Write-Obs "Der er allerede en genvej til noget andet i $fil. Den er ikke ændret."
         return
     }

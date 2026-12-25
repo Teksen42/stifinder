@@ -128,6 +128,17 @@ function Get-Nu([string]$Mappe, [string]$Sti) {
     return Get-Aftryk $her
 }
 
+# Every step of the path is a real folder, so it does not lead out through a link.
+function Test-RigtigVej([string]$Mappe, [string]$Sti) {
+    $her = $Mappe
+    foreach ($del in $Sti.Split('\')) {
+        $her = Join-Path $her $del
+        if (-not (Test-RigtigMappe $her)) { return $false }
+    }
+
+    return $true
+}
+
 # Everything in the folder, as relative paths. A link is on the list itself, but not what is behind it. An empty folder
 # ends with a backslash.
 function Get-Indhold([string]$Mappe, [string]$Foran = '') {
@@ -182,14 +193,8 @@ function Remove-TommeMapper([string]$Mappe, [object[]]$Filer) {
         }
     }
     foreach ($under in @($mapper | Select-Object -Unique | Sort-Object Length -Descending)) {
-        # Get-Nu says 'andet' for a folder. A link on the way there would also give that, so each step is looked at.
-        $her = $Mappe
-        $rigtig = $true
-        foreach ($del in $under.Split('\')) {
-            $her = Join-Path $her $del
-            $rigtig = $rigtig -and (Test-RigtigMappe $her)
-        }
-        if ($rigtig -and (Test-TomMappe $her)) { [IO.Directory]::Delete($her, $false) }
+        $sti = Join-Path $Mappe $under
+        if ((Test-RigtigVej $Mappe $under) -and (Test-TomMappe $sti)) { [IO.Directory]::Delete($sti, $false) }
     }
 }
 
@@ -236,7 +241,8 @@ function Clear-Gammel([string]$Gammel, [string]$Maal) {
     foreach ($fil in $liste.Aendrede) {
         if ((Get-Nu $Gammel $fil.Sti) -eq 'mangler' -or -not (Test-RigtigMappe $Maal)) { continue }
         $navn = "$($fil.Sti).aendret"
-        for ($nummer = 2; (Get-Nu $Maal $navn) -ne 'mangler'; $nummer++) { $navn = "$($fil.Sti).aendret-$nummer" }
+        for ($nummer = 2; $nummer -lt 100 -and (Get-Nu $Maal $navn) -ne 'mangler'; $nummer++) { $navn = "$($fil.Sti).aendret-$nummer" }
+        if ((Get-Nu $Maal $navn) -ne 'mangler') { continue }    # The folder it lay in is a link now. Then it stays here.
         Move-Fil (Join-Path $Gammel $fil.Sti) (Join-Path $Maal $navn)
         Write-Obs "$($fil.Sti) var ændret, siden Stifinder lagde den der. Den ændrede udgave er gemt som $navn"
     }
@@ -252,6 +258,7 @@ function Restore-Afbrudt([string]$Maal) {
     $liste = Read-Filliste $Maal
     if ($null -eq $liste -or ($liste.Nye.Count -eq 0 -and -not $liste.Gammel)) { return }
 
+    Write-Trin 'En opdatering blev ikke færdig. Den gamle version lægges tilbage ...'
     foreach ($fil in $liste.Nye) {
         if ((Get-Nu $Maal $fil.Sti) -eq $fil.Aftryk) { Remove-Fil (Join-Path $Maal $fil.Sti) }
     }
@@ -318,8 +325,8 @@ function Switch-Mappe([string]$Ny, [string]$Maal) {
         if ($nu -eq $fil.Aftryk) { continue }    # The same in both versions.
         $ind += $fil
         if ($nu -eq 'mangler') { continue }
-        if ($nu -eq $kendte[$fil.Sti]) { $ud += $fil | Select-Object Sti, @{ Name = 'Aftryk'; Expression = { $nu } } }
-        else { $aendrede += [pscustomobject]@{ Sti = $fil.Sti; Aftryk = $nu } }
+        $laa = [pscustomobject]@{ Sti = $fil.Sti; Aftryk = $nu }
+        if ($nu -eq $kendte[$fil.Sti]) { $ud += $laa } else { $aendrede += $laa }
     }
     $ud += @($gamle | Where-Object { -not $kommer.ContainsKey($_.Sti) -and (Get-Nu $Maal $_.Sti) -eq $_.Aftryk })
 
@@ -330,18 +337,25 @@ function Switch-Mappe([string]$Ny, [string]$Maal) {
     }
 
     [void][IO.Directory]::CreateDirectory($Maal)
+    $paaPlads = $false
+    $grund = ''
+    $ogsaa = ''
     try {
         Write-Filliste $Maal $gamle -Nye $ind -Gammel ([IO.Path]::GetFileName($gammel))
         foreach ($fil in $ud + $aendrede) { Move-Fil (Join-Path $Maal $fil.Sti) (Join-Path $gammel $fil.Sti) }
         foreach ($fil in $ind) { Move-Fil (Join-Path $Ny $fil.Sti) (Join-Path $Maal $fil.Sti) }
         Write-Filliste $Maal $nye
+        $paaPlads = $true
     }
-    catch {
-        $grund = $_.Exception.Message
-        try { Restore-Afbrudt $Maal }
-        catch { throw "Opdateringen gik i stå ($grund), og den gamle version kunne ikke lægges helt tilbage: $($_.Exception.Message) Intet er slettet. Genstart computeren, og kør Installer.cmd igen, så bliver det rettet." }
-        throw "Filerne kunne ikke skiftes ud, så det er stadig den gamle version, der ligger der. $grund"
+    catch { $grund = $_.Exception.Message }
+    finally {
+        # Not in the catch block, which is skipped when the user presses Ctrl+C.
+        if (-not $paaPlads) {
+            try { Restore-Afbrudt $Maal } catch { $ogsaa = $_.Exception.Message }
+        }
     }
+    if ($ogsaa) { throw "Opdateringen gik i stå ($grund), og den gamle version kunne ikke lægges helt tilbage: $ogsaa Intet er slettet. Genstart computeren, og kør Installer.cmd igen, så bliver det rettet." }
+    if ($grund) { throw "Filerne kunne ikke skiftes ud, så det er stadig den gamle version, der ligger der. $grund" }
 
     # The new version is in place. What is left to do can wait for the next run if a file is in use.
     try {
@@ -367,6 +381,10 @@ function Remove-Program([string]$Maal) {
 function Remove-Data([string]$Mappe) {
     if (-not (Test-RigtigMappe $Mappe)) { throw "$Mappe er en genvej til et andet sted. Den er ikke rørt." }
     $navne = '^(proeve\\)?(indeks\.db|indstillinger\.json|noegle\.bin|vindue\.json|log\.txt)([.-][^\\]+)?$|^oprydninger\\[^\\]+\.jsonl$'
+    if (@('indeks.db', 'indstillinger.json', 'noegle.bin', 'vindue.json' | Where-Object { [IO.File]::Exists((Join-Path $Mappe $_)) }).Count -eq 0) {
+        throw "Mappen $Mappe ligner ikke Stifinders. Den er ikke rørt."
+    }
+
     $egne = @(Get-Indhold $Mappe | Where-Object { $_ -match $navne } | ForEach-Object { [pscustomobject]@{ Sti = $_ } })
     foreach ($fil in $egne) { Remove-Fil (Join-Path $Mappe $fil.Sti) }
     Remove-TommeMapper $Mappe ($egne + [pscustomobject]@{ Sti = 'oprydninger\x' })

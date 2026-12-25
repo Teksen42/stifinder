@@ -130,6 +130,12 @@ function Get-MenuNoegler {
 function Get-Maalmappe([string]$Oenske, [string]$Standard) {
     $mappe = [IO.Path]::GetFullPath($(if ($Oenske) { $Oenske } else { $Standard }))
     if ($mappe -eq [IO.Path]::GetPathRoot($mappe)) { throw "$mappe er et helt drev. Vælg en mappe til Stifinder." }
+
+    # OneDrive marks its folders like links, and it may take the files off the computer again.
+    foreach ($sky in $env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial | Where-Object { $_ }) {
+        if ("$mappe\".StartsWith($sky.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "$mappe ligger i OneDrive. Et program skal ligge på selve computeren, så vælg en anden mappe." }
+    }
+
     return $mappe.TrimEnd('\')
 }
 
