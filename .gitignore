@@ -15,3 +15,6 @@ publish/
 appsettings.Local.json
 # Egne spørgsmål med rigtige filnavne til søgemålingen
 evals/private/
+# Nøglen til Claude og indstillingerne ligger i %LOCALAPPDATA%. Linjerne er her, hvis STIFINDER_DATA en dag peger herind.
+noegle.bin*
+indstillinger.json*
