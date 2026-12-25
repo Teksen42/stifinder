@@ -66,6 +66,14 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         var extensions = new HashSet<string>(StringComparer.Ordinal);
         ReadWords(tokens, question, mapped, groups, kinds, extensions, ref folder);
 
+        // "Filer jeg har ændret i dag" is all of them from today. No name says that it was changed.
+        var hasFilters = kinds.Count > 0 || extensions.Count > 0 || folder is not null || time.Period != default || size.Min is not null || size.Max is not null || sort != SortOrder.Relevance;
+        if (hasFilters && groups.TrueForAll(group => SoftWords.IsAction(group.Alternatives[0].Text)))
+        {
+            groups.Clear();
+            folder ??= Downloaded().IsMatch(text) ? "Downloads" : null;
+        }
+
         var query = new SearchQuery(
             question,
             Distinct(groups),
@@ -687,6 +695,9 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 
     [GeneratedRegex(@"^\W*(?:hvor (?:er|ligger|laa|har jeg|gemmer jeg|finder jeg|lagde jeg)(?: jeg)? (?:gemt |lagt |lige |nu )*(?:alle|mine|vores)|where (?:are|did i (?:put|save) (?:all|my)|do i (?:keep|have) (?:all|my)))\b", RegexOptions.CultureInvariant)]
     private static partial Regex WhereAll();
+
+    [GeneratedRegex(@"\b(?:hentede|hentet|downloadede|downloadet|downloaded)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Downloaded();
 
     [GeneratedRegex(@"\G[. ]+(?<w>[\p{L}\p{N}]+)", RegexOptions.CultureInvariant)]
     private static partial Regex NextWord();

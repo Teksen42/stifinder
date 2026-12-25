@@ -52,6 +52,7 @@ internal sealed class Ranking : IDisposable
     private bool[]? _allowedFolders;
     private bool _wantsCode;
     private bool _asksForProject;
+    private bool _asksForOld;
     private Evidence? _key;
     private long[]? _folderSizes;
 
@@ -151,6 +152,7 @@ internal sealed class Ranking : IDisposable
             return RankByFilters(limit);
         }
 
+        _asksForOld = groups.Exists(group => SoftWords.AsksForOld(group.Alternatives.Count > 0 ? group.Alternatives[0].Text : ""));
         _asksForProject = groups.Exists(group => group.IsProject);
         foreach (var group in groups)
         {
@@ -286,15 +288,25 @@ internal sealed class Ranking : IDisposable
 
         // "server" may be cut down to "serv", which must not lead to "service". But "sort" for "sortering" is a word.
         var isShortStem = term.Text.Length < 5 && term.Text.Length < typed.Length && typed.StartsWith(term.Text, StringComparison.Ordinal) && !DanishWords.IsKnown(term.Text);
+        var isShort = term.Text.Length < 5 && !typed.StartsWith(term.Text, StringComparison.Ordinal);
         var best = 0.0;
         foreach (var (word, quality) in FindWords(term.Text, isShortStem))
         {
+            if (isShort && quality < WordMatch.Exact && IsAnotherWord(term.Text, _names.Word(word).ToString()))
+            {
+                continue;
+            }
+
             best = Math.Max(best, quality);
             Mark(evidence, word, quality * term.Weight);
         }
 
         return best;
     }
+
+    /// <summary>"Bill" is also a faktura, but it has nothing to do with "billeder", and "rent" not with "rente". A "skattekort" is about skat.</summary>
+    private static bool IsAnotherWord(string term, string word) =>
+        DanishWords.KnownBase(word) is { } known && known != term && DanishWords.SplitCompound(known) is var parts && parts?.Modifier != term && parts?.Head != term;
 
     private void Mark(Evidence evidence, int word, double value)
     {
@@ -960,6 +972,7 @@ internal sealed class Ranking : IDisposable
         var demands = evidences.Count(evidence => evidence.IsDemand);
         _key = FindKey();
         var scores = new double[_count];
+        var excused = _query.Sort == SortOrder.Relevance ? null : new bool[_count];
         for (var i = 0; i < _count; i++)
         {
             Breathe(i);
@@ -974,6 +987,11 @@ internal sealed class Ranking : IDisposable
                 if (match <= 0 && evidence.IsDemand && IsExcused(evidence, i))
                 {
                     sum += Excused * evidence.Weight;
+                    if (excused is not null)
+                    {
+                        excused[i] = true; // "min første lønseddel fra novafikt" is not an older one from somewhere else
+                    }
+
                     continue;
                 }
 
@@ -1020,7 +1038,7 @@ internal sealed class Ranking : IDisposable
         {
             if (scores[i] > 0)
             {
-                (_query.Sort == SortOrder.Relevance || scores[i] >= good ? ranked : rest).Add(new Ranked(i, scores[i], SortKey(_names.Entries[i]), relaxed));
+                (excused is null || (scores[i] >= good && !excused[i]) ? ranked : rest).Add(new Ranked(i, scores[i], SortKey(_names.Entries[i]), relaxed));
             }
         }
 
@@ -1120,8 +1138,9 @@ internal sealed class Ranking : IDisposable
         }
 
         var age = Math.Max(0, (_now - entry.ModifiedUtc).TotalDays);
+        var fresh = Math.Exp(-age / 365);
         var covered = Math.Min(1, inName / _names.Documents[i].PartCount);
-        return value * (1 + (0.06 * Math.Exp(-age / 365))) * (1 + (0.12 * covered));
+        return value * (1 + (0.06 * (_asksForOld ? 1 - fresh : fresh))) * (1 + (0.12 * covered));
     }
 
     /// <summary>"x (1).pdf" goes right after "x.pdf" when both fit the question about equally well.</summary>

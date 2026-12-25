@@ -19,7 +19,7 @@ internal static class SoftWords
     /// <summary>Verbs in the form that ends in "e". The other forms are made from it.</summary>
     private const string DanishVerbs = """
         acceptere afbestille afhente aflevere aflyse afmelde afslutte afvise anbefale anmelde anskaffe ansætte ansøge anvende arrangere bede begynde behandle beholde bekræfte beregne
-        beskrive bestille bestå besvare besøge betale betyde blande bortkomme booke bygge dele deltage diskutere downloade dumpe dække eje ændre erstatte flytte foreslå forberede forhandle
+        beskrive bestille bestå besvare besøge betale betyde blande bortkomme booke bygge dele deltage diskutere downloade dumpe dække eje ændre edite erstatte flytte foreslå forberede forhandle
         forklare forlænge forny forstå fortryde fortsætte fortælle frakende fylde følge gennemføre gentage glemme godkende gælde hedde holde huske håndtere håbe høre
         hæfte hænge hæve ide indbetale indgive indgå indhente indkalde indlevere indmelde indrykke indsende indskrive indsætte informere installere invitere justere kaste kende kigge klare klippe
         koble komplettere kontrollere kopiere kræve kvittere købe levere lede ligne logge låne læse løse medbringe mene miste modtage nulstille nægte nævne oplyse opdatere opdage opkræve oprette opsige opstille
@@ -34,18 +34,18 @@ internal static class SoftWords
         købte købt solgte solgt vidste vidst ved spurgte spurgt bedt hjælpe hjælper hjalp hjulpet vandt vundet valgte valgt satte sat gjaldt trak trukket drak drikke drikker sov sad fandt lærte lært læste læst holdt
         bestod bestået foreslog forstod forstået indgik indgået indgår består forstår traf truffet talte talt tænkte tænkt solgt underskriver indskrev udskrev fulgte fulgt løste løst tabte tabt mødtes mødes nåede nået når
         pay pays paid paying buy buys bought buying sell sells sold selling send sending sends sign signing renew renewing fill submit submitting submitted print printing printed read reading apply applying applied cancel
-        cancelled canceled cancelling know knows knew remember forget forgot learn check checked checking move moved moving help call called ask asked choose chose use used using talk tell told say said keep kept put start
+        cancelled canceled cancelling edit edited editing change changed opened know knows knew remember forget forgot learn check checked checking move moved moving help call called ask asked choose chose use used using talk tell told say said keep kept put start
         started finish finished bring bringing take took taking hand upload download downloading order ordered return returned repair fix fixed book booked hold deal deliver covers cover covering
         """;
 
     private const string EditionWords = """
         endelig endelige final færdig færdige gammel gamle old kladde kladden udkast udkastet draft underskrevet underskrevne signed original originale kopi kopien copy scan scannet scanning
-        ny nye nyt new vigtig vigtige vigtigt important
+        version versionen versioner udgave udgaven edition ny nye nyt new vigtig vigtige vigtigt important
         """;
 
     private const string FormWords = """
         note noter noterne notes notat notater notatet brev brevet breve brevene letter letters besked beskeden beskeder message skema skemaet blanket blanketten formular formularen form skrivelse skrivelsen
-        oversigt oversigten liste listen lister list overview oplysning oplysninger oplysningerne information info papir papiret paper papers udskrift udskriften
+        oversigt oversigten liste listen lister list overview oplysning oplysninger oplysningerne information info papir papiret paper papers udskrift udskriften materiale materialer materialet materialerne
         """;
 
     private static readonly Dictionary<string, double> Weights = Build();
@@ -126,6 +126,12 @@ internal static class SoftWords
     }
 
     public const double ActionWeight = Action;
+
+    /// <summary>True for a word that only says what was done: "ændret", "redigerede".</summary>
+    public static bool IsAction(string word) => Weights.TryGetValue(word, out var weight) && weight == Action;
+
+    /// <summary>True for a word that asks for an old one, where otherwise a new one is more likely.</summary>
+    public static bool AsksForOld(string word) => word is "gammel" or "gamle" or "gammelt" or "old" or "tidligere" or "forrige" or "previous";
 
     private static readonly HashSet<string> Modals = new("skal skulle kan kunne vil ville maa maatte boer burde at".Split(' '), StringComparer.Ordinal);
 

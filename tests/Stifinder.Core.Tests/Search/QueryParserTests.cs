@@ -326,6 +326,65 @@ public class QueryParserTests
             : TimeZoneInfo.ConvertTimeToUtc(DateTime.Parse(text, System.Globalization.CultureInfo.InvariantCulture), Copenhagen);
     }
 
+    // It is Friday 20 November 2026.
+    [Theory]
+    [InlineData("filer fra juli 2026", "2026-07-01", "2026-08-01")] // and not from jul 2026
+    [InlineData("dokumenter fra juli 2025", "2025-07-01", "2025-08-01")]
+    [InlineData("files from july 2025", "2025-07-01", "2025-08-01")]
+    [InlineData("filer fra jul 2025", "2025-12-20", "2026-01-03")]
+    [InlineData("billeder fra sommeren 2025", "2025-06-01", "2025-09-01")]
+    [InlineData("filer fra efteråret 2024", "2024-09-01", "2024-12-01")]
+    [InlineData("pictures from summer 2025", "2025-06-01", "2025-09-01")]
+    [InlineData("sidste måneds filer", "2026-10-01", "2026-11-01")]
+    [InlineData("sidste uges filer", "2026-11-09", "2026-11-16")]
+    [InlineData("last week's files", "2026-11-09", "2026-11-16")]
+    [InlineData("sidste års billeder", "2025-01-01", "2026-01-01")]
+    [InlineData("filer fra i weekenden", "2026-11-14", "2026-11-16")]
+    [InlineData("filer fra sidste weekend", "2026-11-14", "2026-11-16")]
+    [InlineData("billeder jeg tog i sidste weekend", "2026-11-14", "2026-11-16")]
+    [InlineData("files from last weekend", "2026-11-14", "2026-11-16")]
+    [InlineData("filer fra sidste december", "2025-12-01", "2026-01-01")]
+    [InlineData("filer fra sidste november", "2025-11-01", "2025-12-01")] // not this one
+    [InlineData("filer jeg har ændret i dag", "2026-11-20", "2026-11-21")]
+    [InlineData("hvad redigerede jeg i går", "2026-11-19", "2026-11-20")]
+    [InlineData("files i edited yesterday", "2026-11-19", "2026-11-20")]
+    [InlineData("filer fra tidligere i dag", "2026-11-20", "2026-11-21")]
+    [InlineData("filer jeg gemte forleden", "2026-11-06", "2026-11-21")]
+    public void More_ways_to_say_when(string question, string from, string to)
+    {
+        var query = Parse(question);
+
+        Assert.Equal(Utc(DateOnly.Parse(from, System.Globalization.CultureInfo.InvariantCulture)), query.FromUtc);
+        Assert.Equal(Utc(DateOnly.Parse(to, System.Globalization.CultureInfo.InvariantCulture)), query.ToUtc);
+        Assert.Empty(query.Groups);
+    }
+
+    [Theory]
+    [InlineData("min første lønseddel", SortOrder.Oldest)]
+    [InlineData("my very first payslip", SortOrder.Oldest)]
+    [InlineData("min første semesteropgave", SortOrder.Oldest)]
+    [InlineData("mit første semester", SortOrder.Relevance)] // that is number one
+    [InlineData("sidste nye rapport", SortOrder.Newest)]
+    [InlineData("filer jeg har åbnet for nylig", SortOrder.Newest)]
+    [InlineData("recent files", SortOrder.Newest)]
+    public void First_and_last_are_an_order(string question, SortOrder expected) => Assert.Equal(expected, Parse(question).Sort);
+
+    [Theory]
+    [InlineData("det sidste jeg hentede", "Downloads")]
+    [InlineData("hvad downloadede jeg i tirsdags", "Downloads")]
+    [InlineData("pdf'er hentet i sidste uge", "Downloads")]
+    [InlineData("files i downloaded yesterday", "Downloads")]
+    [InlineData("kontrakten jeg hentede i går", null)] // it may have been moved since
+    public void What_was_downloaded_is_in_downloads(string question, string? folder) => Assert.Equal(folder, Parse(question).FolderHint);
+
+    [Fact]
+    public void What_was_done_only_counts_when_there_is_something_else_to_find()
+    {
+        Assert.Equal(["ændret", "rapport"], Labels(Parse("ændret rapport")));
+        Assert.Equal(["ændret"], Labels(Parse("ændret")));
+        Assert.Empty(Parse("pdf'er jeg har ændret").Groups);
+    }
+
     [Theory]
     [InlineData("nyeste pdf", SortOrder.Newest)]
     [InlineData("den seneste pdf", SortOrder.Newest)]

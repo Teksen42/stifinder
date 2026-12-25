@@ -524,6 +524,28 @@ public class SearchEngineTests
     public void A_folder_that_is_named_after_something_else_says_why_it_fits() =>
         Assert.Equal("Filerne i mappen passer", Search(Folders(), "mappen med mine lønsedler").Hits[0].Reason);
 
+    [Fact]
+    public void A_short_english_word_does_not_begin_a_danish_one()
+    {
+        var files = new FakeFiles().Add("Billeder").Add("Billet til koncert.pdf").Add("Rente.xlsx").Add("bill_june.pdf").Add("rent.txt");
+
+        Assert.Equal(["bill_june.pdf"], Names(Search(files, "faktura")));
+        Assert.Equal(["rent.txt"], Names(Search(files, "husleje")));
+    }
+
+    [Fact]
+    public void A_short_word_still_begins_its_own_compounds() =>
+        Assert.Equal(["Skattekort.pdf"], Names(Search(new FakeFiles().Add("Skattekort.pdf").Add("Andet.pdf"), "tax")));
+
+    [Fact]
+    public void Old_leans_towards_the_oldest()
+    {
+        var files = new FakeFiles().Add("CV 2.docx", "2026-11-01").Add("CV 1.docx", "2024-01-01").Add("CV 3.docx", "2026-11-02").Add("Andet.docx");
+
+        Assert.Equal("CV 1.docx", Names(Search(files, "mit gamle cv"))[0]);
+        Assert.Equal("CV 3.docx", Names(Search(files, "mit cv"))[0]);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)
