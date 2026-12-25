@@ -28,13 +28,11 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FolderName), nameof(FolderText), nameof(HasFolder))]
+    [NotifyPropertyChangedFor(nameof(FolderText), nameof(HasFolder))]
     [NotifyCanExecuteChangedFor(nameof(PlanAgainCommand))]
     public partial string? Folder { get; private set; }
 
     public bool HasFolder => Folder is not null;
-
-    public string FolderName => Folder is null ? "" : Path.GetFileName(Folder) is { Length: > 0 } name ? name : Folder;
 
     public string FolderText => Folder is null ? "" : _host.FriendlyPath(Folder);
 

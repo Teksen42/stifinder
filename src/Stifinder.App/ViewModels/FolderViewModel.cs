@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Stifinder.App.Files;
-using Stifinder.App.Navigation;
 using Stifinder.App.Text;
 
 namespace Stifinder.App.ViewModels;

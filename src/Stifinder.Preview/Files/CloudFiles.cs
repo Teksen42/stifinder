@@ -17,14 +17,4 @@ internal sealed class CloudOnlyException : IOException
         : base("Filen ligger kun i OneDrive.")
     {
     }
-
-    public CloudOnlyException(string message)
-        : base(message)
-    {
-    }
-
-    public CloudOnlyException(string message, Exception inner)
-        : base(message, inner)
-    {
-    }
 }

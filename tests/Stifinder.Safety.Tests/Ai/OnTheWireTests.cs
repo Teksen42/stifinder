@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.Json;
 using Stifinder.Core.Ai;
-using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
 using Stifinder.Safety.Tests.Cpr;
 using Stifinder.Safety.Tests.Subjects;

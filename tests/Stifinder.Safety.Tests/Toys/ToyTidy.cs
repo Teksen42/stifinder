@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Stifinder.Core;
 using Stifinder.Core.Model;
-using Stifinder.Core.Settings;
 using Stifinder.Fixtures;
 
 namespace Stifinder.Safety.Tests.Toys;

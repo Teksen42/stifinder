@@ -82,7 +82,7 @@ internal sealed class DemoWorld : IFolderSource, IDesktopFiles
         _ => PathKind.File,
     };
 
-    public IReadOnlyList<DriveItem> Drives() => [new("Windows (C:)", @"C:\", 511_000_000_000, 163_000_000_000)];
+    public IReadOnlyList<DriveItem> Drives() => [new("Windows (C:)", @"C:\", 163_000_000_000)];
 
     public IDisposable Watch(string folder, Action changed)
     {

@@ -1,5 +1,4 @@
 using Stifinder.App.Demo;
-using Stifinder.App.Files;
 using Stifinder.App.Platform;
 using Stifinder.App.Shell;
 using Stifinder.App.ViewModels;

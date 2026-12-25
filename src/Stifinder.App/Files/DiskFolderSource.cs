@@ -38,7 +38,7 @@ internal sealed class DiskFolderSource : IFolderSource
                 {
                     var letter = drive.Name.TrimEnd('\\');
                     var label = string.IsNullOrWhiteSpace(drive.VolumeLabel) ? (drive.DriveType == DriveType.Removable ? "USB-drev" : "Disk") : drive.VolumeLabel;
-                    drives.Add(new($"{label} ({letter})", drive.Name, drive.TotalSize, drive.AvailableFreeSpace));
+                    drives.Add(new($"{label} ({letter})", drive.Name, drive.AvailableFreeSpace));
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)

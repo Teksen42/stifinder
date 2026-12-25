@@ -10,8 +10,6 @@ internal sealed class PathProbe(string root, ScanRules rules)
 
     private readonly record struct FolderFacts(bool IsIncluded, bool HasProjectFile, bool InProject);
 
-    public string Root => root;
-
     /// <summary>Quick answer from the name alone, before anything is looked up on the disk.</summary>
     public static bool IsInToolFolder(string path, string root)
     {
