@@ -79,6 +79,13 @@ try {
         Remove-Autostart
         Write-Ok 'Starter ikke længere med Windows'
     }
+    if (Get-AppxPackage -Name 'Stifinder.FoersteMenu') {
+        Invoke-Trin 'fjerne "Åbn i IntelliJ" fra den første højreklikmenu (kræver administrator)' {
+            & (Join-Path $PSHOME 'powershell.exe') -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'foerste-menu\foerste-menu.ps1') -Fjern
+            if ($LASTEXITCODE -ne 0) { throw 'Linjen i den første højreklikmenu kunne ikke fjernes. Kør Afinstaller.cmd igen.' }
+        }
+    }
+
     foreach ($genvej in @(Get-VoresGenveje $Program)) {
         Invoke-Trin "fjerne genvejen $genvej" { Remove-Item -LiteralPath $genvej -Force }
     }

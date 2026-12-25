@@ -131,6 +131,41 @@ function Test-VoresMappe([string]$Mappe) {
     return @(Get-ChildItem -LiteralPath $Mappe -Force).Count -eq 0
 }
 
+function Find-Dotnet {
+    $hentes = 'Hent ".NET 10 SDK" (x64) på https://dotnet.microsoft.com/download/dotnet/10.0, installér den, og prøv igen.'
+    $fundet = Get-Command 'dotnet.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $dotnet = if ($fundet) { $fundet.Source } else { Join-Path $env:ProgramFiles 'dotnet\dotnet.exe' }
+    if (-not (Test-Path -LiteralPath $dotnet)) { throw "Stifinder skal bygges med .NET 10 SDK, og den er ikke på computeren. $hentes" }
+
+    $sdk = @(& $dotnet --list-sdks | Where-Object { $_ -match '^10\.' } | Select-Object -Last 1)
+    if ($sdk.Count -eq 0) { throw "Der er .NET på computeren, men ikke .NET 10 SDK. $hentes" }
+
+    Write-Ok ".NET SDK $(($sdk[0] -split ' ')[0])"
+    return $dotnet
+}
+
+function Publish-Projekt([string]$Dotnet, [string]$Projektfil, [string]$Mappe, [string[]]$Ekstra) {
+    # Visual Studio and others can leave these behind, and they would build something else than asked for.
+    foreach ($navn in 'Configuration', 'Platform', 'OutDir', 'OutputPath') {
+        Remove-Item -LiteralPath "Env:$navn" -ErrorAction SilentlyContinue
+    }
+
+    $argumenter = @(
+        'publish', $Projektfil,
+        '--configuration', 'Release',
+        '--runtime', 'win-x64',
+        '--self-contained', 'false',
+        '--output', $Mappe,
+        '-nologo') + @($Ekstra)
+    $udskrift = @(& $Dotnet @argumenter)
+    if ($LASTEXITCODE -ne 0) {
+        $log = Join-Path $env:TEMP 'stifinder-installation.log'
+        [IO.File]::WriteAllLines($log, [string[]]$udskrift)
+        $udskrift | Where-Object { $_ -match 'error' } | Select-Object -Unique -First 8 | ForEach-Object { Write-Host "    $_" }
+        throw "Det kunne ikke bygges. Hele forklaringen ligger i $log"
+    }
+}
+
 function Write-Fejl($Fejl) {
     Write-Host ''
     Write-Host '  Det lykkedes ikke.' -ForegroundColor Red

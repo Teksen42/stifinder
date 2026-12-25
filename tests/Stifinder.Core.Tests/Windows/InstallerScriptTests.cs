@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Xml.Linq;
 using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Tests.Windows;
@@ -13,22 +14,48 @@ public sealed class InstallerScriptTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    [Theory]
-    [InlineData("faelles.ps1")]
-    [InlineData("installer.ps1")]
-    [InlineData("afinstaller.ps1")]
-    public void The_scripts_have_the_mark_that_makes_powershell_read_danish_letters(string script)
+    [Fact]
+    public void The_scripts_have_the_mark_that_makes_powershell_read_danish_letters()
     {
-        Assert.Equal([0xEF, 0xBB, 0xBF], File.ReadAllBytes(Path.Combine(Root, "installer", script)).Take(3));
+        var scripts = Directory.GetFiles(Path.Combine(Root, "installer"), "*.ps1", SearchOption.AllDirectories);
+
+        Assert.Equal(5, scripts.Length);
+        Assert.All(scripts, script => Assert.Equal([0xEF, 0xBB, 0xBF], File.ReadAllBytes(script).Take(3)));
     }
 
     /// <summary>cmd.exe reads the files in an old code page, so they must stick to plain letters.</summary>
-    [Theory]
-    [InlineData("Installer.cmd")]
-    [InlineData("Afinstaller.cmd")]
-    public void The_files_to_double_click_are_plain_ascii(string file)
+    [Fact]
+    public void The_files_to_double_click_are_plain_ascii()
     {
-        Assert.All(File.ReadAllBytes(Path.Combine(Root, file)), letter => Assert.InRange(letter, 0, 127));
+        string[] files = [.. Directory.GetFiles(Root, "*.cmd"), .. Directory.GetFiles(Path.Combine(Root, "installer"), "*.cmd", SearchOption.AllDirectories)];
+
+        Assert.Equal(4, files.Length);
+        Assert.All(files, file => Assert.All(File.ReadAllBytes(file), letter => Assert.InRange(letter, 0, 127)));
+    }
+
+    /// <summary>The optional package names the class by number, and reads the program's own menu entries.</summary>
+    [Fact]
+    public void The_package_for_the_first_menu_fits_the_program()
+    {
+        var folder = Path.Combine(Root, "installer", "foerste-menu");
+        var code = File.ReadAllText(Path.Combine(folder, "menu", "OpenInIntelliJ.cs"));
+        var manifest = XDocument.Load(Path.Combine(folder, "pakke", "AppxManifest.xml"));
+        var id = code.Split("ClassId = \"")[1].Split('"')[0];
+
+        Assert.All(manifest.Descendants().Attributes("Clsid"), attribute => Assert.Equal(id, attribute.Value));
+        Assert.Equal(id, Assert.Single(manifest.Descendants(), element => element.Name.LocalName == "Class").Attribute("Id")!.Value);
+        Assert.Contains($"\"{ShellMenu.Verbs[1]}\"", code, StringComparison.Ordinal);
+        Assert.Contains($"\"{ShellMenu.Verbs[2]}\"", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_dry_run_of_the_first_menu_does_nothing()
+    {
+        var (code, output) = await Run(Path.Combine("foerste-menu", "foerste-menu.ps1"), "-Proev", "-Maalmappe", _temp.Combine("menu"));
+
+        Assert.Equal(0, code);
+        Assert.Contains("Intet er ændret.", output, StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFileSystemEntries(_temp.Path));
     }
 
     /// <summary>The uninstaller cleans up by itself when the program is gone, and then needs the same names.</summary>

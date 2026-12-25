@@ -103,6 +103,27 @@ public sealed class ShellFileOperationTests : IDisposable
     }
 
     [Fact]
+    public void Long_paths_can_be_copied()
+    {
+        var deep = _temp.Path;
+        while (deep.Length < 320)
+        {
+            deep = Path.Combine(deep, new string('m', 60));
+        }
+
+        Directory.CreateDirectory(deep);
+        var file = Path.Combine(deep, "a.txt");
+        File.WriteAllText(file, "langt nede");
+        var target = Directory.CreateDirectory(_temp.Combine("mål")).FullName;
+
+        _shell.Run(new(FileOperation.Copy, [file], target, Silent: true));
+        _shell.Run(new(FileOperation.Copy, [_temp.Write("b.txt", "op")], deep, Silent: true));
+
+        Assert.Equal("langt nede", File.ReadAllText(_temp.Combine(@"mål\a.txt")));
+        Assert.Equal("op", File.ReadAllText(Path.Combine(deep, "b.txt")));
+    }
+
+    [Fact]
     public void An_item_that_is_gone_is_an_error_and_not_a_crash()
     {
         Assert.ThrowsAny<IOException>(() => _shell.Run(new(FileOperation.Copy, [_temp.Combine("væk.txt")], _temp.Path, Silent: true)));
