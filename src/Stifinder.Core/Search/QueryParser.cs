@@ -28,7 +28,16 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         ["niende"] = "9", ["ninth"] = "9", ["tiende"] = "10", ["tenth"] = "10",
     };
 
+    private static readonly Lazy<SearchQuery> FirstQuestion = new(() =>
+        new QueryParser(TimeZoneInfo.Utc).Parse("find min gamle elregning fra marts sidste år i mappen papirer", new DateTime(2026, 1, 1)));
+
     private readonly TimeZoneInfo _zone = zone ?? TimeZoneInfo.Local;
+
+    /// <summary>
+    /// The first question a program reads takes a fifth of a second, because the word lists and all the patterns are made
+    /// ready. Call this from a background thread, for example while the index is loaded, and the user does not wait for it.
+    /// </summary>
+    public static void Prepare() => _ = FirstQuestion.Value;
 
     public SearchQuery Parse(string question, DateTime nowLocal)
     {
