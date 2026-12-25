@@ -6,6 +6,7 @@ using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
 using Stifinder.App.Views;
 using Stifinder.Core.Model;
+using Stifinder.Core.Windows;
 using Stifinder.Core.Settings;
 
 namespace Stifinder.App;
@@ -96,7 +97,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         _main = new MainViewModel(_parts, this, action => Dispatcher.InvokeAsync(action));
         _window = new MainWindow(_main, _parts.State);
         _window.HideRequested += (_, _) => OnWindowClosed();
-        _instance.Received += (_, arguments) => Dispatcher.InvokeAsync(() => OnSecondStart(CommandLine.Parse(arguments)));
+        _instance.Received += (_, arguments) => Dispatcher.InvokeAsync(() => OnSecondStart(StartArgumentsParser.Parse([.. arguments])));
         _instance.Listen();
         SessionEnding += (_, _) => Quit();
 #if DEBUG
@@ -121,6 +122,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         }
 #endif
         await StartIndexAsync(_parts.Services.Index);
+        await RefreshMenuAsync(_parts.Services.ShellMenu);
     }
 
     private static async Task StartIndexAsync(IIndexControl index)
@@ -132,6 +134,19 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         catch (Exception e)
         {
             Log.Error("Indekset", e);
+        }
+    }
+
+    /// <summary>An editor may have been installed, moved or removed since last time. Does nothing when the menu is not installed.</summary>
+    private static async Task RefreshMenuAsync(IShellMenu menu)
+    {
+        try
+        {
+            await Task.Run(() => (menu as ShellMenu)?.Refresh());
+        }
+        catch (Exception e)
+        {
+            Log.Error("Højreklikmenuen", e);
         }
     }
 
@@ -178,6 +193,9 @@ internal sealed partial class App : Application, IAppShell, IDisposable
             {
                 Log.Error("Lukning af indekset", e);
             }
+
+            (_parts.Services.Tidy as IDisposable)?.Dispose();
+            (_parts.Services.Assistant as IDisposable)?.Dispose();
         }
 
         Shutdown();

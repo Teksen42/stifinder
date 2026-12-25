@@ -3,8 +3,13 @@ using Stifinder.App.Files;
 using Stifinder.App.Platform;
 using Stifinder.App.Shell;
 using Stifinder.Core;
+using Stifinder.Core.Ai;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
+using Stifinder.Core.Search;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Tidy;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.App;
 
@@ -25,8 +30,8 @@ internal static class Composition
             LoadState(paths));
     }
 
-    /// <summary>Only the editors, for "--editor", which ends without a window. Put <c>new Editors()</c> in here.</summary>
-    public static IEditors CreateEditors() => throw new InvalidOperationException("Denne udgave af Stifinder kan ikke åbne editorer endnu.");
+    /// <summary>Only the editors, for "--editor", which ends without a window.</summary>
+    public static IEditors CreateEditors() => new Editors();
 
     /// <param name="tell">Shows a message in the window. The demo says what it would have opened.</param>
     public static AppParts CreateDemo(Action<string> tell)
@@ -68,21 +73,47 @@ internal static class Composition
         return new(services, world, new DemoClipboard(), new FileIcons(filesExist: false), DemoWorld.KnownFolders, LoadState(paths));
     }
 
-    /// <summary>
-    /// The real implementations are written in branches of their own and are put in here when they are merged:
-    /// <code>
-    /// var index = new FileIndexer(paths, settings);
-    /// var keys = new KeyStore(paths);
-    /// var assistant = new ClaudeAssistant(keys, settings);
-    /// var files = new DesktopFiles();
-    /// return new AppServices(
-    ///     paths, settings, index, new SmartSearch(...), new TidyService(...), assistant, keys, new Editors(),
-    ///     new Projects(index), files, new ShellActions(), new ShellMenu(), new Autostart());
-    /// </code>
-    /// The window calls <c>Index.StartAsync</c> itself, after it is shown.
-    /// </summary>
-    private static AppServices CreateRealServices(AppPaths paths, SettingsStore settings) => throw new NotImplementedException(
-        $"Composition.CreateRealServices mangler de rigtige dele ({paths.Root}, {settings}). Start med --demo indtil da.");
+    private static AppServices CreateRealServices(AppPaths paths, SettingsStore store)
+    {
+        // Asked for on every search and by the index all the time, so the file is only read once.
+        var current = store.Load();
+        store.Saved += (_, saved) => current = saved;
+        AppSettings Settings() => current;
+
+        var index = new FileIndexer(paths, Settings);
+        var keys = new KeyStore(paths);
+        var assistant = new ClaudeAssistant(keys, Settings);
+        var files = new DesktopFiles();
+        var editors = new Editors();
+        var engine = new SearchEngine(index);
+        PrepareWhenLoaded(index, engine);
+        return new(
+            paths,
+            store,
+            index,
+            new SmartSearch(engine, new QueryParser(), index, assistant, Settings),
+            new TidyService(paths, files, assistant, Settings),
+            assistant,
+            keys,
+            editors,
+            new Projects(index),
+            files,
+            new ShellActions(),
+            new ShellMenu(editors),
+            new Autostart());
+    }
+
+    /// <summary>The first search works through every name, which takes about a second. Do it before it is asked for.</summary>
+    private static void PrepareWhenLoaded(FileIndexer index, SearchEngine engine)
+    {
+        void Prepare(object? sender, EventArgs e)
+        {
+            index.Changed -= Prepare;
+            engine.Prepare();
+        }
+
+        index.Changed += Prepare;
+    }
 
     /// <summary>GitHub Desktop and Visual Studio have a usual place for code. It is shown when it is there.</summary>
     private static IReadOnlyList<KnownFolder> WithGitHub(IReadOnlyList<KnownFolder> folders)

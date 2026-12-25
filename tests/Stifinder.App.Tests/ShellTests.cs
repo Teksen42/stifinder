@@ -7,30 +7,6 @@ namespace Stifinder.App.Tests;
 
 public sealed class ShellTests
 {
-    [Theory]
-    [InlineData("", StartMode.Window, null)]
-    [InlineData(@"C:\Kode", StartMode.Window, @"C:\Kode")]
-    [InlineData("C:\"", StartMode.Window, @"C:\")]
-    [InlineData("--baggrund", StartMode.Background, null)]
-    [InlineData(@"--vis|C:\Kode\a.txt", StartMode.ShowItem, @"C:\Kode\a.txt")]
-    [InlineData(@"--ryd-op|C:\Kode", StartMode.Tidy, @"C:\Kode")]
-    [InlineData("--vis", StartMode.Window, null)]
-    [InlineData("--ukendt", StartMode.Window, null)]
-    public void Start_arguments_are_understood(string line, StartMode mode, string? path)
-    {
-        var arguments = CommandLine.Parse(line.Split('|', StringSplitOptions.RemoveEmptyEntries));
-
-        Assert.Equal((mode, path, false), (arguments.Mode, arguments.Path, arguments.Demo));
-    }
-
-    [Fact]
-    public void The_editor_and_the_demo_can_be_asked_for()
-    {
-        Assert.Equal(new StartArguments(StartMode.Editor, @"C:\Kode med mellemrum", "vscode"), CommandLine.Parse(["--editor", "vscode", @"C:\Kode med mellemrum"]));
-        Assert.Equal(new StartArguments(StartMode.Window, Demo: true), CommandLine.Parse(["--demo"]));
-        Assert.Equal(new StartArguments(StartMode.Background, Demo: true), CommandLine.Parse(["--demo", "--baggrund"]));
-    }
-
     [Fact]
     public void Every_hotkey_on_offer_can_be_read()
     {

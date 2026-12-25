@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Stifinder.App.Shell;
 using Stifinder.Core.Model;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.App;
 
@@ -12,7 +13,12 @@ internal static class Program
 #if DEBUG
         args = Debugging.Outside.TakeArguments(Debugging.Pictures.TakeArguments(args));
 #endif
-        var arguments = CommandLine.Parse(args);
+        if (StartArgumentsParser.ParseInstallerCommand(args) is { } command)
+        {
+            return InstallerCommands.Run(command, new ShellMenu(new Editors()), new Autostart(), Environment.ProcessPath!);
+        }
+
+        var arguments = StartArgumentsParser.Parse(args);
         return arguments.Mode == StartMode.Editor ? OpenEditor(arguments) : RunWindow(arguments, args);
     }
 
