@@ -613,7 +613,7 @@ public sealed class TidyService : ITidyService, IDisposable
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     open = true;
-                    messages.Add(new TidyFailure(entry.To, TidyMessages.Explain(e, entry.To, "Filen kunne ikke flyttes tilbage.")));
+                    messages.Add(new TidyFailure(entry.To, TidyMessages.Explain(e, entry.To, "Filen kunne ikke flyttes tilbage. Prøv at fortryde igen om lidt.")));
                 }
             }
 

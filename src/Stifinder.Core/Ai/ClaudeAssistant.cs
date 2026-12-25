@@ -284,7 +284,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
     {
         AssistantException known => known,
         AnthropicApiException e when IsAboutMoney(e) =>
-            new AssistantException(AssistantError.NoCredit, "Der er ikke flere penge på din konto hos Anthropic, eller grænsen for forbrug er nået."),
+            new AssistantException(AssistantError.NoCredit, "Der er ikke flere penge på din konto hos Anthropic, eller grænsen for forbrug er nået. Se din konto på console.anthropic.com."),
         AnthropicUnauthorizedException => new AssistantException(AssistantError.InvalidKey, "Nøglen til Claude virker ikke. Sæt en ny ind under Indstillinger."),
         AnthropicForbiddenException => new AssistantException(AssistantError.InvalidKey, "Nøglen til Claude har ikke lov til det her. Lav en ny, og sæt den ind under Indstillinger."),
         AnthropicRateLimitException => new AssistantException(AssistantError.RateLimited, "Du har spurgt Claude for mange gange på kort tid. Vent et minut, og prøv igen."),
@@ -292,9 +292,9 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
         Anthropic5xxException => new AssistantException(AssistantError.Other, "Claude har travlt lige nu. Prøv igen om lidt."),
         AnthropicApiException e => new AssistantException(AssistantError.Other, $"Claude kunne ikke svare (fejl {(int)e.StatusCode}). Prøv igen om lidt."),
         OperationCanceledException => new AssistantException(AssistantError.Offline, "Claude svarede ikke i tide. Prøv igen om lidt."),
-        AnthropicIOException or HttpRequestException or IOException => new AssistantException(AssistantError.Offline, "Der er ingen forbindelse til Claude."),
+        AnthropicIOException or HttpRequestException or IOException => new AssistantException(AssistantError.Offline, "Der er ingen forbindelse til Claude. Se, om der er internet, og prøv igen."),
         AnthropicException or JsonException => BadAnswer(),
-        _ => new AssistantException(AssistantError.Other, "Der gik noget galt i samtalen med Claude."),
+        _ => new AssistantException(AssistantError.Other, "Claude kunne ikke svare. Prøv igen om lidt."),
     };
 
     /// <summary>
@@ -333,7 +333,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
         }
     }
 
-    private static AssistantException BadAnswer() => new(AssistantError.BadAnswer, "Claudes svar kunne ikke læses.");
+    private static AssistantException BadAnswer() => new(AssistantError.BadAnswer, "Claudes svar kunne ikke læses. Prøv igen om lidt.");
 
     /// <summary>The saved key first.</summary>
     private string? Key()

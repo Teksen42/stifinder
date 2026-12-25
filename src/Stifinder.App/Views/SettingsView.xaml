@@ -53,7 +53,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource Ink2}" Text="{Binding KeyHint}" VerticalAlignment="Center" />
                                 <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Prøv nøglen" Command="{Binding TestKeyCommand}" />
-                                <Button Grid.Column="2" Style="{StaticResource GlassButton}" Content="Fjern" Command="{Binding RemoveKeyCommand}" Margin="8,0,0,0" />
+                                <Button Grid.Column="2" Style="{StaticResource GlassButton}" Content="Fjern" AutomationProperties.Name="Fjern nøglen" Command="{Binding RemoveKeyCommand}" Margin="8,0,0,0" />
                             </Grid>
                             <Grid Visibility="{Binding HasKey, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}">
                                 <Grid.ColumnDefinitions>
