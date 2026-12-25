@@ -1,0 +1,26 @@
+# Regler for søgningen efter hemmeligheder (jobbet "Hemmeligheder og CPR-numre" i sikkerhed.yml).
+# Standardreglerne finder nøgler og adgangskoder, også nøgler til Claude. CPR-numre er tilføjet, fordi programmet arbejder med
+# rigtige mapper: et eksempel, der er kopieret ind fra et dokument, må aldrig ende i historikken.
+#
+# På egen maskine: gitleaks git --config .github/gitleaks.toml --redact
+
+title = "Stifinder"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "cpr-nummer"
+description = "Noget, der ligner et CPR-nummer"
+regex = '''\b(?:0[1-9]|[12]\d|3[01])(?:0[1-9]|1[0-2])\d{2}[- ]?\d{4}\b'''
+
+  # Testene af maskeringen skal have noget at maskere. Numrene dér er fundet på.
+  [[rules.allowlists]]
+  paths = ['''^tests/''']
+
+  # Størrelsen på en opdigtet fil over 1 GB har også ti cifre.
+  [[rules.allowlists]]
+  condition = "AND"
+  paths = ['''^evals/.*\.json$''']
+  regexTarget = "line"
+  regexes = ['''"size": \d{10},''']

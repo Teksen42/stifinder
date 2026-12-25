@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Fejl i sikkerheden
+    url: https://github.com/Teksen42/stifinder/security/advisories/new
+    about: Skriv det privat her og ikke i en almindelig sag.

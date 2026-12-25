@@ -1,0 +1,144 @@
+# Udgivelse: et tag som v1.2.0 på main giver en færdig kladde, som Yasir selv læser og udgiver. Se docs/udgivelse.md.
+#
+# Tre job med hver sine rettigheder. Det job, der bygger, kører kode fra NuGet-pakker og må kun læse. Det job, der må skrive
+# udgivelsen og skrive under på den, kører ingen af projektets egne filer, men tager kun imod de færdige filer.
+#
+# Programmet er ikke kodesigneret, for det kræver et certifikat (docs/udgivelse.md). Attesten her beviser noget andet: at
+# zip-filen er bygget af denne arbejdsgang ud fra netop dette commit. Den kan enhver tjekke med "gh attestation verify".
+
+name: Udgiv
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+# Aldrig to udgivelser ad gangen, og en halv udgivelse bliver ikke afbrudt.
+concurrency:
+  group: udgiv
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+
+jobs:
+  test:
+    name: Test
+    uses: $/.github/workflows/byg.yml
+    permissions:
+      contents: read
+
+  pak:
+    name: Pak
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Hent koden med hele historikken
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Tagget skal sidde på main
+        run: |
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "::error::$env:GITHUB_REF_NAME sidder på et commit, der ikke er på main."
+            exit 1
+          }
+
+      - name: Læg byggefiler uden for kildemappen
+        run: '"STIFINDER_ARTIFACTS=$env:RUNNER_TEMP\stifinder" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+
+      # Ingen cache her: en udgivelse skal ikke kunne bygges af noget, en anden kørsel har lagt fra sig.
+      - name: Installér .NET efter global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: false
+
+      - name: Hent pakker
+        run: dotnet restore Stifinder.slnx --locked-mode
+
+      - name: Ingen udgivelse med kendte sikkerhedshuller
+        run: .\tools\pakketjek.ps1
+
+      - name: Pak programmet
+        run: .\tools\pak.ps1 -Version $env:GITHUB_REF_NAME.Substring(1)
+
+      - name: Giv filerne videre
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: udgivelse
+          path: |
+            ${{ runner.temp }}/stifinder/udgivelse/*.zip
+            ${{ runner.temp }}/stifinder/udgivelse/*.sbom.json
+            ${{ runner.temp }}/stifinder/udgivelse/SHA256SUMS.txt
+            ${{ runner.temp }}/stifinder/udgivelse/noter.md
+          if-no-files-found: error
+          retention-days: 7
+
+  kladde:
+    name: Attest og kladde
+    needs: pak
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # opretter kladden
+      id-token: write # beviser over for Sigstore, hvilken arbejdsgang der skriver under
+      attestations: write # gemmer attesten på arkivet
+    steps:
+      - name: Tag imod filerne
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: udgivelse
+          path: udgivelse
+
+      - name: Tjek SHA-256, og find zip og stykliste
+        id: filer
+        working-directory: udgivelse
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
+          echo "zip=$(ls -- *.zip)" >> "$GITHUB_OUTPUT"
+          echo "sbom=$(ls -- *.sbom.json)" >> "$GITHUB_OUTPUT"
+
+      # Attester er kun gratis på offentlige arkiver. Uden dem ville kommandoen i noterne ikke virke, så det står der tydeligt.
+      - name: Attest for, hvor filerne er bygget
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: udgivelse/SHA256SUMS.txt
+
+      - name: Attest for styklisten
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: udgivelse/${{ steps.filer.outputs.zip }}
+          sbom-path: udgivelse/${{ steps.filer.outputs.sbom }}
+
+      - name: Opret kladden
+        working-directory: udgivelse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIVAT: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$PRIVAT" = "true" ]; then
+            printf '\n> Arkivet var privat, da filen blev bygget, så den har ingen attest.\n' >> noter.md
+          fi
+          valg=(--draft --verify-tag --title "Stifinder $version" --notes-file noter.md)
+          if [[ "$version" == *-* ]]; then
+            valg+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${valg[@]}" ./*.zip ./*.sbom.json SHA256SUMS.txt
+          echo "Kladden til $GITHUB_REF_NAME er klar under Releases. Læs noterne igennem, og udgiv den selv." >> "$GITHUB_STEP_SUMMARY"
