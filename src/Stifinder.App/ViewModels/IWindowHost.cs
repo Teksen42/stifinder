@@ -26,6 +26,11 @@ internal interface IWindowHost
 
     bool AiHintDismissed { get; set; }
 
+    /// <summary>True when the user has closed the line about this interrupted tidy-up. It is remembered, also after a restart.</summary>
+    bool IsTidyNoteClosed(string journalId);
+
+    void CloseTidyNote(string journalId);
+
     /// <summary>The window Windows' own dialogs belong to.</summary>
     IntPtr Handle { get; }
 }

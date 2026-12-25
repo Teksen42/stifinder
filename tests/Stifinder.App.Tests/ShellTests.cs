@@ -85,13 +85,14 @@ public sealed class ShellTests
         try
         {
             var paths = new AppPaths(root);
-            new UiStateStore(paths).Change(state => state with { Window = new(-1200, 40, 1000, 700, true), Pinned = [@"C:\Kode"], SortColumn = SortColumn.Modified });
+            new UiStateStore(paths).Change(state => state with { Window = new(-1200, 40, 1000, 700, true), Pinned = [@"C:\Kode"], SortColumn = SortColumn.Modified, ClosedTidyNotes = ["en"] });
 
             var again = new UiStateStore(paths);
             again.Load();
             Assert.Equal(new WindowPlace(-1200, 40, 1000, 700, true), again.Current.Window);
             Assert.Equal([@"C:\Kode"], again.Current.Pinned);
             Assert.Equal(SortColumn.Modified, again.Current.SortColumn);
+            Assert.Equal(["en"], again.Current.ClosedTidyNotes);
 
             File.WriteAllText(Path.Combine(root, "vindue.json"), "{ halvt");
             var broken = new UiStateStore(paths);

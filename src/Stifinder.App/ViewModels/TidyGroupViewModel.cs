@@ -91,23 +91,34 @@ internal sealed partial class TidyItemViewModel(TidyItem item, Action changed) :
 
 internal sealed partial class TidyHistoryViewModel(TidyHistoryItem item, string folderText) : ObservableObject
 {
-    public string JournalId => item.JournalId;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUndone), nameof(WhatText))]
+    private partial TidyHistoryItem Item { get; set; } = item;
 
-    public string Root => item.Root;
+    public string JournalId => Item.JournalId;
+
+    public string Root => Item.Root;
 
     public string FolderText => folderText;
 
-    public string WhenText => Danish.When(item.TimeUtc);
+    public string WhenText => Danish.When(Item.TimeUtc);
 
-    public string WhatText => item.Recycled > 0
-        ? $"{Danish.Files(item.Moved)} flyttet, {Danish.Number(item.Recycled)} i papirkurven"
-        : $"{Danish.Files(item.Moved)} flyttet";
+    public string WhatText =>
+        $"{Danish.Files(Item.Moved)} flyttet"
+        + (Item.Recycled > 0 ? $", {Danish.Number(Item.Recycled)} i papirkurven" : "")
+        + (Item is { Undone: false, Uncertain: > 0 } ? $", {Danish.Count(Item.Uncertain, "usikker", "usikre")}" : "");
 
-    [ObservableProperty]
-    public partial bool IsUndone { get; private set; } = item.Undone;
+    public bool IsUndone => Item.Undone;
 
-    public void Update(TidyHistoryItem newer) => IsUndone = newer.Undone;
+    public void Update(TidyHistoryItem newer) => Item = newer;
 
     /// <summary>What a screen reader says about the row.</summary>
     public override string ToString() => $"{FolderText}, {WhenText}, {WhatText}";
+}
+
+/// <summary>The line about a tidy-up that was stopped in the middle, for example by a power cut.</summary>
+internal sealed record InterruptedTidyViewModel(string JournalId, string Root, string Text)
+{
+    /// <summary>What a screen reader says about the line.</summary>
+    public override string ToString() => Text;
 }

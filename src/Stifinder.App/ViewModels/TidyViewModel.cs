@@ -16,6 +16,8 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     private CancellationTokenSource _planning = new();
     private string? _journalId;
     private string? _outcomeRoot;
+    private IReadOnlyList<TidyHistoryItem> _loaded = [];
+    private int _loads;
 
     public TidyViewModel(ITidyService tidy, IAssistant assistant, IWindowHost host)
     {
@@ -53,6 +55,13 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     public ObservableCollection<string> Failures { get; } = [];
 
     public bool HasHistory => History.Count > 0;
+
+    /// <summary>The tidy-ups that were stopped in the middle, with files nobody can vouch for. Also shown on the front page.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasInterrupted))]
+    public partial IReadOnlyList<InterruptedTidyViewModel> Interrupted { get; private set; } = [];
+
+    public bool HasInterrupted => Interrupted.Count > 0;
 
     [ObservableProperty]
     public partial bool IsPlanning { get; private set; }
@@ -130,6 +139,31 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         return Idle = PlanAsync(folder);
     }
 
+    /// <summary>For the front page. The history looks for files on the disk, so it is read in the background.</summary>
+    public async Task LookForInterruptedAsync()
+    {
+        // A file that is on its way right now would look like one that is lost.
+        if (IsWorking)
+        {
+            return;
+        }
+
+        var load = ++_loads;
+        try
+        {
+            var items = await Task.Run(_tidy.History);
+            if (load == _loads && !IsWorking)
+            {
+                _loaded = items;
+                ShowInterrupted(answered: null);
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Error("Historik", e);
+        }
+    }
+
     public void Dispose()
     {
         _planning.Cancel();
@@ -203,6 +237,25 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task UndoEarlierAsync(TidyHistoryViewModel entry) => UndoJournalAsync(entry.JournalId, entry.Root);
 
+    /// <summary>The answer is shown on the tidy-up page, so that is where the user is taken.</summary>
+    [RelayCommand]
+    private Task UndoInterruptedAsync(InterruptedTidyViewModel note)
+    {
+        _host.Go(Location.Tidy());
+        return UndoJournalAsync(note.JournalId, note.Root);
+    }
+
+    [RelayCommand]
+    private void ShowInterruptedFolder(InterruptedTidyViewModel note) => _host.Go(Location.Folder(note.Root));
+
+    /// <summary>A file that is gone for good would be told about for ever. The journal is left as it is.</summary>
+    [RelayCommand]
+    private void CloseNote(InterruptedTidyViewModel note)
+    {
+        _host.CloseTidyNote(note.JournalId);
+        Interrupted = [.. Interrupted.Where(other => other != note)];
+    }
+
     /// <summary>
     /// The tidy-up stays open until the core says that everything is back, so the user can find the file that is missing
     /// and undo once more.
@@ -227,6 +280,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             };
             UndoText = "Fortryd igen";
             CanUndo = !isUndone;
+            ShowInterrupted(answered: journalId);
             if (outcome.Restored > 0)
             {
                 _host.Tell($"{Danish.Count(outcome.Restored, "fil er", "filer er")} lagt tilbage");
@@ -328,14 +382,36 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
 
     private void LoadHistory()
     {
+        _loads++;
+        _loaded = _tidy.History();
         CollectionSync.Apply(
             History,
-            _tidy.History(),
+            _loaded,
             row => row.JournalId,
             item => item.JournalId,
             item => new TidyHistoryViewModel(item, _host.FriendlyPath(item.Root)),
             (row, item) => row.Update(item));
         OnPropertyChanged(nameof(HasHistory));
+        ShowInterrupted(answered: null);
+    }
+
+    /// <param name="answered">The tidy-up whose missing files the card on the page tells about already.</param>
+    private void ShowInterrupted(string? answered)
+    {
+        InterruptedTidyViewModel[] notes =
+        [
+            .. _loaded
+                .Where(item => item is { Undone: false, Uncertain: > 0 } && item.JournalId != answered && !_host.IsTidyNoteClosed(item.JournalId))
+                .Select(item => new InterruptedTidyViewModel(
+                    item.JournalId,
+                    item.Root,
+                    $"Oprydningen i {_host.FriendlyPath(item.Root)} blev afbrudt. Stifinder kan ikke stå inde for {Danish.Files(item.Uncertain)}. "
+                    + "Kig i mappen og i undermapperne, eller tryk Fortryd for at få resten lagt tilbage.")),
+        ];
+        if (!notes.SequenceEqual(Interrupted)) // the same lines must not blink each time the page is opened
+        {
+            Interrupted = notes;
+        }
     }
 
     private void CancelPlanning()

@@ -81,6 +81,10 @@ internal sealed class DemoTidy(DemoWorld world) : ITidyService
 
     public IReadOnlyList<TidyHistoryItem> History() => [.. _history];
 
+    /// <summary>As if the power went in the middle of a tidy-up.</summary>
+    public void Interrupt(int uncertain) =>
+        _history.Insert(0, new("demo-3", DemoWorld.User + @"\Downloads", DateTime.UtcNow.AddHours(-11), 14, 0, false) { Uncertain = uncertain });
+
     public async Task<UndoOutcome> UndoAsync(string journalId, CancellationToken cancellationToken = default)
     {
         await Task.Delay(400, cancellationToken);
