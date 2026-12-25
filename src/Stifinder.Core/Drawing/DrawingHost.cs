@@ -33,6 +33,12 @@ public enum DrawingProblem
 
     /// <summary>Windows would not start the process.</summary>
     NoProcess,
+
+    /// <summary>A picture of a kind Windows has no codec for.</summary>
+    Unknown,
+
+    /// <summary>A picture that would take minutes to read.</summary>
+    TooLarge,
 }
 
 public sealed class DrawingException(DrawingProblem problem) : Exception(problem.ToString())
@@ -42,6 +48,15 @@ public sealed class DrawingException(DrawingProblem problem) : Exception(problem
 
 /// <param name="HeightPerWidth">For the first pages. The rest are like the first.</param>
 public sealed record PdfOutline(int Pages, IReadOnlyList<double> HeightPerWidth);
+
+/// <param name="Pixels">Rows from the top, four bytes each: blue, green, red and how solid, with the colours already
+/// multiplied by that. They are only there until the one who asked returns, and there can be more than belong to the picture.</param>
+/// <param name="FullWidth">Of the whole picture in the file, as it is seen.</param>
+/// <param name="Pages">More than one for a scanned TIFF file.</param>
+public sealed record DrawnPicture(int Width, int Height, byte[] Pixels, bool IsTransparent, int FullWidth, int FullHeight, int Pages);
+
+/// <param name="Still">A frame from the video or the cover of the album.</param>
+public sealed record DrawnMedia(TimeSpan? Duration, int Width, int Height, string? Title, string? Artist, DrawnPicture? Still);
 
 /// <summary>
 /// Has files drawn for the window in a process of its own (see <see cref="ReadingWorker"/>).
@@ -132,6 +147,37 @@ public sealed class DrawingHost : IDisposable
             cancellationToken);
     }
 
+    /// <param name="pixelWidth">The room for the picture. A smaller one is not made larger.</param>
+    /// <exception cref="DrawingException">The picture cannot be shown.</exception>
+    public Task<T> DrawPictureAsync<T>(string path, int pixelWidth, int pixelHeight, Func<DrawnPicture, T> use, CancellationToken cancellationToken) => AskAsync(
+        Within(new DrawingRequest(DrawingKind.Picture, path), pixelWidth, pixelHeight),
+        reply => reply is { Picture: { } picture, Numbers: [var width, var height, var pages] }
+            ? use(new DrawnPicture(picture.Width, picture.Height, picture.Pixels, picture.IsTransparent, Whole(width), Whole(height), Whole(pages)))
+            : throw new DrawingException(DrawingProblem.Broken),
+        cancellationToken);
+
+    /// <summary>Length, size and a still picture. Nothing is played.</summary>
+    /// <exception cref="DrawingException">Windows never answered.</exception>
+    public Task<T> ReadMediaAsync<T>(string path, bool isVideo, Func<DrawnMedia, T> use, CancellationToken cancellationToken) => AskAsync(
+        Within(new DrawingRequest(isVideo ? DrawingKind.Video : DrawingKind.Sound, path), MediaDrawing.StillSide, MediaDrawing.StillSide),
+        reply =>
+        {
+            if (reply is not { Numbers: [var seconds, var width, var height], Texts: [var title, var artist] })
+            {
+                throw new DrawingException(DrawingProblem.Broken);
+            }
+
+            var still = reply.Picture is { } p ? new DrawnPicture(p.Width, p.Height, p.Pixels, p.IsTransparent, p.Width, p.Height, 1) : null;
+            return use(new DrawnMedia(
+                seconds is > 0 and < 1e9 ? TimeSpan.FromSeconds(seconds) : null,
+                Math.Max(0, Whole(width)),
+                Math.Max(0, Whole(height)),
+                title.Length > 0 ? title : null,
+                artist.Length > 0 ? artist : null,
+                still));
+        },
+        cancellationToken);
+
     /// <summary>Stops the process now, also in the middle of a page. It is started again when there is something to draw.</summary>
     public void Close()
     {
@@ -155,6 +201,8 @@ public sealed class DrawingHost : IDisposable
 
     private async Task<T> AskAsync<T>(DrawingRequest request, Func<DrawingReply, T> use, CancellationToken cancellationToken)
     {
+        // The process works in another folder, where a path from here would mean another file.
+        request = request with { Path = Path.GetFullPath(request.Path) };
         var closings = Volatile.Read(ref _closings);
         await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
         var work = Task.Run(
@@ -237,12 +285,24 @@ public sealed class DrawingHost : IDisposable
         }
     }
 
+    private static int Whole(double number) => number is >= 0 and <= int.MaxValue ? (int)number : 0;
+
+    /// <summary>The room that is asked for, made smaller in both directions when it is more than fits in an answer.</summary>
+    private static DrawingRequest Within(DrawingRequest request, int width, int height)
+    {
+        (width, height) = (Math.Clamp(width, 16, 65_535), Math.Clamp(height, 16, 65_535));
+        var scale = Math.Min(1, Math.Sqrt(DrawingLimits.MostPixels / ((double)width * height)));
+        return request with { Width = Math.Max(1, (int)(width * scale)), Height = Math.Max(1, (int)(height * scale)) };
+    }
+
     private static DrawingProblem ProblemOf(DrawingStatus status) => status switch
     {
         DrawingStatus.CloudOnly => DrawingProblem.CloudOnly,
         DrawingStatus.Passing => DrawingProblem.Passing,
         DrawingStatus.Password => DrawingProblem.Password,
         DrawingStatus.Empty => DrawingProblem.Empty,
+        DrawingStatus.Unknown => DrawingProblem.Unknown,
+        DrawingStatus.TooLarge => DrawingProblem.TooLarge,
         _ => DrawingProblem.Broken,
     };
 

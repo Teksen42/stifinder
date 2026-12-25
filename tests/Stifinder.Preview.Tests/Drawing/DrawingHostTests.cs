@@ -48,6 +48,15 @@ public sealed class DrawingHostTests : IDisposable
         Assert.Equal((1, null), (host.Starts, host.ProcessId));
     }
 
+    [Fact]
+    public async Task A_path_means_the_same_file_in_the_process_as_here()
+    {
+        using var host = Drawings.Host();
+        var path = Path.GetRelativePath(Environment.CurrentDirectory, SampleFiles.Pdf(_folder.Combine("a.pdf"), "en", "to"));
+        Assert.SkipWhen(Path.IsPathRooted(path), "The temporary files are on another drive.");
+        Assert.Equal(2, (await host.OpenPdfAsync(path, None)).Pages);
+    }
+
     [Theory]
     [InlineData(100_000, 100_000, 0)] // more than the program will set aside
     [InlineData(100_000, 100_000, 4)]

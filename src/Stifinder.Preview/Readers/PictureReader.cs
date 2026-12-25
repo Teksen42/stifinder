@@ -1,149 +1,55 @@
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Stifinder.Core.Drawing;
+using Stifinder.Preview.Files;
 
 namespace Stifinder.Preview.Readers;
 
-/// <param name="Image">Decoded at about the size it is shown at, turned the right way and frozen.</param>
+/// <param name="Image">About the size it is shown at, turned the right way and frozen.</param>
 /// <param name="Width">Of the whole picture, as it is seen.</param>
 /// <param name="Pages">More than one for a scanned TIFF file.</param>
 internal sealed record Picture(BitmapSource Image, int Width, int Height, bool IsTransparent, int Pages);
 
-/// <summary>Pictures through the codecs Windows has. Only the first picture of an animation is read.</summary>
+/// <summary>
+/// Pictures, read by Windows' codecs in a process of its own (see <see cref="DrawingHost"/>). A codec can be kept busy
+/// for minutes by a small file, and what comes back from it here is only colours.
+/// </summary>
 internal static class PictureReader
 {
-    /// <summary>About 16000 × 16000. A small file can claim to be far larger and keep the computer busy for minutes.</summary>
-    private const long MostPixels = 260_000_000;
-
-    /// <param name="stream">Must be able to seek. Not used after the method returns.</param>
-    /// <param name="boxWidth">The room for the picture, in real pixels on screen.</param>
+    /// <param name="roomWidth">The room for the picture, in real pixels on screen.</param>
     /// <exception cref="PreviewProblemException">The picture cannot be read.</exception>
-    public static Picture Read(Stream stream, int boxWidth, int boxHeight)
+    /// <exception cref="CloudOnlyException">OneDrive freed up the space in the meantime.</exception>
+    public static async Task<Picture> ReadAsync(DrawingHost drawing, string path, int roomWidth, int roomHeight, CancellationToken cancellationToken)
     {
         try
         {
-            return Decode(stream, boxWidth, boxHeight);
+            return await drawing.DrawPictureAsync(
+                path,
+                roomWidth,
+                roomHeight,
+                picture => new Picture(ToImage(picture), picture.FullWidth, picture.FullHeight, picture.IsTransparent, picture.Pages),
+                cancellationToken).ConfigureAwait(false);
         }
-        catch (NotSupportedException e)
+        catch (DrawingException e)
         {
-            throw new PreviewProblemException("Windows kan ikke læse dette billedformat.", e);
-        }
-        catch (Exception e) when (e is FileFormatException or COMException or ArgumentException or OverflowException or InvalidOperationException or OutOfMemoryException or IOException or UnauthorizedAccessException)
-        {
-            throw new PreviewProblemException("Billedet kan ikke vises. Filen er måske ødelagt.", e);
-        }
-    }
-
-    private static Picture Decode(Stream stream, int boxWidth, int boxHeight)
-    {
-        var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
-        if (decoder.Frames.Count == 0)
-        {
-            throw new FileFormatException();
-        }
-
-        var isIcon = decoder is IconBitmapDecoder;
-        var frame = isIcon ? decoder.Frames.MaxBy(f => f.PixelWidth)! : decoder.Frames[0];
-        if ((long)frame.PixelWidth * frame.PixelHeight > MostPixels)
-        {
-            throw new PreviewProblemException("Billedet er for stort til at blive vist her.");
-        }
-
-        var orientation = Orientation(frame);
-        var isTurned = orientation >= 5;
-        var (width, height) = isTurned ? (frame.PixelHeight, frame.PixelWidth) : (frame.PixelWidth, frame.PixelHeight);
-        var scale = Math.Min(1, Math.Min(Math.Max(boxWidth, 16) / (double)width, Math.Max(boxHeight, 16) / (double)height));
-        var decodeWidth = Math.Max(1, (int)Math.Round(frame.PixelWidth * scale));
-
-        BitmapSource image = isIcon ? new CachedBitmap(frame, BitmapCreateOptions.None, BitmapCacheOption.OnLoad) : Load(stream, scale < 1 ? decodeWidth : 0);
-        image = Turn(image, orientation);
-        image.Freeze();
-        return new Picture(image, width, height, HasTransparency(image), decoder is TiffBitmapDecoder ? decoder.Frames.Count : 1);
-    }
-
-    private static BitmapImage Load(Stream stream, int decodeWidth)
-    {
-        try
-        {
-            return Load(BitmapCreateOptions.None);
-        }
-        catch (Exception e) when (e is not (NotSupportedException or OutOfMemoryException))
-        {
-            // A broken colour profile is no reason not to show the picture.
-            return Load(BitmapCreateOptions.IgnoreColorProfile);
-        }
-
-        BitmapImage Load(BitmapCreateOptions options)
-        {
-            stream.Position = 0;
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.CreateOptions = options;
-            image.DecodePixelWidth = decodeWidth;
-            image.StreamSource = stream;
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-    }
-
-    /// <summary>1 to 8, as cameras write it. Above 4 the picture lies on its side.</summary>
-    private static int Orientation(BitmapFrame frame)
-    {
-        try
-        {
-            return (frame.Metadata as BitmapMetadata)?.GetQuery("System.Photo.Orientation") is ushort value and >= 1 and <= 8 ? value : 1;
-        }
-        catch (Exception e) when (e is NotSupportedException or ArgumentException or InvalidOperationException or IOException or COMException)
-        {
-            return 1;
-        }
-    }
-
-    private static BitmapSource Turn(BitmapSource image, int orientation)
-    {
-        var turn = orientation switch
-        {
-            2 => new Matrix(-1, 0, 0, 1, 0, 0),
-            3 => new Matrix(-1, 0, 0, -1, 0, 0),
-            4 => new Matrix(1, 0, 0, -1, 0, 0),
-            5 => new Matrix(0, 1, 1, 0, 0, 0),
-            6 => new Matrix(0, 1, -1, 0, 0, 0),
-            7 => new Matrix(0, -1, -1, 0, 0, 0),
-            8 => new Matrix(0, -1, 1, 0, 0, 0),
-            _ => Matrix.Identity,
-        };
-        return turn.IsIdentity
-            ? image
-            : new CachedBitmap(new TransformedBitmap(image, new MatrixTransform(turn)), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-    }
-
-    private static bool HasTransparency(BitmapSource image)
-    {
-        if (image.Format != PixelFormats.Bgra32 && image.Format != PixelFormats.Pbgra32 && image.Format != PixelFormats.Rgba64
-            && image.Format != PixelFormats.Prgba64 && (image.Palette is null || image.Palette.Colors.All(colour => colour.A == 255)))
-        {
-            return false;
-        }
-
-        var bgra = new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0);
-        var stride = bgra.PixelWidth * 4;
-        var row = new byte[stride];
-        for (var y = 0; y < bgra.PixelHeight; y++)
-        {
-            bgra.CopyPixels(new Int32Rect(0, y, bgra.PixelWidth, 1), row, stride, 0);
-            for (var x = 3; x < stride; x += 4)
+            throw e.Problem switch
             {
-                if (row[x] < 250)
-                {
-                    return true;
-                }
-            }
+                DrawingProblem.CloudOnly => new CloudOnlyException(),
+                DrawingProblem.Unknown => new PreviewProblemException("Windows kan ikke læse dette billedformat.", e),
+                DrawingProblem.TooLarge => new PreviewProblemException("Billedet er for stort til at blive vist her.", e),
+                DrawingProblem.TookTooLong => new PreviewProblemException("Billedet tager for lang tid at læse.", e),
+                DrawingProblem.Passing => new PreviewProblemException("Billedet kan ikke læses lige nu.", e),
+                DrawingProblem.NoProcess => new PreviewProblemException("Billeder kan ikke vises lige nu.", e),
+                _ => new PreviewProblemException("Billedet kan ikke vises. Filen er måske ødelagt.", e),
+            };
         }
+    }
 
-        return false;
+    public static BitmapSource ToImage(DrawnPicture picture)
+    {
+        var format = picture.IsTransparent ? PixelFormats.Pbgra32 : PixelFormats.Bgr32;
+        var image = BitmapSource.Create(picture.Width, picture.Height, 96, 96, format, null, picture.Pixels, picture.Width * 4);
+        image.Freeze();
+        return image;
     }
 }

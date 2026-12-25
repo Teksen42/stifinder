@@ -14,6 +14,7 @@ namespace Stifinder.Core.Drawing;
 internal sealed class DrawingWorker
 {
     private const int WrongPassword = unchecked((int)0x8007052B);
+    private const int NoSuchCodec = unchecked((int)0x88982F50);
     private const double OrdinaryPage = 1.414;
 
     private (string Path, PdfDocument Document)? _kept;
@@ -26,6 +27,8 @@ internal sealed class DrawingWorker
             {
                 DrawingKind.PdfOpen => OpenPdf(request),
                 DrawingKind.PdfPage => DrawPage(request),
+                DrawingKind.Picture => PictureDrawing.Draw(request),
+                DrawingKind.Sound or DrawingKind.Video => MediaDrawing.Read(request),
                 _ => new DrawingReply(DrawingStatus.Broken),
             };
         }
@@ -37,7 +40,12 @@ internal sealed class DrawingWorker
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            return new DrawingReply(e.HResult == WrongPassword ? DrawingStatus.Password : ReadingWorker.IsPassing(e) ? DrawingStatus.Passing : DrawingStatus.Broken);
+            return new DrawingReply(e.HResult switch
+            {
+                WrongPassword => DrawingStatus.Password,
+                NoSuchCodec => DrawingStatus.Unknown,
+                _ => ReadingWorker.IsPassing(e) ? DrawingStatus.Passing : DrawingStatus.Broken,
+            });
         }
     }
 

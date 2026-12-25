@@ -8,6 +8,9 @@ internal enum DrawingKind : byte
 {
     PdfOpen = 10,
     PdfPage = 11,
+    Picture = 12,
+    Sound = 13,
+    Video = 14,
 }
 
 internal enum DrawingStatus : byte
@@ -20,6 +23,12 @@ internal enum DrawingStatus : byte
     Password,
     Empty,
     Broken,
+
+    /// <summary>A picture of a kind Windows has no codec for.</summary>
+    Unknown,
+
+    /// <summary>A picture that would take minutes to read, however small it is to be shown.</summary>
+    TooLarge,
 }
 
 /// <param name="Path">The file, as a full path. The process opens it itself, by the same rules as the program.</param>

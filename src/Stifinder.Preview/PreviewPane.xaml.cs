@@ -43,6 +43,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
 
     private readonly PreviewLoader _loader;
     private readonly PreviewSession _session;
+    private CancellationTokenSource _sharpening = new();
     private readonly DispatcherTimer _resized = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly DispatcherTimer _copied = new() { Interval = TimeSpan.FromSeconds(1.6) };
 
@@ -205,19 +206,24 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         }
     }
 
-    private void Start() => Loading = _session.ShowAsync(Path);
+    private void Start()
+    {
+        _sharpening.Cancel();
+        Loading = _session.ShowAsync(Path);
+    }
 
     private void OnVisibleChanged()
     {
         if (!IsVisible)
         {
             Release();
+            _sharpening.Cancel();
             _session.Stop();
             Drawing.IsShowing = false;
             return;
         }
 
-        Drawing.IsShowing = ContentHost.Children.OfType<PdfView>().Any();
+        Drawing.IsShowing = ContentHost.Children.OfType<UIElement>().Any(IsDrawnAgain);
 
         // The file from last time is only left on screen while it is read again. Another one must not show even briefly.
         if (_shownPath != Path)
@@ -227,6 +233,9 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
 
         Start();
     }
+
+    /// <summary>The next page, or the same picture for a larger window, must not wait for a process to start.</summary>
+    private static bool IsDrawnAgain(UIElement view) => view is PdfView or PictureView;
 
     private void OnUnloaded()
     {
@@ -294,7 +303,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     private void Put(UIElement view, BitmapSource? glow, bool isCut)
     {
         Release();
-        Drawing.IsShowing = view is PdfView;
+        Drawing.IsShowing = IsDrawnAgain(view);
         Motion.Swap(ContentHost, view);
         CutNote.Visibility = isCut ? Visibility.Visible : Visibility.Collapsed;
         Image? light = null;
@@ -342,9 +351,11 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
             return;
         }
 
+        _sharpening.Cancel();
+        var (room, wanted) = (_room, _sharpening = new CancellationTokenSource());
         try
         {
-            var sharper = await Task.Run(() => _loader.ReadPicture(item, _room));
+            var sharper = await Task.Run(() => _loader.ReadPictureAsync(item, room, wanted.Token));
             if (ReferenceEquals(item, _item))
             {
                 view.Replace(sharper.Picture.Image);

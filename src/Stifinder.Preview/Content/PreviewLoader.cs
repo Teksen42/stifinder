@@ -90,13 +90,9 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
         switch (PreviewChoices.For(item))
         {
             case PreviewChoice.Picture:
-                return ReadPicture(item, size);
+                return await ReadPictureAsync(item, size, cancellationToken).ConfigureAwait(false);
             case PreviewChoice.Pdf:
-                using (files.OpenRead(item.Path))
-                {
-                    // Only to say it when the file is in use, or in OneDrive. It is read in the other process.
-                }
-
+                CheckOpens(item);
                 var pages = await PdfPages.OpenAsync(drawing, item.Path, cancellationToken).ConfigureAwait(false);
                 return new PdfContent(pages) { Facts = [new Fact("Sider", DanishText.Number(pages.Count))] };
             case PreviewChoice.Word:
@@ -124,9 +120,13 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
         return read(stream);
     }
 
-    public PictureContent ReadPicture(PreviewItem item, PreviewSize size)
+    /// <summary>For a file that is read in the other process. Says it when the file is in use, or only in OneDrive.</summary>
+    private void CheckOpens(PreviewItem item) => files.OpenRead(item.Path).Dispose();
+
+    public async Task<PictureContent> ReadPictureAsync(PreviewItem item, PreviewSize size, CancellationToken cancellationToken)
     {
-        var picture = Read(item, stream => PictureReader.Read(stream, size.Width, size.Height));
+        CheckOpens(item);
+        var picture = await PictureReader.ReadAsync(drawing, item.Path, size.Width, size.Height, cancellationToken).ConfigureAwait(false);
         List<Fact> facts = [new Fact("Mål", $"{picture.Width} × {picture.Height}")];
         if (picture.Pages > 1)
         {
@@ -180,10 +180,14 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
         var isVideo = item.Kind == FileKind.Video;
         if (!MediaReader.IsPlayable(Read(item, stream => ReadStart(stream, 4096))))
         {
-            return new MediaContent(item.Path, isVideo, new MediaFacts(null, 0, 0, null, null, null), Glow: null, CanPlay: false);
+            return new MediaContent(item.Path, isVideo, MediaFacts.None, Glow: null, CanPlay: false);
         }
 
-        var media = await MediaReader.ReadAsync(item.Path, isVideo, cancellationToken).ConfigureAwait(false);
+        if (await MediaReader.ReadAsync(drawing, item.Path, isVideo, cancellationToken).ConfigureAwait(false) is not { } media)
+        {
+            return new MediaContent(item.Path, isVideo, MediaFacts.None, Glow: null, CanPlay: false);
+        }
+
         var facts = new List<Fact>();
         if (media.Duration is { } duration)
         {
