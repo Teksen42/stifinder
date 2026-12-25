@@ -6,9 +6,18 @@ namespace Stifinder.Core.Tests.Windows;
 public sealed class TestRegistry : IDisposable
 {
     private const string Parent = @"Software\StifinderTest";
+    private static readonly Lock Gate = new();
+    private static int _inUse;
     private readonly string _name = Guid.NewGuid().ToString("N");
 
-    public TestRegistry() => Root = Registry.CurrentUser.CreateSubKey($@"{Parent}\{_name}");
+    public TestRegistry()
+    {
+        lock (Gate)
+        {
+            _inUse++;
+            Root = Registry.CurrentUser.CreateSubKey($@"{Parent}\{_name}");
+        }
+    }
 
     public RegistryKey Root { get; }
 
@@ -39,14 +48,26 @@ public sealed class TestRegistry : IDisposable
     public void Dispose()
     {
         Root.Dispose();
-        Registry.CurrentUser.DeleteSubKeyTree($@"{Parent}\{_name}", throwOnMissingSubKey: false);
-        try
+        lock (Gate)
         {
-            // Fails while another test still has its key there, and the last one out removes it.
-            Registry.CurrentUser.DeleteSubKey(Parent, throwOnMissingSubKey: false);
+            Registry.CurrentUser.DeleteSubKeyTree($@"{Parent}\{_name}", throwOnMissingSubKey: false);
+            if (--_inUse == 0)
+            {
+                RemoveParentIfEmpty();
+            }
         }
-        catch (InvalidOperationException)
+    }
+
+    private static void RemoveParentIfEmpty()
+    {
+        using (var parent = Registry.CurrentUser.OpenSubKey(Parent))
         {
+            if (parent is null || parent.SubKeyCount > 0)
+            {
+                return;
+            }
         }
+
+        Registry.CurrentUser.DeleteSubKey(Parent, throwOnMissingSubKey: false);
     }
 }
