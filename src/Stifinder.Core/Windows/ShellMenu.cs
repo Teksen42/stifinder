@@ -18,14 +18,14 @@ public sealed partial class ShellMenu : IShellMenu
     private const string Drives = @"Drive\shell";
     private const string Files = @"*\shell";
 
-    // Windows sorts by key name. The full names are the only ones Remove touches.
+    // Windows sorts by key name. The full names are the only ones Remove touches. installer/faelles.ps1 has them too.
     private const string CodeVerb = "Stifinder.1.VsCode";
     private const string IdeaVerb = "Stifinder.2.IntelliJ";
     private const string ShowVerb = "Stifinder.3.Vis";
     private const string TidyVerb = "Stifinder.4.RydOp";
 
-    private static readonly string[] Places = [Folders, Background, Drives, Files];
-    private static readonly string[] Verbs = [CodeVerb, IdeaVerb, ShowVerb, TidyVerb];
+    internal static readonly string[] Places = [Folders, Background, Drives, Files];
+    internal static readonly string[] Verbs = [CodeVerb, IdeaVerb, ShowVerb, TidyVerb];
 
     private readonly RegistryKey _currentUser;
     private readonly IEditors _editors;
