@@ -629,6 +629,27 @@ public class SearchEngineTests
         Assert.Equal(name, Names(Search(files, question))[0]);
     }
 
+    [Theory]
+    [InlineData("find min kontrakt fra nordlys", "Kontrakt_fra_Nordlys.pdf", "Nordlys_kontrakt_og_politikker.pdf")]
+    [InlineData("nordlys kontrakt", "Kontrakt_fra_Nordlys.pdf", "Nordlys_kontrakt_og_politikker.pdf")]
+    [InlineData("find min kontrakt fra nordlys", "Kontrakt Bageriet Nordlys.pdf", "Nordlys kontrakt og regler.pdf")] // as many words beside, but in the order it was asked
+    [InlineData("rapport om vindmøller", "Rapport vindmøller.pdf", "Vindmøller rapport bilag figurer.pdf")]
+    [InlineData("budget ferie", "Ferie budget.xlsx", "Budget og plan til ferie i Italien.xlsx")]
+    public void With_all_the_words_in_both_the_name_with_least_beside_wins(string question, string name, string other)
+    {
+        var files = new FakeFiles().Add(name, "2025-03-01").Add(other, "2026-11-19", "Kontrakt med Nordlys om vindmøller, ferie, rapport og budget.").Add("Nordlys.pdf").Add("Kontrakt.pdf");
+
+        Assert.Equal([name, other], Names(Search(files, question))[..2]);
+    }
+
+    [Fact]
+    public void With_names_equally_good_the_newest_still_wins()
+    {
+        var files = new FakeFiles().Add("Kontrakt Nordlys 1.pdf", "2025-03-01").Add("Kontrakt Nordlys 2.pdf", "2026-11-19");
+
+        Assert.Equal("Kontrakt Nordlys 2.pdf", Names(Search(files, "min kontrakt fra nordlys"))[0]);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)

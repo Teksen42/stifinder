@@ -178,11 +178,15 @@ internal sealed partial class NameIndex
     }
 
     /// <summary>What a name says, worked out once per file and reused as long as the path is the same.</summary>
+    /// <param name="PartCount">How many words the name has, without the ones that only join the others.</param>
     internal sealed record NameDocument(string Path, int[] Words, int PartCount, NameDate Date, string? CopyOf);
 
     /// <summary>Builds indexes one after the other and reuses all it can from the one before. Not for use by several threads at once.</summary>
     internal sealed class Builder
     {
+        /// <summary>The words that only join others in a name. "Kontrakt to" and "Budget a" are something else.</summary>
+        private static readonly HashSet<string> Connecting = new("og i til fra for af med om ved paa the of and from with in on".Split(' '), StringComparer.Ordinal);
+
         private static readonly HashSet<string> GeneratedFolders = new(
             "node_modules bin obj target build dist out .git .gradle .idea .vs .vscode .next .nuxt .venv venv env __pycache__ site-packages packages vendor pods .cache .dart_tool coverage .pytest_cache .mypy_cache".Split(' '),
             StringComparer.OrdinalIgnoreCase);
@@ -264,7 +268,7 @@ internal sealed partial class NameIndex
                     {
                         var entry = entries[fresh[i]];
                         var (words, date, copyOf) = names[i];
-                        known[entry.Id] = documents[fresh[i]] = new NameDocument(entry.Path, Ids(words), Math.Max(1, words.Count(word => word.IsPart)), date, copyOf);
+                        known[entry.Id] = documents[fresh[i]] = new NameDocument(entry.Path, Ids(words), Math.Max(1, words.Count(word => word.IsPart && !Connecting.Contains(word.Text))), date, copyOf);
                     }
                 });
 

@@ -31,6 +31,19 @@ internal sealed class Ranking : IDisposable
     /// </summary>
     private const double AllInName = 0.15;
 
+    /// <summary>For a name with all the words in the order they were asked, as in "Kontrakt Nordlys" for "min kontrakt fra Nordlys".</summary>
+    private const double InOrder = 0.035;
+
+    /// <summary>For a name with nothing beside what was asked for, and less the more there is. With several words asked it says more, for then few names have them all.</summary>
+    private const double NothingElse = 0.12;
+    private const double NothingElseWithAll = 0.2;
+
+    /// <summary>For a new file. Half as much when the name has all of several words, where the name says more than the date.</summary>
+    private const double New = 0.06;
+
+    /// <summary>More than the best a file can get, so two that both have everything still differ.</summary>
+    private const double Scale = 3.2;
+
     private const double MissingPower = 1.5;
     private const double GoodMatch = 0.75; // of the best score, to be sorted by date among the best
     private const double NoMatch = 0.0001;
@@ -101,6 +114,9 @@ internal sealed class Ranking : IDisposable
         public double Weight { get; set; }
 
         public HashSet<string> Mistakes { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>The words in names that are what was asked for, and not just related to it.</summary>
+        public HashSet<int> Words { get; } = [];
 
         public void KeepWritten(int entries)
         {
@@ -345,6 +361,11 @@ internal sealed class Ranking : IDisposable
 
     private void Mark(Evidence evidence, int word, double value)
     {
+        if (value > Synonyms.Related * evidence.TopWeight)
+        {
+            evidence.Words.Add(word);
+        }
+
         foreach (var entry in _names.EntriesWith(word))
         {
             evidence.Name[entry] = Math.Max(evidence.Name[entry], (float)value);
@@ -1058,11 +1079,11 @@ internal sealed class Ranking : IDisposable
                 continue;
             }
 
-            var score = sum / total * (missed == 0 ? 1 : Math.Pow(1 - (missing / total), MissingPower)) * fit * Prior(i, inName) *
-                (demands > 1 ? 1 + (AllInName * named * named / (demands * demands)) : 1);
+            var score = sum / total * (missed == 0 ? 1 : Math.Pow(1 - (missing / total), MissingPower)) * fit * Prior(i, inName, hasAll: demands > 1 && named == demands) *
+                (demands > 1 ? 1 + (AllInName * named * named / (demands * demands)) + (named == demands && IsInOrder(evidences, i) ? InOrder : 0) : 1);
 
             // Files with everything first: their half of the scale is above the others'.
-            scores[i] = Math.Clamp((score / 2.5) + (missed == 0 ? 0.5 : 0), NoMatch, 1);
+            scores[i] = Math.Clamp((score / Scale) + (missed == 0 ? 0.5 : 0), NoMatch, 1);
         }
 
         PutCopiesBelow(scores);
@@ -1084,6 +1105,27 @@ internal sealed class Ranking : IDisposable
         var top = Top(ranked, limit, _query.Sort == SortOrder.Relevance ? Compare : CompareKey);
         top.AddRange(Top(rest, limit - top.Count, Compare));
         return (top, ranked.Count + rest.Count);
+    }
+
+    private bool IsInOrder(Evidence[] evidences, int entry)
+    {
+        var words = _names.Documents[entry].Words;
+        var last = -1;
+        foreach (var evidence in evidences)
+        {
+            if (evidence.IsDemand)
+            {
+                var at = Array.FindIndex(words, evidence.Words.Contains);
+                if (at <= last)
+                {
+                    return false;
+                }
+
+                last = at;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -1158,7 +1200,7 @@ internal sealed class Ranking : IDisposable
     }
 
     /// <summary>What speaks for or against a file whatever was asked: its kind, its place, its age and how much of its name was asked for.</summary>
-    private double Prior(int i, double inName)
+    private double Prior(int i, double inName, bool hasAll)
     {
         var entry = _names.Entries[i];
         var traits = _names.Folders[_names.FolderOf[i]].Traits;
@@ -1188,7 +1230,7 @@ internal sealed class Ranking : IDisposable
         var age = Math.Max(0, (_now - entry.ModifiedUtc).TotalDays);
         var fresh = Math.Exp(-age / 365);
         var covered = Math.Min(1, inName / _names.Documents[i].PartCount);
-        return value * (1 + (0.06 * (_asksForOld ? 1 - fresh : fresh))) * (1 + (0.12 * covered));
+        return value * (1 + ((hasAll ? New / 2 : New) * (_asksForOld ? 1 - fresh : fresh))) * (1 + ((hasAll ? NothingElseWithAll : NothingElse) * covered));
     }
 
     /// <summary>"x (1).pdf" goes right after "x.pdf" when both fit the question about equally well.</summary>
