@@ -300,7 +300,7 @@ public sealed class TidyExecuteTests : IDisposable
     [InlineData(0, false, @"Could not use C:\Users\navn\setup.exe", "blevet liggende")]
     [InlineData(0, true, "\"setup.exe\": Unspecified error", "blevet liggende")]
     [InlineData(0x80004005, false, "Unspecified error", "blevet liggende")]
-    [InlineData(0x80070005, true, "Access is denied", "Windows giver ikke lov")]
+    [InlineData(0x80070005, true, "Access is denied", "Windows giver ikke lov til at røre filen")]
     [InlineData(0x80070020, true, "Sharing violation", "åben i et andet program")]
     [InlineData(0x80270020, true, "The destination is a drive", "blevet liggende")] // Not the same 0x20.
     [InlineData(0x80270027, true, "Sharing violation", "åben")]
@@ -455,10 +455,11 @@ public sealed class TidyExecuteTests : IDisposable
 
         var plan = await _h.Plan();
         Assert.Equal(4, plan.Items.Count);
-        var outcome = await _h.Execute([.. plan.Items, Move("sang \uD83C.mp3", "Lyd"), Move("a.mp3", "Lyd \uD83C")]);
+        var outcome = await _h.Execute([Move("sang \uD83C.mp3", "Lyd"), Move("a.mp3", "Lyd \uD83C"), .. plan.Items]);
 
-        Assert.Equal(4, outcome.Moved);
+        Assert.Equal((4, 2), (outcome.Moved, outcome.Failures.Count));
         Assert.Contains("tegn", outcome.Failures[0].Message, StringComparison.Ordinal);
+        Assert.Contains("Mappenavnet", outcome.Failures[1].Message, StringComparison.Ordinal);
         Assert.Contains("sang \uD83C.mp3", _h.Tree());
         await _h.Undo(outcome.JournalId);
         Assert.Equal(before, _h.Tree());
