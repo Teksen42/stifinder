@@ -1,0 +1,83 @@
+﻿<#
+.SYNOPSIS
+    Pakker en version: zip, stykliste (SBOM), SHA-256 og udkast til udgivelsesnoter.
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File tools\pak.ps1 -Version 1.2.0
+.DESCRIPTION
+    Pipelinen udgiv.yml kører netop dette skript, så en udgivelse kan prøves på egen maskine først. Intet bliver lagt op.
+    Filerne lander i byggemappen under "udgivelse".
+
+    Programmet kræver, at .NET 10 er installeret (framework-dependent). Så er zip-filen lille, og Windows Update holder
+    selve .NET opdateret. ReadyToRun oversætter koden på forhånd, så programmet starter hurtigere.
+
+    SBOM er CycloneDX og ikke SPDX: CycloneDX er lavet til at finde sårbare pakker (OWASP står bag, og værktøjer som
+    Dependency-Track og Grype læser det direkte), mens SPDX først og fremmest er lavet til licenser.
+#>
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^\d+\.\d+\.\d+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$')]
+    [string] $Version
+)
+
+. "$PSScriptRoot\faelles.ps1"
+
+$ud = Join-Path (Get-Byggemappe) 'udgivelse'
+$navn = "Stifinder-$Version-win-x64"
+$mappe = Join-Path $ud $navn
+Clear-Mappe $ud
+
+function Assert-Ok([string] $Hvad) {
+    if ($LASTEXITCODE -ne 0) { Write-Fejl "$Hvad gik ikke (svarkode $LASTEXITCODE)."; exit 1 }
+}
+
+# Vinduet og kommandolinjen deler de samme biblioteker, så de ligger i én mappe.
+# ContinuousIntegrationBuild og PathMap tager stierne til kildekoden og byggemappen (og dermed brugernavnet) ud af filerne.
+$skjulSti = "-p:PathMap=$((Get-Byggemappe).TrimEnd('\'))\=/_byg/"
+foreach ($projekt in 'Stifinder.App', 'Stifinder.Cli') {
+    & dotnet publish (Join-Path $Rod "src\$projekt\$projekt.csproj") -c Release -r win-x64 --self-contained false `
+        -p:PublishReadyToRun=true "-p:Version=$Version" -p:ContinuousIntegrationBuild=true $skjulSti `
+        -o $mappe $Byggevalg | Out-Host
+    Assert-Ok "Udgivelsen af $projekt"
+}
+
+$zip = Join-Path $ud "$navn.zip"
+# Windows' egen tar og ikke Compress-Archive: den skriver i PowerShell 5.1 mapper med omvendt skråstreg, som andre programmer snubler over.
+& "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C $ud $navn
+Assert-Ok 'Zip-filen'
+
+Push-Location $PSScriptRoot
+try {
+    & dotnet tool restore | Out-Null
+    Assert-Ok 'At hente værktøjerne'
+    & dotnet dotnet-CycloneDX ..\Stifinder.slnx --exclude-test-projects --disable-package-restore --output-format Json `
+        --set-name Stifinder --set-version $Version --output $ud --filename "$navn.sbom.json" | Out-Host
+    Assert-Ok 'Styklisten'
+}
+finally {
+    Pop-Location
+}
+
+# Samme form som sha256sum bruger, så filen kan tjekkes med "sha256sum --check SHA256SUMS.txt".
+$filer = @("$navn.zip", "$navn.sbom.json")
+Set-Tekst (Join-Path $ud 'SHA256SUMS.txt') @($filer | ForEach-Object {
+        '{0}  {1}' -f (Get-FileHash -LiteralPath (Join-Path $ud $_) -Algorithm SHA256).Hash.ToLowerInvariant(), $_
+    })
+
+# Udkast til noter: teksten i udgivelsesnoter.md med version og ændringer sat ind. Commits er på dansk, så de kan bruges direkte.
+$forrige = @(& git -C $Rod tag --list 'v*' --merged HEAD --sort=-version:refname | Where-Object { $_ -ne "v$Version" }) | Select-Object -First 1
+if ($forrige) {
+    $aendringer = @("Alt siden $($forrige):", '') + @(& git -C $Rod log --no-merges --reverse '--format=- %s' "$forrige..HEAD")
+}
+else {
+    $aendringer = @('Det er den første udgivelse.')
+}
+
+$arkiv = if ($env:GITHUB_REPOSITORY) { $env:GITHUB_REPOSITORY } else { 'Teksen42/stifinder' }
+$skabelon = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'udgivelsesnoter.md'))
+$noter = $skabelon.Replace('{version}', $Version).Replace('{fil}', $navn).Replace('{arkiv}', $arkiv).Replace('{ændringer}', ($aendringer -join "`n"))
+Set-Tekst (Join-Path $ud 'noter.md') @($noter.TrimEnd())
+
+$stoerrelse = '{0:0.0} MB' -f ((Get-Item -LiteralPath $zip).Length / 1MB)
+Write-Resume @("## $navn", '', "- Zip: $stoerrelse", '', '```text', (Get-Content -LiteralPath (Join-Path $ud 'SHA256SUMS.txt') -Raw).TrimEnd(), '```')
+Write-Host ''
+Write-Host "$navn er pakket ($stoerrelse): $ud" -ForegroundColor Green
