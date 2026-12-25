@@ -17,16 +17,16 @@ internal static class DanishWords
         info institut kaffe kamera kantine kasse kategori klinik klub kode konference konto kontor kort krav kreds kunst kurv kvartal køkken leje leverandør liste
         lokale lyd læge lærer læser løb løn mad maskine materiale medicin medlem menu menukort middag mobil model mor morgen museum musik måned møde navn
         netværk note nummer nyhed nytår nøgle opgave oplysning opskrift opsummering oversigt papir penge person plads plan pleje post problem produkt
-        profil program projekt protokol pung påske rapport regel regnskab rejse restaurant rum ruter samling samtale semester server service side sikkerhed
+        profil program projekt protokol pung påske rapport regel regnskab rejse restaurant rum ruter sag samling samtale semester server service side sikkerhed
         skat skema skole skriv skærm sommer spil sport sprog status sted student studerende studie studio stue svar system søster tale taske
-        tavle tekst telefon tid tilmelding tjek togt træning tur uddannelse udgift udstyr uge undervisning undersøgelse universitet vand varme vask vej vejr
+        tavle tekst telefon tid tilmelding ting tjek togt træning tur uddannelse udgift udstyr uge undervisning undersøgelse universitet vand varme vask vej vejr
         ven vinter vurdering værelse værksted web weekend år årsag øl økonomi ønske
         """;
 
-    /// <summary>Kinds of papers. As the last half of a compound they leave the subject to the first half.</summary>
+    /// <summary>Kinds of papers, and a few other words that need another to say anything. As the last half of a compound they leave the subject to the first half.</summary>
     private const string Papers = """
         aftale analyse anmeldelse ansøgning ark arkiv artikel attest bekræftelse beregning beskrivelse besked bevilling bevis bilag blad blanket bog brev certifikat data diagram dokument erklæring fil
-        formular forslag guide håndbog indkaldelse info instruks invitation journal kalender klage kontrakt kort kvittering licens liste manual materiale meddelelse nota note noter notat nummer opgave opgørelse oplysning
+        formular forslag guide håndbog indkaldelse info instruks invitation journal kalender klage kontrakt kort kursus kurset kurser kvittering licens liste manual materiale meddelelse møde nota note noter notat nummer opgave opgørelse oplysning
         oversigt papir plan politik program protokol rapport referat regel regler reglement regning regnskab seddel skema skrivelse svar tabel tekst tilbud tilladelse udkast udskrift udtog vejledning vurdering
         """;
 
@@ -103,9 +103,10 @@ internal static class DanishWords
         return stems.Count > 0 && Known.Contains(stems[0]) ? stems[0] : null;
     }
 
-    /// <summary>"cykel" becomes "cykl" before an ending: cyklen, cykler. Null for words that keep their e.</summary>
+    /// <summary>"cykel" becomes "cykl" before an ending, and "seddel" becomes "sedl": cyklen, sedler. Null for words that keep their e.</summary>
     public static string? Contracted(string word) =>
-        word.Length >= 5 && word[^1] is 'l' or 'r' && word[^2] == 'e' && !IsVowel(word[^3]) ? word[..^2] + word[^1] : null;
+        word.Length < 5 || word[^1] is not ('l' or 'r') || word[^2] != 'e' || IsVowel(word[^3]) ? null
+            : word[..(word[^3] == word[^4] ? ^3 : ^2)] + word[^1];
 
     /// <summary>True when <paramref name="rest"/> is only an ending on <paramref name="stem"/>, so both are the same word.</summary>
     public static bool IsInflection(ReadOnlySpan<char> stem, ReadOnlySpan<char> rest)
@@ -159,7 +160,8 @@ internal static class DanishWords
                 return (modifier, head);
             }
 
-            if (at >= 4 && head.Length >= 4 && HasVowel(left))
+            // Before "ting" the first word must be known, for "marketing" and "accounting" are no things.
+            if (at >= 4 && head.Length >= 4 && head != "ting" && HasVowel(left))
             {
                 return (left.EndsWith('s') ? left[..^1] : left, head);
             }
@@ -228,7 +230,7 @@ internal static class DanishWords
     }
 
     /// <summary>The first word of a compound in its own form: "eksamens" is eksamen, "skatte" is skat.</summary>
-    private static string? Modifier(string left)
+    public static string? Modifier(string left)
     {
         if (Known.Contains(left))
         {
@@ -267,6 +269,10 @@ internal static class DanishWords
         if (repaired != stem)
         {
             yield return repaired;
+            if (repaired.Length > stem.Length && repaired.Length > 3)
+            {
+                yield return repaired[..^2] + repaired[^3] + repaired[^2..]; // sedler, but seddel
+            }
         }
     }
 

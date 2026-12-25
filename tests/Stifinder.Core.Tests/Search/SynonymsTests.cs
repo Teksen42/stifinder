@@ -49,6 +49,12 @@ public class SynonymsTests
     [InlineData("vuggestue", "børnehave")]
     [InlineData("literature review", "litteraturliste")]
     [InlineData("synopsis", "problemformulering")]
+    [InlineData("p tilladelse", "parkeringstilladelse")]
+    [InlineData("kilometerpenge", "kørselsgodtgørelse")]
+    [InlineData("ændringer", "rettelser")]
+    [InlineData("grundbog", "lærebog")]
+    [InlineData("wallpaper", "baggrundsbillede")]
+    [InlineData("kurset", "kursus")]
     public void Knows_the_word_in_other_words(string word, string other) =>
         Assert.Contains(TextNormalizer.Normalize(other), Synonyms.For(TextNormalizer.Normalize(word)).Select(term => term.Text));
 
@@ -72,7 +78,7 @@ public class SynonymsTests
     [Fact]
     public void A_plural_is_on_the_same_line_as_its_singular()
     {
-        string[] notPlurals = ["flyer", "poster", "tjener"];
+        string[] notPlurals = ["flyer", "poster", "tjener", "renter", "router"];
         var strays =
             from word in Synonyms.All.Except(notPlurals)
             from ending in (string[])["r", "er"]
