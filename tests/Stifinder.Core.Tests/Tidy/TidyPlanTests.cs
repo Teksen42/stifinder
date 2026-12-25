@@ -176,6 +176,51 @@ public sealed class TidyPlanTests : IDisposable
     }
 
     [Fact]
+    public async Task A_mess_of_new_files_is_not_called_tidy()
+    {
+        foreach (var name in (string[])["a.pdf", "b.pdf", "c.png", "d.png"])
+        {
+            _h.Add(name, daysOld: 0.5);
+        }
+
+        var plan = await _h.Plan();
+
+        Assert.Empty(plan.Items);
+        Assert.Equal("Alle 4 filer er fra det seneste døgn. Nye filer bliver liggende, til de er et døgn gamle.", plan.Summary);
+    }
+
+    [Fact]
+    public async Task One_new_file_among_old_ones_is_named_as_the_reason()
+    {
+        _h.AddAll("huskeliste.pdf", "bil.jpg");
+        _h.Add("ny.pdf", daysOld: 0.5);
+
+        var plan = await _h.Plan();
+
+        Assert.Empty(plan.Items);
+        Assert.Equal("Der er ikke noget, der er værd at flytte lige nu. 1 fil er fra det seneste døgn. Nye filer bliver liggende, til de er et døgn gamle.", plan.Summary);
+    }
+
+    [Fact]
+    public async Task A_plan_says_how_many_stay_because_they_are_new()
+    {
+        _h.AddAll("a.pdf", "b.pdf", "c.png", "d.png", "data.xyz");
+        _h.Add("ny.pdf", daysOld: 0.5);
+        _h.Add("ny.png", daysOld: 0.5);
+
+        Assert.EndsWith("3 filer bliver liggende. 2 filer er fra det seneste døgn.", (await _h.Plan()).Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_plan_where_only_new_files_stay_does_not_count_them_twice()
+    {
+        _h.AddAll("a.pdf", "b.pdf", "c.png", "d.png");
+        _h.Add("ny.pdf", daysOld: 0.5);
+
+        Assert.EndsWith("1 fil bliver liggende, fordi den er fra det seneste døgn.", (await _h.Plan()).Summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Moving_everything_into_one_folder_is_not_tidying()
     {
         for (var i = 0; i < 12; i++)

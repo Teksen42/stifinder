@@ -8,6 +8,9 @@ namespace Stifinder.Core.Tidy;
 /// </summary>
 internal sealed record LooseFile(string Path, string Name, FileKind Kind, long Size, DateTime ModifiedUtc, bool CloudOnly, bool IsWhole, bool CanMove)
 {
+    /// <summary>Stays because it was changed within the last day: it may still be in use.</summary>
+    public bool IsNew { get; init; }
+
     /// <summary>The day the user sees in the window.</summary>
     public DateOnly Modified => DateOnly.FromDateTime(ModifiedUtc.ToLocalTime());
 }
@@ -80,10 +83,14 @@ internal static class LooseFiles
             file.Name[^1] is not ('.' or ' ') && // Windows drops these, and could then take another file for this one.
             !FolderNames.HasBrokenCharacter(file.Name) &&
             file.LinkTarget is null;
+        var age = nowUtc - file.LastWriteTimeUtc;
         var stays =
             !isWhole ||
-            nowUtc - file.LastWriteTimeUtc < TimeSpan.FromDays(1) ||
+            age < TimeSpan.FromDays(1) ||
             (!cloudOnly && !NativeFiles.CanBeMoved(file.FullName)); // A file that is not here cannot be open in a program.
-        return new LooseFile(file.FullName, file.Name, kind, file.Length, file.LastWriteTimeUtc, cloudOnly, isWhole, !stays);
+        return new LooseFile(file.FullName, file.Name, kind, file.Length, file.LastWriteTimeUtc, cloudOnly, isWhole, !stays)
+        {
+            IsNew = isWhole && age >= TimeSpan.Zero && age < TimeSpan.FromDays(1),
+        };
     }
 }

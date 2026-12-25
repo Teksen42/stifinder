@@ -184,7 +184,7 @@ public sealed class TidyService : ITidyService, IDisposable
             .Concat(bin.Select(suggestion => new TidyItem(suggestion.File.Path, TidyAction.Recycle, null, suggestion.Reason, SelectedByDefault: false)))
             .ToList();
         Remember(root, placements, bin);
-        return new TidyPlan(root, items, ai is { Answered: true }, Summarize(placements, bin.Count, content.Files.Count, ai?.Summary), null, notice);
+        return new TidyPlan(root, items, ai is { Answered: true }, Summarize(placements, bin.Count, content.Files.Count, content.Files.Count(file => file.IsNew), ai?.Summary), null, notice);
     }
 
     private sealed record BinSuggestion(LooseFile File, string Reason, LooseFile? Original);
@@ -232,13 +232,15 @@ public sealed class TidyService : ITidyService, IDisposable
             : [.. groups.SelectMany(group => group)];
     }
 
-    private static string Summarize(IReadOnlyList<Placement> placements, int bin, int loose, string? fromClaude)
+    private static string Summarize(IReadOnlyList<Placement> placements, int bin, int loose, int recent, string? fromClaude)
     {
         if (placements.Count == 0 && bin == 0)
         {
-            return loose == 0
-                ? "Her ser ryddeligt ud. Der ligger ingen løse filer i mappen."
-                : "Her ser allerede ryddeligt ud. Der er ikke noget, der er værd at flytte.";
+            const string Wait = "fra det seneste døgn. Nye filer bliver liggende, til de er et døgn gamle.";
+            return loose == 0 ? "Her ser ryddeligt ud. Der ligger ingen løse filer i mappen."
+                : recent == 0 ? "Her ser allerede ryddeligt ud. Der er ikke noget, der er værd at flytte."
+                : recent == loose && loose > 1 ? $"Alle {TidyMessages.Files(loose)} er {Wait}"
+                : $"Der er ikke noget, der er værd at flytte lige nu. {TidyMessages.Files(recent)} er {Wait}";
         }
 
         var parts = new List<string>();
@@ -260,7 +262,10 @@ public sealed class TidyService : ITidyService, IDisposable
         var staying = loose - placements.Count - bin;
         if (staying > 0)
         {
-            parts.Add($"{TidyMessages.Files(staying)} bliver liggende.");
+            var why = recent == 0 ? "."
+                : recent < staying ? $". {TidyMessages.Files(recent)} er fra det seneste døgn."
+                : $", fordi {(staying == 1 ? "den" : "de")} er fra det seneste døgn.";
+            parts.Add($"{TidyMessages.Files(staying)} bliver liggende{why}");
         }
 
         return string.Join(' ', parts);
