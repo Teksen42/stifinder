@@ -17,6 +17,10 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
         nameof(LightColor), typeof(Color), typeof(ContourMap), new PropertyMetadata(Colors.Transparent, OnLightColorChanged));
 
     private const double Radius = 210;
+
+    /// <summary>The cards on the home page begin just below this. A wide window makes the map larger, so it is moved up instead.</summary>
+    private const double LowestSummit = 234;
+
     private readonly RadialGradientBrush _lightBrush = new()
     {
         MappingMode = BrushMappingMode.Absolute,
@@ -83,8 +87,8 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
         if (light.From(this) is { } point)
         {
             // The brush is used inside the scaled drawing, so the point goes the same way.
-            var scale = Scale();
-            var local = new Point(point.X / scale, point.Y / scale);
+            var (scale, top) = Fit(_landscape);
+            var local = new Point(point.X / scale, (point.Y - top) / scale);
             _lightBrush.Center = local;
             _lightBrush.GradientOrigin = local;
             _lightBrush.RadiusX = _lightBrush.RadiusY = Radius / scale;
@@ -98,16 +102,16 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
             return;
         }
 
-        var scale = Scale();
-        drawingContext.PushTransform(new ScaleTransform(scale, scale));
+        var (scale, top) = Fit(landscape);
+        drawingContext.PushTransform(new MatrixTransform(scale, 0, 0, scale, 0, top));
         drawingContext.DrawGeometry(null, new Pen(Line, 1 / scale), landscape.Lines);
         drawingContext.DrawGeometry(null, new Pen(Line, 1.8 / scale), landscape.HeavyLines);
         drawingContext.DrawGeometry(null, new Pen(_lightBrush, 1 / scale), landscape.Lines);
         drawingContext.DrawGeometry(null, new Pen(_lightBrush, 1.6 / scale), landscape.HeavyLines);
         drawingContext.Pop();
 
-        var summit = new Point(landscape.Summit.X * scale, landscape.Summit.Y * scale);
-        if (LightColor.A == 0 || summit.X > ActualWidth - 90 || summit.Y > ActualHeight * 0.7) // no lines in high contrast
+        var summit = new Point(landscape.Summit.X * scale, (landscape.Summit.Y * scale) + top);
+        if (LightColor.A == 0 || summit.X > ActualWidth - 90 || summit.Y > LowestSummit + 1) // no lines in high contrast
         {
             return;
         }
@@ -126,7 +130,13 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
             new Point(summit.X + 10, summit.Y - 8));
     }
 
-    private double Scale() => Math.Max(ActualWidth / Contours.Width, ActualHeight / Contours.Height);
+    /// <summary>How much the map is enlarged to fill the place, and how far up it is moved. It always reaches the lower edge.</summary>
+    private (double Scale, double Top) Fit(Landscape? landscape)
+    {
+        var scale = Math.Max(ActualWidth / Contours.Width, ActualHeight / Contours.Height);
+        var wanted = Math.Min(0, LowestSummit - ((landscape?.Summit.Y ?? 0) * scale));
+        return (scale, Math.Max(wanted, ActualHeight - (Contours.Height * scale)));
+    }
 
     private static DependencyProperty Register<T>(string name, T otherwise) => DependencyProperty.Register(
         name, typeof(T), typeof(ContourMap), new FrameworkPropertyMetadata(otherwise, FrameworkPropertyMetadataOptions.AffectsRender));
