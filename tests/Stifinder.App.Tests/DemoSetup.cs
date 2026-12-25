@@ -44,16 +44,19 @@ internal sealed class DemoSetup : IDisposable
     public const string User = DemoWorld.User;
     private readonly string _root = Path.Combine(Path.GetTempPath(), "stifinder-test-" + Guid.NewGuid().ToString("N"));
 
-    public DemoSetup()
+    /// <param name="realKeys">Keeps the key as the real program does, in the temp folder.</param>
+    /// <param name="assistant">Instead of the one in the demo.</param>
+    public DemoSetup(bool realKeys = false, IAssistant? assistant = null)
     {
         var paths = new AppPaths(_root);
         Settings = new SettingsStore(paths);
         Settings.Save(new AppSettings { IndexedFolders = [User + @"\Documents", User + @"\Desktop"] });
         Index = new DemoIndex(World);
-        var assistant = new DemoAssistant(Keys, Settings);
+        IKeyStore keys = realKeys ? new Core.Ai.KeyStore(paths) : Keys;
+        assistant ??= new DemoAssistant(keys, Settings);
         var shell = new DemoShell(Told.Add);
         var services = new AppServices(
-            paths, Settings, Index, new DemoSearch(Index, assistant), new DemoTidy(World), assistant, Keys, shell,
+            paths, Settings, Index, new DemoSearch(Index, assistant), new DemoTidy(World), assistant, keys, shell,
             new DemoProjects(Index), World, shell, new DemoShellMenu(), new DemoAutostart());
         Parts = new(services, World, Clipboard, new NoIcons(), DemoWorld.KnownFolders, new UiStateStore(paths));
         Main = new MainViewModel(Parts, Shell, action => action());

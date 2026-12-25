@@ -1,3 +1,6 @@
+using Stifinder.App.ViewModels;
+using Stifinder.Core.Model;
+
 namespace Stifinder.App.Tests;
 
 public sealed class SettingsViewModelTests
@@ -23,11 +26,11 @@ public sealed class SettingsViewModelTests
         using var setup = new DemoSetup();
         var settings = setup.Main.Settings;
         Assert.False(settings.AiMaySeeExcerpts);
-        Assert.Contains("bliver på computeren", settings.PrivacyText, StringComparison.Ordinal);
+        Assert.Contains("bliver på computeren", settings.ExcerptText, StringComparison.Ordinal);
 
         settings.AiMaySeeExcerpts = true;
 
-        Assert.Contains("uddrag", settings.PrivacyText, StringComparison.Ordinal);
+        Assert.Contains("korte uddrag", settings.ExcerptText, StringComparison.Ordinal);
         Assert.True(setup.Settings.Load().AiMaySeeExcerpts);
         return Task.CompletedTask;
     });
@@ -75,6 +78,130 @@ public sealed class SettingsViewModelTests
         setup.Main.Settings.Load();
 
         Assert.Equal(before, File.ReadAllText(setup.Parts.Services.Paths.SettingsFile));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void The_reason_a_key_is_turned_down_is_shown_but_not_the_key() => UiThread.Run(() =>
+    {
+        using var setup = new DemoSetup(realKeys: true);
+        var settings = setup.Main.Settings;
+
+        settings.SaveKey("sk-proj-forkert-sted-1234");
+
+        Assert.False(settings.HasKey);
+        Assert.True(settings.KeyIsBad);
+        Assert.Contains("sk-ant-", settings.KeyMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("1234", settings.KeyMessage, StringComparison.Ordinal);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void Trying_the_key_says_how_it_went_without_the_key() => UiThread.Run(async () =>
+    {
+        var assistant = new FakeAssistant();
+        using var setup = new DemoSetup(realKeys: true, assistant);
+        Log.Use(setup.Parts.Services.Paths.LogFile);
+        var settings = setup.Main.Settings;
+        const string Key = "sk-ant-opdigtet-til-en-test-0000";
+        settings.SaveKey(Key);
+
+        await settings.TestKeyCommand.ExecuteAsync(null);
+        Assert.Equal("Nøglen virker.", settings.KeyMessage);
+        Assert.False(settings.KeyIsBad);
+
+        assistant.TestError = new AssistantException(AssistantError.InvalidKey, "Nøglen til Claude virker ikke.");
+        await settings.TestKeyCommand.ExecuteAsync(null);
+        Assert.Equal("Nøglen til Claude virker ikke.", settings.KeyMessage);
+        Assert.True(settings.KeyIsBad);
+
+        // Nobody knows what an unexpected error says, so neither the page nor the log repeats it.
+        assistant.TestError = new InvalidOperationException("header x-api-key: " + Key);
+        await settings.TestKeyCommand.ExecuteAsync(null);
+        Assert.Equal("Kunne ikke få svar fra Claude.", settings.KeyMessage);
+        Assert.False(settings.IsTestingKey);
+        var log = setup.Parts.Services.Paths.LogFile;
+        Assert.DoesNotContain(Key, File.Exists(log) ? File.ReadAllText(log) : "", StringComparison.Ordinal);
+        Assert.Equal("•••• 0000", settings.KeyHint);
+    });
+
+    [Fact]
+    public void The_page_says_what_is_sent() => UiThread.Run(() =>
+    {
+        using var setup = new DemoSetup();
+        var settings = setup.Main.Settings;
+        Assert.True(settings.SendsToClaude);
+
+        settings.AiEnabled = false;
+        Assert.False(settings.SendsToClaude);
+        Assert.Equal("Claude er slået fra. Der sendes ingenting.", settings.NothingSentText);
+
+        settings.AiEnabled = true;
+        settings.RemoveKeyCommand.Execute(null);
+        Assert.False(settings.SendsToClaude);
+        Assert.Equal("Der er ingen nøgle. Der sendes ingenting.", settings.NothingSentText);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void A_key_from_the_environment_is_not_kept_secret() => UiThread.Run(() =>
+    {
+        using var setup = new DemoSetup(realKeys: true, new FakeAssistant { IsReady = true });
+        var settings = setup.Main.Settings;
+
+        Assert.False(settings.HasKey);
+        Assert.True(settings.UsesEnvironmentKey);
+        Assert.True(settings.SendsToClaude);
+        return Task.CompletedTask;
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Text_in_pictures_takes_effect_at_once(bool isOn) => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        setup.Index.Freeze(3800);
+        var settings = setup.Main.Settings;
+        settings.ReadTextInImages = !isOn;
+        await settings.Idle;
+        var before = setup.Index.Rescans;
+
+        settings.ReadTextInImages = isOn;
+        await settings.Idle;
+
+        Assert.Equal(isOn, setup.Settings.Load().ReadTextInImages);
+        Assert.Equal(before + 1, setup.Index.Rescans);
+
+        settings.Load();
+        Assert.Equal(before + 1, setup.Index.Rescans);
+    });
+
+    [Fact]
+    public void The_last_folder_cannot_be_taken_away() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        setup.Index.Freeze(3800);
+        var settings = setup.Main.Settings;
+        await settings.RemoveFolderCommand.ExecuteAsync(settings.IndexedFolders[0]);
+
+        await settings.RemoveFolderCommand.ExecuteAsync(settings.IndexedFolders[0]);
+
+        // An empty list means "the usual folders" in the settings, so everything would have come back.
+        Assert.Single(settings.IndexedFolders);
+        Assert.Single(setup.Settings.Load().IndexedFolders);
+        Assert.Equal("Der skal være mindst én mappe at søge i. Tilføj en anden først.", setup.Main.Toast.Message);
+    });
+
+    [Fact]
+    public void Nothing_is_ready_before_something_has_been_read() => UiThread.Run(() =>
+    {
+        var scanned = new DateTime(2026, 12, 24, 10, 0, 0, DateTimeKind.Utc);
+        Assert.Equal("Mapperne er ikke gennemgået endnu.", SettingsViewModel.Describe(new(0, 0, 0, false, null)));
+        Assert.Equal("Mapperne er ikke gennemgået endnu.", SettingsViewModel.Describe(new(812, 3, 9, false, null)));
+        Assert.Equal("Kigger mapperne igennem", SettingsViewModel.Describe(new(0, 0, 0, true, scanned)));
+        Assert.StartsWith("Der er ingen filer i mapperne. Senest gennemgået: ", SettingsViewModel.Describe(new(0, 0, 0, false, scanned)), StringComparison.Ordinal);
+        Assert.StartsWith("4.412 filer og mapper er klar til søgning. Senest gennemgået: ", SettingsViewModel.Describe(new(4412, 9, 9, false, scanned)), StringComparison.Ordinal);
         return Task.CompletedTask;
     });
 }
