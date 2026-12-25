@@ -8,5 +8,7 @@
     <Project Path="tests/Stifinder.App.Tests/Stifinder.App.Tests.csproj" />
     <Project Path="tests/Stifinder.Cli.Tests/Stifinder.Cli.Tests.csproj" />
     <Project Path="tests/Stifinder.Core.Tests/Stifinder.Core.Tests.csproj" />
+    <Project Path="tests/Stifinder.Fixtures/Stifinder.Fixtures.csproj" />
+    <Project Path="tests/Stifinder.Safety.Tests/Stifinder.Safety.Tests.csproj" />
   </Folder>
 </Solution>
