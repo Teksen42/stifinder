@@ -1,10 +1,10 @@
 # Trusselsmodel
 
 Hvad der kan gå galt med Stifinder, hvad der er gjort ved det, og hvad der ikke er. Skrevet den 25. december 2026 efter en
-sikkerhedsgennemgang af hele programmet på grenen `sikkerhed/fable`. Metode: STRIDE på dataflowet nedenfor, og forsøg med
+sikkerhedsgennemgang af hele programmet. Metode: STRIDE på dataflowet nedenfor, og forsøg med
 fjendtlige filer, som gennemgangen selv lavede i sine egne mapper.
 
-Dokumentet er på dansk, så ejeren kan forklare det. Resten af `docs/` er på engelsk.
+Dokumentet er på dansk, så ejeren kan forklare det. `docs/design.md` er på engelsk.
 
 Hver ting har en status, for et design er ikke et bevis:
 
@@ -12,8 +12,8 @@ Hver ting har en status, for et design er ikke et bevis:
 |---|---|
 | **Design** | Bestemt i `docs/design.md` eller her. Ingen har prøvet det. |
 | **Bygget** | Koden og en test findes. Testen er ikke kørt til dette dokument. |
-| **Afprøvet** | Den nævnte test er kørt og bestod på `sikkerhed/fable` den 25. december 2026, eller forsøget er beskrevet. På `main` gælder det først efter fletningen. |
-| **Rettet i nat** | En kendt fejl, som en anden rettede natten til den 25. december 2026. Rettelsen er flettet ind her, og dens test bestod her, men denne gennemgang har ikke selv prøvet at bryde den. |
+| **Afprøvet** | Den nævnte test er kørt og bestod den 25. december 2026, eller forsøget er beskrevet. |
+| **Rettet** | En kendt fejl er rettet, og rettelsens test består, men gennemgangen har ikke selv prøvet at bryde den. |
 | **Ikke beskyttet** | Et valg. Der står hvorfor. |
 
 ## Det, der er værd at beskytte
@@ -90,8 +90,8 @@ svarene nedenfor følger af det.
 | # | Trussel | Hvad der er gjort | Status |
 |---|---|---|---|
 | T1 | En målmappe byttes ud med en junction, mens brugeren læser planen. | Programmet ser på det hele igen lige før hver flytning, afviser et mål, der er et link eller ligger uden for mappen, og sammenligner mappens rigtige sti. Et bytte i øjeblikket mellem tjek og flytning er stadig muligt. | Afprøvet (`TidyExecuteTests`) |
-| T2 | En oprydning ødelægger Windows, et program eller et kodeprojekt. | De mapper afvises, også gennem et link. Et program og dets `.dll`-filer skilles ikke ad, og et mappenavn med `{}` afvises, fordi Windows viser sådan en mappe som noget andet. | Rettet i nat (`TidyRefusalTests`, `FolderNamesTests`) |
-| T3 | En fil bliver overskrevet eller væk. | Et optaget navn får et tal. En flytning skrives i journalen, før den laves. Kan papirkurven ikke tage en fil, eller har den ikke plads til det hele, bliver filerne liggende. Fortryd glemmer ingen filer og kan prøves igen. En fil flyttes ikke derhen, hvor stien bliver på 260 tegn eller mere, for så kan Windows' Stifinder og Word ikke åbne den. Historikken tæller de filer, ingen kan stå inde for efter et strømsvigt (`Uncertain`). Åbent: fortryd flytter den fil, der ligger på pladsen nu, også når det er en anden fil med samme navn, som er kommet til siden. Den bliver ikke overskrevet eller væk, men det er ikke den, oprydningen flyttede. | Rettet i nat (`TidyExecuteTests`, `TidyUndoTests`, `RecycleGuardTests`, `InterruptedTests`). Det åbne er kun læst. |
+| T2 | En oprydning ødelægger Windows, et program eller et kodeprojekt. | De mapper afvises, også gennem et link. Et program og dets `.dll`-filer skilles ikke ad, og et mappenavn med `{}` afvises, fordi Windows viser sådan en mappe som noget andet. | Rettet (`TidyRefusalTests`, `FolderNamesTests`) |
+| T3 | En fil bliver overskrevet eller væk. | Et optaget navn får et tal. En flytning skrives i journalen, før den laves. Kan papirkurven ikke tage en fil, eller har den ikke plads til det hele, bliver filerne liggende. Fortryd glemmer ingen filer og kan prøves igen. En fil flyttes ikke derhen, hvor stien bliver på 260 tegn eller mere, for så kan Windows' Stifinder og Word ikke åbne den. Historikken tæller de filer, ingen kan stå inde for efter et strømsvigt (`Uncertain`). Åbent: fortryd flytter den fil, der ligger på pladsen nu, også når det er en anden fil med samme navn, som er kommet til siden. Den bliver ikke overskrevet eller væk, men det er ikke den, oprydningen flyttede. | Rettet (`TidyExecuteTests`, `TidyUndoTests`, `RecycleGuardTests`, `InterruptedTests`). Det åbne er kun læst. |
 | T8 | En fil hedder noget, der slutter med punktum eller mellemrum (`brev.pdf.`), som kan komme fra en zip-fil, en Mac eller Linux. Windows læser navnet som `brev.pdf`, så Slet, Omdøb og Flyt ville ramme filen ved siden af. | Alt filarbejde i `DesktopFiles` siger nej til sådan et navn og rører ingenting. Oprydningen gjorde det allerede. Filen kan altså ikke flyttes eller slettes fra Stifinder. | Afprøvet (`DesktopFilesTests`, `TidyExecuteTests`) |
 | T4 | Nogen retter i journalen, så "fortryd" flytter filer et andet sted hen. | En linje kan ikke pege uden for journalens egen mappe. Mappen selv står også i journalen, så en rettet journal kan få fortryd til at flytte en fil ét niveau op i en anden mappe, uden at overskrive noget, og kun når brugeren trykker fortryd på netop den. Den, der kan rette i journalen, kan også flytte filen selv. En linje med en sti, der er tom, ikke er hel eller har et nul-tegn, læses som ingenting, så den ikke stopper historikken. En journal, hvis første linje er ødelagt, kan ikke fortrydes: filerne ligger, hvor oprydningen lagde dem. | Afprøvet (`TidyUndoTests`), resten kun læst |
 | T5 | Et program erstatter `Stifinder.exe` eller en DLL i `%LOCALAPPDATA%`. | Intet i programmet. En mappe, brugeren kan skrive i, kan alle brugerens programmer ændre. | Ikke beskyttet |
@@ -109,9 +109,9 @@ svarene nedenfor følger af det.
 | # | Trussel | Hvad der er gjort | Status |
 |---|---|---|---|
 | I1 | Indeksdatabasen bliver kopieret af malware eller læst på en mistet computer. | CPR-numre maskeres, før tekst gemmes. Resten af teksten er gemt **uden kryptering**, og det er navne og stier også. En mistet computer kræver BitLocker. | Maskering afprøvet (`CprNeverReachesTheIndexTests`, `MaskedTextTests`, `FileIndexerTests`). Ingen kryptering, med vilje: nøglen ville ligge ved siden af låsen. |
-| I2 | Et CPR-nummer er skrevet på en måde, masken ikke kender. | Masken dømmer efter formen og skjuler hellere for meget end for lidt. Den kan aldrig blive fuldstændig. Der er nu ét filter (`CprMasker`), med en strengere udgave til alt, der forlader computeren. Ti cifre, der ikke begynder med en dato, sendes med vilje, for alle CPR-numre begynder med en dato (også erstatningsnumre, hvor der er lagt 60 til dagen), og ellers ville telefon- og ordrenumre forsvinde. Erstatningsnumre med bogstaver (`010203-1AB4`), som nogle sygehuse bruger, kendes **ikke**. | Rettet i nat (`CprMaskerTests`) |
-| I3 | Et CPR-nummer står i et **filnavn**. | Navne gemmes, som de er, ellers kunne filen ikke findes og åbnes. De maskeres med den strenge udgave, før de forlader computeren: til Claude API, til MCP-serveren og i loggen. En fil med CPR i navnet bliver slet ikke vist til Claude ved oprydning. | MCP og log afprøvet (`McpCommandTests`, `ShellTests`). Claude API rettet i nat (`WhatClaudeSeesInASearchTests`). |
-| I4 | API-nøglen læses fra disken, en log eller en fejlbesked. | Nøglen er krypteret med DPAPI, gentages ikke i fejl og vises aldrig igen. Fejl fra Claude oversættes til faste danske beskeder uden den indre fejl. DPAPI beskytter mod andre brugere og en stjålet disk, ikke mod programmer, der kører som brugeren. Variablen `ANTHROPIC_API_KEY` tæller kun på kommandolinjen sammen med `--ai`, og læseprocessen får den ikke med. | Afprøvet (`KeyStoreTests`, `KeyTests`). Variablen rettet i nat. |
+| I2 | Et CPR-nummer er skrevet på en måde, masken ikke kender. | Masken dømmer efter formen og skjuler hellere for meget end for lidt. Den kan aldrig blive fuldstændig. Der er ét filter (`CprMasker`), med en strengere udgave til alt, der forlader computeren. Ti cifre, der ikke begynder med en dato, sendes med vilje, for alle CPR-numre begynder med en dato (også erstatningsnumre, hvor der er lagt 60 til dagen), og ellers ville telefon- og ordrenumre forsvinde. Erstatningsnumre med bogstaver (`010203-1AB4`), som nogle sygehuse bruger, kendes **ikke**. | Rettet (`CprMaskerTests`) |
+| I3 | Et CPR-nummer står i et **filnavn**. | Navne gemmes, som de er, ellers kunne filen ikke findes og åbnes. De maskeres med den strenge udgave, før de forlader computeren: til Claude API, til MCP-serveren og i loggen. En fil med CPR i navnet bliver slet ikke vist til Claude ved oprydning. | MCP og log afprøvet (`McpCommandTests`, `ShellTests`). Claude API rettet (`WhatClaudeSeesInASearchTests`). |
+| I4 | API-nøglen læses fra disken, en log eller en fejlbesked. | Nøglen er krypteret med DPAPI, gentages ikke i fejl og vises aldrig igen. Fejl fra Claude oversættes til faste danske beskeder uden den indre fejl. DPAPI beskytter mod andre brugere og en stjålet disk, ikke mod programmer, der kører som brugeren. Variablen `ANTHROPIC_API_KEY` tæller kun på kommandolinjen sammen med `--ai`, og læseprocessen får den ikke med. | Afprøvet (`KeyStoreTests`, `KeyTests`). Variablen rettet. |
 | I5 | Der går mere til Claude, end brugeren ved. | Navne, de sidste tre mapper i stien, slags, datoer og ved oprydning størrelser. Mappen efter `Users` og det navn, brugeren logger på med, sendes ikke, heller ikke når stien er skrevet med `\\?\` eller ligger på en server. Står brugerens navn i et filnavn eller i en anden mappe, sendes det. Claude spørges kun, når brugeren trykker Enter uden at have valgt et resultat eller trykker på knappen. Det, der skrives undervejs, søges kun på computeren. Uddrag kun, når det er slået til, og maskeret. Adressen `https://api.anthropic.com` står fast i koden, certifikatet tjekkes som normalt, og en proxy fra Windows ser kun, hvem der tales med. | Afprøvet (`ClaudeQuestionTests`, `SmartSearchTests`), netværket kun læst |
 | I6 | Claude Code er koblet til `stifinder-cli mcp`. | Slået fra, til brugeren selv sætter det op. De to værktøjer læser kun og svarer med navne, hele stier og datoer, aldrig indhold. CPR-numre i navne og stier skjules, og svaret siger det. Stien indeholder Windows-brugernavnet. Standard-output er kun protokollen. Er vinduet lukket, er det MCP-processen, der passer indekset og får filerne læst. | Afprøvet (`McpCommandTests`, og en rigtig samtale med serveren) |
 | I7 | Tekst fra en slettet fil bliver liggende i databasen. | Det slettede skrives over med nuller (`secure_delete`). Ordene i fuldtekstindekset ryddes ud, når indekset er færdigt med alt andet, højst en gang i timen, og det huskes hen over en genstart. Indtil da kan ordene fra en slettet fil ligge i filen. | Afprøvet (`IndexDatabaseTests`, `FileIndexerTests`) |
@@ -164,33 +164,31 @@ svarene nedenfor følger af det.
 
 ## Hvor hvert løfte er afprøvet
 
-Løfterne er reglerne i `docs/design.md`. Alle fem testprojekter er kørt på `sikkerhed/fable` den 25. december 2026, efter at `main` var flettet ind.
+Løfterne er reglerne i `docs/design.md`. Alle fem testprojekter er kørt den 25. december 2026.
 En test, `Can_be_searched_while_it_is_written`, fejlede én gang, mens maskinen havde travlt, og bestod fem gange alene.
-`dotnet format --verify-no-changes` fejler, også efter fletningen, i seks filer, som gennemgangen ikke har rørt (blandt andre `TimeWords.cs` og `QueryParser.cs`), så trinnet "Format" på GitHub er rødt, til de er rettet.
 
 | Løfte | Afprøvet i | Status |
 |---|---|---|
-| 1. Intet slettes for altid | `TidyExecuteTests`, `RecycleGuardTests`, `ShellFileOperationTests`, `NothingDeletesTests` | Afprøvet. Papirkurvens samlede størrelse rettet i nat. |
-| 2. Intet flyttes uden et ja, og det kan fortrydes | `TidyExecuteTests`, `TidyUndoTests`, `TidyViewModelTests`, `PlanAndConsentTests` | Afprøvet. Fortryd rettet i nat. |
+| 1. Intet slettes for altid | `TidyExecuteTests`, `RecycleGuardTests`, `ShellFileOperationTests`, `NothingDeletesTests` | Afprøvet. Papirkurvens samlede størrelse rettet. |
+| 2. Intet flyttes uden et ja, og det kan fortrydes | `TidyExecuteTests`, `TidyUndoTests`, `TidyViewModelTests`, `PlanAndConsentTests` | Afprøvet. Fortryd rettet. |
 | 3. Intet overskrives | `TidyExecuteTests`, `TidyUndoTests`, `DesktopFilesTests`, `NothingIsOverwrittenTests` | Afprøvet |
 | 4. CPR-numre når aldrig indekset | `CprMaskerTests`, `CprNeverReachesTheIndexTests`, `FileIndexerTests`, `ReadingProcessTests` | Afprøvet for tekst. Gælder ikke filnavne (I3). |
 | 5. Filindhold bliver på computeren | `ClaudeQuestionTests`, `SmartSearchTests`, `McpCommandTests`, `OnTheWireTests` | Afprøvet |
 | 6. Filer, der kun er i skyen, hentes ikke | `FolderScannerTests`, `FileTextTests`, `FileIndexerTests` | Afprøvet med attributter. Ikke på en rigtig OneDrive. |
-| 7. Alt virker uden AI, nøgle og net | `SmartSearchTests`, `ClaudeAssistantTests` | Afprøvet. Miljøvariablen rettet i nat. |
+| 7. Alt virker uden AI, nøgle og net | `SmartSearchTests`, `ClaudeAssistantTests` | Afprøvet. Miljøvariablen rettet. |
 | 8. Nøglen er krypteret, logges aldrig, vises aldrig | `KeyStoreTests`, `ClaudeAssistantTests` | Afprøvet |
 
-## Anden gennemgang, natten til den 25. december 2026
+## Anden gennemgang
 
-Grenen `sikkerhed/fable2` læste oprydning, journal, papirkurv, installation og det, der sendes til Claude, igen, efter nattens
-rettelser. Fundet og rettet: navne, der slutter med punktum eller mellemrum (T8), stier, der blev for lange (T3), linjer i
+Oprydning, journal, papirkurv, installation og det, der sendes til Claude, blev læst igen efter de første rettelser. Fundet og rettet: navne, der slutter med punktum eller mellemrum (T8), stier, der blev for lange (T3), linjer i
 journalen uden en brugbar sti (T4), brugernavnet i stier skrevet på en anden måde (I5), og fillisten i installationen, som
 tog navne, Windows læser som andre navne. Hver rettelse har en test, der fejlede før. Ikke rettet, kun skrevet ned: fortryd
 og en anden fil med samme navn (T3), og erstatningsnumre med bogstaver (I2). Installationen er kun kørt i testmapper og som
 prøve, aldrig rigtigt.
 
-## Forhåndsvisningen, morgenen den 25. december 2026
+## Forhåndsvisningen
 
-Grenen `ret/visning` lukkede det, der stod åbent i D5, og så på de andre formater på samme måde. Alt i D5 er prøvet med filer,
+En tredje gennemgang så på forhåndsvisningen og alle de formater, den viser. Alt i D5 er prøvet med filer,
 der blev lavet til det. Fundet og ikke rettet: afspilning, og pauserne med skiftende skriveretning (tabellen under D5).
 
 Se på dokumentet igen, når noget nyt krydser en grænse: et nyt filformat, en ny ting, der sendes til Claude, et nyt
