@@ -306,6 +306,10 @@ public sealed class DrawingHost : IDisposable
         _ => DrawingProblem.Broken,
     };
 
+    /// <summary>
+    /// Only one at a time comes here. The process is started outside the lock: the window's thread takes the lock too, and
+    /// starting can take a while the first time, when the program is looked through for viruses.
+    /// </summary>
     private ReadingProcess Take(int closings)
     {
         lock (_gate)
@@ -318,29 +322,36 @@ public sealed class DrawingHost : IDisposable
             }
 
             Drop();
-            try
-            {
-                var process = ReadingProcess.Start(_program ?? throw new InvalidOperationException("No program."), ProcessPriorityClass.Normal, Fence);
-                Starts++;
-                _isBusy = true;
-                return _process = process;
-            }
-            catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        }
+
+        // Windows closes the job with the program, and holds it to a limit of memory. Unlike the index, which has to read
+        // the file somewhere, the window can do without, so there is no going on without the fence.
+        ProcessJob? job = null;
+        ReadingProcess process;
+        try
+        {
+            job = new ProcessJob(ProcessMemory, ProcessMemory, MostProcesses);
+            process = ReadingProcess.Start(_program ?? throw new InvalidOperationException("No program."), ProcessPriorityClass.Normal, job.Add);
+        }
+        catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            job?.Dispose();
+            throw new DrawingException(DrawingProblem.NoProcess);
+        }
+
+        lock (_gate)
+        {
+            (_process, _job) = (process, job);
+            Starts++;
+            if (_isDisposed || _closings != closings)
             {
                 Drop();
-                throw new DrawingException(DrawingProblem.NoProcess);
             }
-        }
-    }
 
-    /// <summary>
-    /// A job for each process, so Windows closes it with the program and holds it to a limit of memory. Unlike the index,
-    /// which has to read the file somewhere, the window can do without, so there is no going on without the fence.
-    /// </summary>
-    private void Fence(Process process)
-    {
-        _job = new ProcessJob(ProcessMemory, ProcessMemory, MostProcesses);
-        _job.Add(process);
+            ThrowIfClosed(closings);
+            _isBusy = true;
+            return process;
+        }
     }
 
     private void Stop(ReadingProcess process)

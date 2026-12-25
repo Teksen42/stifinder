@@ -24,6 +24,15 @@ public sealed class MediaReaderTests : IDisposable
     }
 
     [Fact]
+    public async Task The_cover_and_the_names_in_a_piece_of_music()
+    {
+        var facts = await MediaReader.ReadAsync(_drawing, SampleFiles.Music(_folder.Combine("a.mp3"), "Titel \u00e6\u00f8\u00e5", "Kunstner", SampleFiles.Picture(_folder.Combine("a.jpg"), 300, 300)), isVideo: false, TestContext.Current.CancellationToken);
+        Assert.Equal(("Titel \u00e6\u00f8\u00e5", "Kunstner"), (facts!.Title, facts.Artist));
+        Assert.NotNull(facts.Still);
+        Assert.InRange(facts.Still.PixelWidth, 200, 800);
+    }
+
+    [Fact]
     public async Task A_broken_video_has_no_length_and_does_not_throw()
     {
         var facts = await MediaReader.ReadAsync(_drawing, _folder.Write("a.mp4", "nej"), isVideo: true, TestContext.Current.CancellationToken);
