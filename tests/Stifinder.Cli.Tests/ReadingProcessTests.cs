@@ -48,10 +48,11 @@ public sealed class ReadingProcessTests : IAsyncDisposable
         _files.WriteBytes("referat.docx", TestFiles.Docx(TestFiles.Paragraph("Referat fra mødet i bestyrelsen")));
         _files.Write("noter.txt", "Husk at ringe til banken");
         _files.Write("tom.txt", "");
+        _files.Write("halv \ud83d smiley.txt", "Windows tager imod et navn med et halvt tegnpar"); // and it has to arrive as it is
 
         await StartAsync();
 
-        Assert.Equal(["kontrakt.pdf", "noter.txt", "referat.docx", "tom.txt"], Names(ContentState.Indexed));
+        Assert.Equal(["halv \ud83d smiley.txt", "kontrakt.pdf", "noter.txt", "referat.docx", "tom.txt"], Names(ContentState.Indexed));
         Assert.Contains("Ansættelseskontrakt med Novafikt", Text("kontrakt.pdf"), StringComparison.Ordinal);
         Assert.Contains("[CPR]", Text("kontrakt.pdf"), StringComparison.Ordinal);
         Assert.DoesNotContain("1234", Text("kontrakt.pdf"), StringComparison.Ordinal);

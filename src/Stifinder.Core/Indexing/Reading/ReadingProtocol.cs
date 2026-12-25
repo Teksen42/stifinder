@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using System.Text;
+using System.Runtime.InteropServices;
 
 namespace Stifinder.Core.Indexing;
 
@@ -142,11 +142,14 @@ internal static class ReadingProtocol
         stream.Write(bytes);
     }
 
+    /// <summary>
+    /// The characters as they are, two bytes each. A file name on Windows can hold half a character pair, which no
+    /// encoding would carry over, and then the file could not be found by the name that arrived.
+    /// </summary>
     private static void WriteText(Stream stream, string text)
     {
-        var bytes = Encoding.UTF8.GetBytes(text);
-        WriteInt(stream, bytes.Length);
-        stream.Write(bytes);
+        WriteInt(stream, text.Length);
+        stream.Write(MemoryMarshal.AsBytes(text.AsSpan()));
     }
 
     private static int ReadInt(Stream stream)
@@ -165,16 +168,12 @@ internal static class ReadingProtocol
 
     private static string ReadText(Stream stream, int maxCharacters)
     {
-        // A character takes at most three bytes in UTF-8 for every unit of a string.
         var length = ReadInt(stream);
-        if (length < 0 || length > (long)maxCharacters * 3)
+        if (length < 0 || length > maxCharacters)
         {
             throw new InvalidDataException("Longer than what was asked for.");
         }
 
-        var bytes = new byte[length];
-        stream.ReadExactly(bytes);
-        var text = Encoding.UTF8.GetString(bytes);
-        return text.Length <= maxCharacters ? text : throw new InvalidDataException("Longer than what was asked for.");
+        return string.Create(length, stream, static (characters, from) => from.ReadExactly(MemoryMarshal.AsBytes(characters)));
     }
 }
