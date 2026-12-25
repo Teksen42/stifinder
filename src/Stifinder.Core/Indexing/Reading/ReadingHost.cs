@@ -23,7 +23,7 @@ internal sealed class ReadingHost : IDisposable
     private static readonly TimeSpan IdleTime = TimeSpan.FromSeconds(30);
 
     private readonly string _program;
-    private readonly ConcurrentBag<Worker> _idle = [];
+    private readonly ConcurrentBag<ReadingProcess> _idle = [];
     private readonly Lock _gate = new();
     private readonly Timer _tidy;
     private ProcessJob? _job;
@@ -127,7 +127,7 @@ internal sealed class ReadingHost : IDisposable
         };
     }
 
-    private Worker? Take()
+    private ReadingProcess? Take()
     {
         while (_idle.TryTake(out var idle))
         {
@@ -155,41 +155,10 @@ internal sealed class ReadingHost : IDisposable
         }
     }
 
-    private Worker Start()
+    private ReadingProcess Start()
     {
         ObjectDisposedException.ThrowIf(_isDisposed, this);
-        var info = new ProcessStartInfo(_program)
-        {
-            ArgumentList = { ReadingWorker.Argument },
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            WorkingDirectory = Environment.SystemDirectory, // not a folder with the user's files in it
-        };
-
-        // What the reading process has no use for is not handed to it.
-        foreach (var name in (string[])["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"])
-        {
-            info.Environment.Remove(name);
-        }
-
-        var process = Process.Start(info) ?? throw new InvalidOperationException("No process.");
-        try
-        {
-            Fence(process);
-            process.PriorityClass = ProcessPriorityClass.BelowNormal;
-            process.ErrorDataReceived += (_, _) => { }; // read and thrown away, so the process never waits for us to listen
-            process.BeginErrorReadLine();
-            return new Worker(process);
-        }
-        catch
-        {
-            Worker.Stop(process);
-            process.Dispose();
-            throw;
-        }
+        return ReadingProcess.Start(_program, ProcessPriorityClass.BelowNormal, Fence);
     }
 
     /// <summary>
@@ -222,7 +191,7 @@ internal sealed class ReadingHost : IDisposable
         }
     }
 
-    private void Return(Worker worker)
+    private void Return(ReadingProcess worker)
     {
         worker.Reads++;
         worker.LastUsed = Stopwatch.GetTimestamp();
@@ -241,7 +210,7 @@ internal sealed class ReadingHost : IDisposable
 
     private void CloseIdle()
     {
-        var keep = new List<Worker>();
+        var keep = new List<ReadingProcess>();
         while (_idle.TryTake(out var worker))
         {
             if (Stopwatch.GetElapsedTime(worker.LastUsed) < IdleTime && worker.IsAlive && !_isDisposed)
@@ -255,59 +224,5 @@ internal sealed class ReadingHost : IDisposable
         }
 
         keep.ForEach(_idle.Add);
-    }
-
-    private sealed class Worker(Process process) : IDisposable
-    {
-        private int _isStopped;
-
-        public Stream Input { get; } = process.StandardInput.BaseStream;
-
-        public Stream Output { get; } = process.StandardOutput.BaseStream;
-
-        public int Reads { get; set; }
-
-        public long LastUsed { get; set; } = Stopwatch.GetTimestamp();
-
-        public bool IsAlive
-        {
-            get
-            {
-                try
-                {
-                    return Volatile.Read(ref _isStopped) == 0 && !process.HasExited;
-                }
-                catch (Exception e) when (e is InvalidOperationException or Win32Exception)
-                {
-                    return false;
-                }
-            }
-        }
-
-        public static void Stop(Process process)
-        {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (Exception e) when (e is InvalidOperationException or Win32Exception or NotSupportedException or AggregateException)
-            {
-                // It has already stopped.
-            }
-        }
-
-        public void Kill()
-        {
-            if (Interlocked.Exchange(ref _isStopped, 1) == 0)
-            {
-                Stop(process);
-            }
-        }
-
-        public void Dispose()
-        {
-            Kill();
-            process.Dispose();
-        }
     }
 }

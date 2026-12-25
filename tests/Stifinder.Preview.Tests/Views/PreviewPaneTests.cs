@@ -1,12 +1,15 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Stifinder.Core.Drawing;
 using Stifinder.Core.Model;
 using Stifinder.Preview.Content;
 using Stifinder.Preview.Files;
+using Stifinder.Preview.Tests.Drawing;
 using Stifinder.Preview.Views;
 
 namespace Stifinder.Preview.Tests.Views;
@@ -120,6 +123,124 @@ public sealed partial class PreviewPaneTests : IDisposable
             Ui.All<ScrollViewer>(pane).First(scroll => scroll.ScrollableHeight > 0).ScrollToEnd();
             await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Side 40 af 40", StringComparison.Ordinal));
             await Ui.WaitForAsync(() => Ui.All<PdfPageView>(pane).Any(page => page is { Page: 39, IsDrawn: true }));
+        });
+    });
+
+    [Fact]
+    public Task A_page_that_windows_never_finishes_says_so_and_can_be_opened() => Ui.RunAsync(async () =>
+    {
+        var bad = HostilePdf.Endless(_folder.Combine("uendelig.pdf"));
+        await Ui.WithPaneAsync(bad, async pane =>
+        {
+            await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Tegner siden", StringComparison.Ordinal));
+            await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Siden kunne ikke vises", StringComparison.Ordinal));
+            string? opened = null;
+            pane.OpenRequested += (_, e) => opened = e.Path;
+            Press(Ui.All<Button>(Ui.All<PdfView>(pane).Single()).Single(button => button.IsVisible));
+            Assert.Equal(bad, opened);
+
+            // The window has been free all along, and the next file is shown as usual.
+            pane.Path = SampleFiles.Pdf(_folder.Combine("god.pdf"), "Side et");
+            await Ui.SettleAsync(pane);
+            await Ui.WaitForAsync(() => Ui.All<PdfPageView>(pane).Any(page => page.IsDrawn));
+            Assert.DoesNotContain("kunne ikke", Ui.TextOf(pane), StringComparison.Ordinal);
+        }, limits: DrawingLimits.Usual with { Longest = TimeSpan.FromSeconds(5) });
+    });
+
+    [Fact]
+    public Task No_process_is_left_when_the_window_closes() => Ui.RunAsync(async () =>
+    {
+        foreach (var path in new[] { SampleFiles.Pdf(_folder.Combine("a.pdf"), "en", "to"), HostilePdf.Endless(_folder.Combine("uendelig.pdf")) })
+        {
+            DrawingHost? drawing = null;
+            var process = 0;
+            await Ui.WithPaneAsync(path, async pane =>
+            {
+                await Task.Delay(300);
+                drawing = pane.Drawing;
+                process = drawing.ProcessId!.Value;
+                Assert.True(Drawings.IsRunning(process));
+            });
+
+            await Drawings.WaitUntilGoneAsync(process);
+            Assert.Null(drawing!.ProcessId);
+        }
+    });
+
+    [Fact]
+    public Task The_process_stays_while_a_pdf_is_shown_and_goes_when_it_is_not() => Ui.RunAsync(async () =>
+    {
+        var pdf = SampleFiles.Pdf(_folder.Combine("a.pdf"), "en", "to");
+        await Ui.WithPaneAsync(pdf, async pane =>
+        {
+            var process = pane.Drawing.ProcessId!.Value;
+            await Task.Delay(3000); // half as long again as it stays when nothing is shown
+            Assert.True(Drawings.IsRunning(process));
+
+            pane.Path = _folder.Write("a.txt", "x");
+            await Ui.SettleAsync(pane);
+            await Drawings.WaitUntilGoneAsync(process);
+
+            // Hidden, as when the window goes to the tray.
+            pane.Path = pdf;
+            await Ui.SettleAsync(pane);
+            process = pane.Drawing.ProcessId!.Value;
+            pane.Visibility = Visibility.Collapsed;
+            await Drawings.WaitUntilGoneAsync(process);
+        }, limits: DrawingLimits.Usual with { Idle = TimeSpan.FromSeconds(2) });
+    });
+
+    /// <summary>The window lays text out itself. Before there was a limit, these held it for more than a minute.</summary>
+    [Theory]
+    [InlineData("a.txt")]
+    [InlineData("a.md")]
+    [InlineData("a.csv")]
+    [InlineData("a.docx")]
+    [InlineData("a.zip")]
+    public Task Text_made_to_be_slow_does_not_hold_the_window(string name) => Ui.RunAsync(async () =>
+    {
+        var path = _folder.Combine(name);
+        var slow = "a" + new string('\u0301', name == "a.zip" ? 30_000 : 90_000);
+        _ = name switch
+        {
+            "a.docx" => OfficeFiles.Word(path, OfficeFiles.Paragraph(slow)),
+            "a.zip" => OfficeFiles.Zip(path, (slow, "x")),
+            _ => _folder.Write(name, slow),
+        };
+        var clock = Stopwatch.StartNew();
+        await Ui.WithPaneAsync(path, pane =>
+        {
+            // A table draws its cells itself, so there is no text to find.
+            Assert.True(Ui.All<TableView>(pane).Any() || Ui.TextOf(pane).Contains("a\u0301", StringComparison.Ordinal));
+            return Task.CompletedTask;
+        });
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed}");
+    });
+
+    [Fact]
+    public Task Quick_changes_between_files_end_with_the_right_one() => Ui.RunAsync(async () =>
+    {
+        string[] paths =
+        [
+            SampleFiles.Pdf(_folder.Combine("en.pdf"), "a"),
+            HostilePdf.Endless(_folder.Combine("uendelig.pdf")),
+            _folder.Write("a.txt", "tekst"),
+            SampleFiles.Pdf(_folder.Combine("to.pdf"), "a", "b"),
+        ];
+        await Ui.WithPaneAsync(null, async pane =>
+        {
+            var random = new Random(3);
+            for (var i = 0; i < 60; i++)
+            {
+                pane.Path = paths[random.Next(paths.Length)];
+                await Task.Delay(random.Next(0, 90));
+            }
+
+            pane.Path = paths[3];
+            await Ui.SettleAsync(pane);
+            await Ui.WaitForAsync(() => Ui.All<PdfPageView>(pane).Any(page => page is { Page: 0, IsDrawn: true }));
+            Assert.Contains("Side 1 af 2", Ui.TextOf(pane), StringComparison.Ordinal);
+            Assert.Contains("to.pdf", Ui.TextOf(pane), StringComparison.Ordinal);
         });
     });
 

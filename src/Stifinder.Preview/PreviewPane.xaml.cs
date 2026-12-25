@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -7,6 +8,8 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Stifinder.Core.Drawing;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Preview.Content;
 using Stifinder.Preview.Files;
@@ -18,6 +21,7 @@ namespace Stifinder.Preview;
 /// Shows the file or folder at <see cref="Path"/>: a picture, pages, text or a table, with the facts below. Reads off
 /// the UI thread, never locks a file, never fetches one from OneDrive and never runs anything in it.
 /// </summary>
+[SuppressMessage("Design", "CA1001", Justification = "A control is not disposed. The drawing process is closed when it leaves the window, and by Windows when the program ends.")]
 public sealed partial class PreviewPane : UserControl, IPreviewScreen
 {
     public static readonly DependencyProperty PathProperty = DependencyProperty.Register(
@@ -39,6 +43,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
 
     private readonly PreviewLoader _loader;
     private readonly PreviewSession _session;
+    private CancellationTokenSource _sharpening = new();
     private readonly DispatcherTimer _resized = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly DispatcherTimer _copied = new() { Interval = TimeSpan.FromSeconds(1.6) };
 
@@ -50,13 +55,14 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     private PreviewItem? _item;
 
     public PreviewPane()
-        : this(new DiskFiles(), PreviewSessionTiming.Usual)
+        : this(new DiskFiles(), PreviewSessionTiming.Usual, DrawingLimits.Usual)
     {
     }
 
-    internal PreviewPane(IPreviewFiles files, PreviewSessionTiming timing)
+    internal PreviewPane(IPreviewFiles files, PreviewSessionTiming timing, DrawingLimits limits)
     {
-        _loader = new PreviewLoader(files);
+        Drawing = new DrawingHost(ReadingWorker.ProgramForThisProcess(), limits);
+        _loader = new PreviewLoader(files, Drawing);
         _session = new PreviewSession(files, (item, token) => _loader.LoadAsync(item, _room, token), this, timing);
         InitializeComponent();
         SetResourceReference(TextProbeProperty, "TextFillColorPrimaryBrush");
@@ -65,7 +71,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         _copied.Tick += (_, _) => ShowCopied(false);
         IsVisibleChanged += (_, _) => OnVisibleChanged();
         SizeChanged += (_, e) => OnSizeChanged(e.NewSize);
-        Unloaded += (_, _) => Release();
+        Unloaded += (_, _) => OnUnloaded();
     }
 
     /// <summary>The file or folder to show, as a full path. Null or empty shows nothing.</summary>
@@ -99,6 +105,9 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
 
     /// <summary>The task of the file that is being shown, for tests.</summary>
     internal Task Loading { get; private set; } = Task.CompletedTask;
+
+    /// <summary>The process that draws for this pane. Started the first time there is something to draw.</summary>
+    internal DrawingHost Drawing { get; }
 
     /// <summary>Reads the file again. Call it when the file has changed on disk.</summary>
     public void Refresh() => Start();
@@ -197,16 +206,24 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         }
     }
 
-    private void Start() => Loading = _session.ShowAsync(Path);
+    private void Start()
+    {
+        _sharpening.Cancel();
+        Loading = _session.ShowAsync(Path);
+    }
 
     private void OnVisibleChanged()
     {
         if (!IsVisible)
         {
             Release();
+            _sharpening.Cancel();
             _session.Stop();
+            Drawing.IsShowing = false;
             return;
         }
+
+        Drawing.IsShowing = ContentHost.Children.OfType<UIElement>().Any(IsDrawnAgain);
 
         // The file from last time is only left on screen while it is read again. Another one must not show even briefly.
         if (_shownPath != Path)
@@ -215,6 +232,17 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         }
 
         Start();
+    }
+
+    /// <summary>The next page, or the same picture for a larger window, must not wait for a process to start.</summary>
+    private static bool IsDrawnAgain(UIElement view) => view is PdfView or PictureView;
+
+    private void OnUnloaded()
+    {
+        Release();
+        _session.Stop();
+        Drawing.IsShowing = false;
+        Drawing.Close();
     }
 
     private void OnSizeChanged(Size size)
@@ -241,6 +269,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         Nothing.Visibility = Visibility.Visible;
         Filled.Visibility = Visibility.Collapsed;
         Release();
+        Drawing.IsShowing = false;
         ContentHost.Children.Clear();
         GlowHost.Children.Clear();
     }
@@ -274,6 +303,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     private void Put(UIElement view, BitmapSource? glow, bool isCut)
     {
         Release();
+        Drawing.IsShowing = IsDrawnAgain(view);
         Motion.Swap(ContentHost, view);
         CutNote.Visibility = isCut ? Visibility.Visible : Visibility.Collapsed;
         Image? light = null;
@@ -321,9 +351,11 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
             return;
         }
 
+        _sharpening.Cancel();
+        var (room, wanted) = (_room, _sharpening = new CancellationTokenSource());
         try
         {
-            var sharper = await Task.Run(() => _loader.ReadPicture(item, _room));
+            var sharper = await Task.Run(() => _loader.ReadPictureAsync(item, room, wanted.Token));
             if (ReferenceEquals(item, _item))
             {
                 view.Replace(sharper.Picture.Image);

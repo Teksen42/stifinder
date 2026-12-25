@@ -1,10 +1,19 @@
-using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Stifinder.Preview.Readers;
 
 namespace Stifinder.Preview.Views;
+
+/// <summary>What to say on a page that has no picture yet.</summary>
+internal enum PageState
+{
+    Quiet,
+
+    /// <summary>It takes long enough to wonder.</summary>
+    Slow,
+    Failed,
+}
 
 /// <summary>One page. Draws itself when it comes on screen, and sharper when it gets wider.</summary>
 internal sealed class PdfPageView : FrameworkElement
@@ -22,12 +31,17 @@ internal sealed class PdfPageView : FrameworkElement
     public static readonly DependencyProperty PaperProperty = DependencyProperty.Register(
         nameof(Paper), typeof(Brush), typeof(PdfPageView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    private static readonly DependencyPropertyKey StateKey = DependencyProperty.RegisterReadOnly(
+        nameof(State), typeof(PageState), typeof(PdfPageView), new PropertyMetadata(PageState.Quiet));
+
+    public static readonly DependencyProperty StateProperty = StateKey.DependencyProperty;
+
+    private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(900);
     private static readonly Brush[] Shadow = [.. new byte[] { 7, 9, 11 }.Select(Shade)];
 
     private BitmapSource? _picture;
     private CancellationTokenSource? _drawing;
     private int _askedWidth;
-    private bool _hasFailed;
 
     public PdfPageView()
     {
@@ -53,6 +67,12 @@ internal sealed class PdfPageView : FrameworkElement
     {
         get => (Brush?)GetValue(PaperProperty);
         set => SetValue(PaperProperty, value);
+    }
+
+    public PageState State
+    {
+        get => (PageState)GetValue(StateProperty);
+        private set => SetValue(StateKey, value);
     }
 
     internal bool IsDrawn => _picture is not null;
@@ -96,11 +116,6 @@ internal sealed class PdfPageView : FrameworkElement
         {
             drawingContext.DrawImage(_picture, place);
         }
-        else if (_hasFailed)
-        {
-            var text = new FormattedText("Siden kan ikke vises", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 13, Brushes.DimGray, VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            drawingContext.DrawText(text, new Point(place.Left + ((place.Width - text.Width) / 2), place.Top + ((place.Height - text.Height) / 2)));
-        }
     }
 
     private async Task DrawAsync(int pixels)
@@ -113,12 +128,18 @@ internal sealed class PdfPageView : FrameworkElement
         {
             // A page that only passes by is not drawn, and neither is every step of a window being resized.
             await Task.Delay(_picture is null ? 30 : 180, mine.Token);
-            var picture = await Task.Run(() => pages.DrawAsync(page, pixels, mine.Token), mine.Token);
+            var drawing = Task.Run(() => pages.DrawAsync(page, pixels, mine.Token), mine.Token);
+            if (_picture is null && await Task.WhenAny(drawing, Task.Delay(Patience, mine.Token)) != drawing && !mine.IsCancellationRequested)
+            {
+                State = PageState.Slow;
+            }
+
+            var picture = await drawing;
             if (!mine.IsCancellationRequested)
             {
                 // A sharper version that fails leaves the one that is there.
                 _picture = picture ?? _picture;
-                _hasFailed = _picture is null;
+                State = _picture is null ? PageState.Failed : PageState.Quiet;
                 InvalidateVisual();
             }
         }
@@ -133,7 +154,7 @@ internal sealed class PdfPageView : FrameworkElement
         Interlocked.Exchange(ref _drawing, null)?.Cancel();
         _picture = null;
         _askedWidth = 0;
-        _hasFailed = false;
+        State = PageState.Quiet;
     }
 
     private static Brush Shade(byte alpha)

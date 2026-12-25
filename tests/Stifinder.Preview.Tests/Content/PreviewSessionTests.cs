@@ -9,8 +9,18 @@ public sealed class PreviewSessionTests
 {
     private static readonly PreviewSessionTiming Fast = new(TimeSpan.FromMilliseconds(40), TimeSpan.FromMilliseconds(60), TimeSpan.FromMilliseconds(600));
 
+    /// <summary>
+    /// For the tests that say exactly what is seen. What is quick has a second to be quick in, so a busy computer does not
+    /// add a "waiting" of its own, and what is slow never ends by itself.
+    /// </summary>
+    private static readonly PreviewSessionTiming Roomy = new(TimeSpan.FromMilliseconds(40), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(30));
+
+    private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
+
     private readonly Screen _screen = new();
     private readonly ConcurrentQueue<string> _loaded = new();
+
+    private static CancellationToken None => TestContext.Current.CancellationToken;
 
     [Fact]
     public async Task Holding_down_an_arrow_key_loads_only_the_last_file()
@@ -40,7 +50,7 @@ public sealed class PreviewSessionTests
             {
                 try
                 {
-                    await Task.Delay(5000, token);
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
                 }
                 catch (OperationCanceledException)
                 {
@@ -50,12 +60,12 @@ public sealed class PreviewSessionTests
             }
 
             return Content(item);
-        });
+        }, Roomy);
 
         var slow = session.ShowAsync(@"C:\langsom.txt");
-        await Task.Delay(200, TestContext.Current.CancellationToken);
-        await session.ShowAsync(@"C:\hurtig.txt");
-        await slow;
+        await _screen.WaitForAsync("venter langsom.txt");
+        await session.ShowAsync(@"C:\hurtig.txt").WaitAsync(Generous, None);
+        await slow.WaitAsync(Generous, None);
 
         Assert.True(wasCancelled);
         Assert.Equal(["venter langsom.txt", "vis hurtig.txt"], _screen.Seen);
@@ -65,23 +75,37 @@ public sealed class PreviewSessionTests
     public async Task Work_that_cannot_be_cancelled_does_not_hold_up_the_next_file()
     {
         using var gate = new ManualResetEventSlim();
+        var (isStuck, isDone) = (new TaskCompletionSource(), new TaskCompletionSource());
         var session = Session((item, _) =>
         {
             if (item.Name == "fast.png")
             {
-                gate.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
+                isStuck.SetResult();
+                gate.Wait(CancellationToken.None);
+                isDone.SetResult();
             }
 
             return Task.FromResult(Content(item));
-        });
+        }, Roomy);
 
-        _ = session.ShowAsync(@"C:\fast.png");
-        await Task.Delay(150, TestContext.Current.CancellationToken);
-        await session.ShowAsync(@"C:\b.txt").WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
-        gate.Set();
-        await Task.Delay(100, TestContext.Current.CancellationToken);
+        var stuck = session.ShowAsync(@"C:\fast.png");
+        try
+        {
+            await isStuck.Task.WaitAsync(Generous, None);
+            await session.ShowAsync(@"C:\b.txt").WaitAsync(Generous, None); // while the first is still at it
+            Assert.False(isDone.Task.IsCompleted);
+        }
+        finally
+        {
+            gate.Set();
+        }
+
+        await isDone.Task.WaitAsync(Generous, None);
+        await stuck.WaitAsync(Generous, None);
+        await Task.Delay(100, None); // for an answer that should not come
 
         Assert.Equal("vis b.txt", _screen.Seen.Last());
+        Assert.DoesNotContain("vis fast.png", _screen.Seen);
     }
 
     [Fact]
@@ -89,11 +113,11 @@ public sealed class PreviewSessionTests
     {
         var session = Session(async (item, _) =>
         {
-            await Task.Delay(3000, CancellationToken.None);
+            await Task.Delay(Timeout.InfiniteTimeSpan, CancellationToken.None);
             return Content(item);
-        });
+        }, Roomy with { Longest = TimeSpan.FromSeconds(3) });
 
-        await session.ShowAsync(@"C:\evig.txt").WaitAsync(TimeSpan.FromSeconds(2.5), TestContext.Current.CancellationToken);
+        await session.ShowAsync(@"C:\evig.txt").WaitAsync(Generous, None);
 
         Assert.Equal(["venter evig.txt", "vis evig.txt"], _screen.Seen);
         Assert.Contains("lang tid", Assert.IsType<IconContent>(_screen.Last).Message, StringComparison.Ordinal);
@@ -110,7 +134,7 @@ public sealed class PreviewSessionTests
     [Fact]
     public async Task No_path_is_an_empty_screen_at_once_and_a_missing_file_says_so()
     {
-        var session = Session((item, _) => Task.FromResult(Content(item)));
+        var session = Session((item, _) => Task.FromResult(Content(item)), Fast with { Debounce = TimeSpan.FromSeconds(1) });
         var first = session.ShowAsync(@"C:\a.txt");
         await session.ShowAsync(null);
         await first;
@@ -125,14 +149,17 @@ public sealed class PreviewSessionTests
     {
         var session = Session((item, _) => Task.FromResult(Content(item)));
 
-        await session.ShowAsync(@"C:\sover.txt").WaitAsync(TimeSpan.FromSeconds(2.5), TestContext.Current.CancellationToken);
+        await session.ShowAsync(@"C:\sover.txt").WaitAsync(Generous, None);
+        _files.WakeUp();
 
         Assert.Equal(["Venter på drevet …", "Drevet svarer ikke."], _screen.Seen);
         Assert.Empty(_loaded);
     }
 
+    private readonly SleepyFiles _files = new();
+
     private PreviewSession Session(Func<PreviewItem, CancellationToken, Task<PreviewContent>> load, PreviewSessionTiming? timing = null) => new(
-        new FakeFiles(),
+        _files,
         (item, token) =>
         {
             _loaded.Enqueue(item.Path);
@@ -146,6 +173,17 @@ public sealed class PreviewSessionTests
     private sealed class Screen : IPreviewScreen
     {
         public ConcurrentQueue<string> Seen { get; } = new();
+
+        public async Task WaitForAsync(string sight)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!Seen.Contains(sight) && clock.Elapsed < Generous)
+            {
+                await Task.Delay(10, None);
+            }
+
+            Assert.Contains(sight, Seen);
+        }
 
         public PreviewContent? Last { get; private set; }
 
@@ -162,13 +200,17 @@ public sealed class PreviewSessionTests
         }
     }
 
-    private sealed class FakeFiles : IPreviewFiles
+    private sealed class SleepyFiles : IPreviewFiles
     {
+        private readonly TaskCompletionSource _isAwake = new();
+
+        public void WakeUp() => _isAwake.TrySetResult();
+
         public PreviewItem? Look(string path)
         {
             if (path.Contains("sover", StringComparison.Ordinal))
             {
-                Thread.Sleep(3000);
+                _isAwake.Task.Wait(Generous);
             }
 
             return path.Contains("mangler", StringComparison.Ordinal) ? null : new(path, Path.GetFileName(path), @"C:\", "txt", FileKind.Text, 1, DateTime.Now, DateTime.Now, false);

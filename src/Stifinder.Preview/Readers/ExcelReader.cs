@@ -84,7 +84,7 @@ internal sealed class ExcelReader
                     id = reader.LocalName == "id" ? reader.Value : id;
                 }
 
-                sheets.Add((name, id));
+                sheets.Add((ForScreen.Name(name), id));
             }
         }
 
@@ -295,7 +295,7 @@ internal sealed class ExcelReader
 
                 if (cells.Count == cell.Column)
                 {
-                    cells.Add(Format(cell).ReplaceLineEndings(" "));
+                    cells.Add(ForScreen.Text(Format(cell).ReplaceLineEndings(" ")));
                 }
             }
 

@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Stifinder.Core.Drawing;
 using Stifinder.Preview.Content;
 using Stifinder.Preview.Files;
 
@@ -15,9 +16,9 @@ internal static class Ui
     public static Task RunAsync(Func<Task> test) => Thread.Value.InvokeAsync(test).Task.Unwrap();
 
     /// <summary>Shows a pane on the path and waits until the content is there.</summary>
-    public static async Task WithPaneAsync(string? path, Func<PreviewPane, Task> test, double width = 600, double height = 700, IPreviewFiles? files = null)
+    public static async Task WithPaneAsync(string? path, Func<PreviewPane, Task> test, double width = 600, double height = 700, IPreviewFiles? files = null, DrawingLimits? limits = null)
     {
-        var pane = new PreviewPane(files ?? new DiskFiles(), PreviewSessionTiming.Usual with { Debounce = TimeSpan.FromMilliseconds(5) }) { Path = path };
+        var pane = new PreviewPane(files ?? new DiskFiles(), PreviewSessionTiming.Usual with { Debounce = TimeSpan.FromMilliseconds(5) }, limits ?? DrawingLimits.Usual) { Path = path };
         var window = new Window
         {
             Content = pane,
@@ -49,7 +50,8 @@ internal static class Ui
 
     public static async Task WaitForAsync(Func<bool> condition)
     {
-        for (var i = 0; i < 300 && !condition(); i++)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(30))
         {
             await Task.Delay(20);
         }

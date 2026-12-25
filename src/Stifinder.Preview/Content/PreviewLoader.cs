@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using Stifinder.Core.Drawing;
 using Stifinder.Core.Model;
 using Stifinder.Preview.Files;
 using Stifinder.Preview.Readers;
@@ -7,7 +8,8 @@ using Stifinder.Preview.Readers;
 namespace Stifinder.Preview.Content;
 
 /// <summary>Reads what is needed to show a file. Runs off the UI thread and lets go of the file before it returns.</summary>
-internal sealed class PreviewLoader(IPreviewFiles files)
+/// <param name="drawing">Draws what Windows itself has to read, in a process of its own.</param>
+internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
 {
     public const int MostZipItems = 2000;
     private const int MostText = 200 * 1024;
@@ -88,9 +90,10 @@ internal sealed class PreviewLoader(IPreviewFiles files)
         switch (PreviewChoices.For(item))
         {
             case PreviewChoice.Picture:
-                return ReadPicture(item, size);
+                return await ReadPictureAsync(item, size, cancellationToken).ConfigureAwait(false);
             case PreviewChoice.Pdf:
-                var pages = await PdfPages.OpenAsync(() => files.OpenRead(item.Path), PdfPages.KeepInMemory, cancellationToken).ConfigureAwait(false);
+                CheckOpens(item);
+                var pages = await PdfPages.OpenAsync(drawing, item.Path, cancellationToken).ConfigureAwait(false);
                 return new PdfContent(pages) { Facts = [new Fact("Sider", DanishText.Number(pages.Count))] };
             case PreviewChoice.Word:
                 return Read(item, stream => ToContent(WordReader.Read(stream, cancellationToken), "Sider"));
@@ -117,9 +120,13 @@ internal sealed class PreviewLoader(IPreviewFiles files)
         return read(stream);
     }
 
-    public PictureContent ReadPicture(PreviewItem item, PreviewSize size)
+    /// <summary>For a file that is read in the other process. Says it when the file is in use, or only in OneDrive.</summary>
+    private void CheckOpens(PreviewItem item) => files.OpenRead(item.Path).Dispose();
+
+    public async Task<PictureContent> ReadPictureAsync(PreviewItem item, PreviewSize size, CancellationToken cancellationToken)
     {
-        var picture = Read(item, stream => PictureReader.Read(stream, size.Width, size.Height));
+        CheckOpens(item);
+        var picture = await PictureReader.ReadAsync(drawing, item.Path, size.Width, size.Height, cancellationToken).ConfigureAwait(false);
         List<Fact> facts = [new Fact("Mål", $"{picture.Width} × {picture.Height}")];
         if (picture.Pages > 1)
         {
@@ -141,6 +148,8 @@ internal sealed class PreviewLoader(IPreviewFiles files)
             return new IconContent();
         }
 
+        text = ForScreen.Text(text);
+
         switch (PreviewChoices.For(item))
         {
             case PreviewChoice.Csv:
@@ -150,7 +159,7 @@ internal sealed class PreviewLoader(IPreviewFiles files)
                     Facts = [new Fact("Rækker", (sheet.IsCut ? "over " : "") + DanishText.Number(sheet.Rows.Count)), new Fact("Kolonner", DanishText.Number(sheet.Header.Count))],
                 };
             case PreviewChoice.Markdown:
-                return new DocumentContent(MarkdownReader.Read(text), isCut);
+                return new DocumentContent(ForScreen.Blocks(MarkdownReader.Read(text)), isCut);
             default:
                 var isCode = item.Kind is FileKind.Code or FileKind.Other || Languages.IsCode(item.Extension) || item.Extension is "log" or "tex" or "bib";
                 var lines = CodeLines.From(text, Languages.ForExtension(item.Extension));
@@ -173,10 +182,14 @@ internal sealed class PreviewLoader(IPreviewFiles files)
         var isVideo = item.Kind == FileKind.Video;
         if (!MediaReader.IsPlayable(Read(item, stream => ReadStart(stream, 4096))))
         {
-            return new MediaContent(item.Path, isVideo, new MediaFacts(null, 0, 0, null, null, null), Glow: null, CanPlay: false);
+            return new MediaContent(item.Path, isVideo, MediaFacts.None, Glow: null, CanPlay: false);
         }
 
-        var media = await MediaReader.ReadAsync(item.Path, isVideo, cancellationToken).ConfigureAwait(false);
+        if (await MediaReader.ReadAsync(drawing, item.Path, isVideo, cancellationToken).ConfigureAwait(false) is not { } media)
+        {
+            return new MediaContent(item.Path, isVideo, MediaFacts.None, Glow: null, CanPlay: false);
+        }
+
         var facts = new List<Fact>();
         if (media.Duration is { } duration)
         {
@@ -198,7 +211,7 @@ internal sealed class PreviewLoader(IPreviewFiles files)
             return new IconContent("Der er ingen tekst i dokumentet.");
         }
 
-        return new DocumentContent(document.Blocks, document.IsCut)
+        return new DocumentContent(ForScreen.Blocks(document.Blocks), document.IsCut)
         {
             Facts = document.Pages is { } pages ? [new Fact(pagesLabel, DanishText.Number(pages))] : [],
         };

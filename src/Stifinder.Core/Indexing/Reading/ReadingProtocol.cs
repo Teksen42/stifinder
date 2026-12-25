@@ -51,8 +51,8 @@ internal sealed class ReadingFailedException : Exception
 /// </summary>
 internal static class ReadingProtocol
 {
-    private const int LongestPath = 40_000;
-    private const int LongestError = 200;
+    internal const int LongestPath = 40_000;
+    internal const int LongestError = 200;
 
     public static void Write(Stream stream, ReadingRequest request)
     {
@@ -68,15 +68,9 @@ internal static class ReadingProtocol
         Send(stream, buffer);
     }
 
-    /// <summary>Null when the other end has closed.</summary>
-    public static ReadingRequest? ReadRequest(Stream stream)
+    /// <param name="first">The first byte, which tells what kind of request it is and has been read already.</param>
+    public static ReadingRequest ReadRequest(int first, Stream stream)
     {
-        var first = stream.ReadByte();
-        if (first < 0)
-        {
-            return null;
-        }
-
         var reader = (FileReader)ReadInt(stream);
         var limits = new ReadLimits
         {
@@ -87,7 +81,7 @@ internal static class ReadingProtocol
             MaxUnpackedBytes = Math.Max(0, ReadLong(stream)),
         };
         var path = ReadText(stream, LongestPath);
-        return Enum.IsDefined(reader) && reader != FileReader.None && first <= 1
+        return Enum.IsDefined(reader) && reader != FileReader.None && first is 0 or 1
             ? new ReadingRequest(first == 1, path, reader, limits)
             : throw new InvalidDataException("Not a request.");
     }
@@ -121,21 +115,21 @@ internal static class ReadingProtocol
             : throw new InvalidDataException("Not a reply.");
     }
 
-    private static void Send(Stream stream, MemoryStream buffer)
+    internal static void Send(Stream stream, MemoryStream buffer)
     {
         // In one piece, so the other end never sees half a message from a process that was stopped.
         stream.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
         stream.Flush();
     }
 
-    private static void WriteInt(Stream stream, int value)
+    internal static void WriteInt(Stream stream, int value)
     {
         Span<byte> bytes = stackalloc byte[sizeof(int)];
         BinaryPrimitives.WriteInt32LittleEndian(bytes, value);
         stream.Write(bytes);
     }
 
-    private static void WriteLong(Stream stream, long value)
+    internal static void WriteLong(Stream stream, long value)
     {
         Span<byte> bytes = stackalloc byte[sizeof(long)];
         BinaryPrimitives.WriteInt64LittleEndian(bytes, value);
@@ -146,27 +140,27 @@ internal static class ReadingProtocol
     /// The characters as they are, two bytes each. A file name on Windows can hold half a character pair, which no
     /// encoding would carry over, and then the file could not be found by the name that arrived.
     /// </summary>
-    private static void WriteText(Stream stream, string text)
+    internal static void WriteText(Stream stream, string text)
     {
         WriteInt(stream, text.Length);
         stream.Write(MemoryMarshal.AsBytes(text.AsSpan()));
     }
 
-    private static int ReadInt(Stream stream)
+    internal static int ReadInt(Stream stream)
     {
         Span<byte> bytes = stackalloc byte[sizeof(int)];
         stream.ReadExactly(bytes);
         return BinaryPrimitives.ReadInt32LittleEndian(bytes);
     }
 
-    private static long ReadLong(Stream stream)
+    internal static long ReadLong(Stream stream)
     {
         Span<byte> bytes = stackalloc byte[sizeof(long)];
         stream.ReadExactly(bytes);
         return BinaryPrimitives.ReadInt64LittleEndian(bytes);
     }
 
-    private static string ReadText(Stream stream, int maxCharacters)
+    internal static string ReadText(Stream stream, int maxCharacters)
     {
         var length = ReadInt(stream);
         if (length < 0 || length > maxCharacters)

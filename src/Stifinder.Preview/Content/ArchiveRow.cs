@@ -9,11 +9,11 @@ internal sealed class ArchiveRow(ZipItem item)
 {
     private readonly int _slash = LastSlash(item.Name);
 
-    public string FullName => item.Name;
+    public string FullName => ForScreen.Name(item.Name);
 
-    public string Name => item.Name[(_slash + 1)..].TrimEnd('/', '\\');
+    public string Name => ForScreen.Name(item.Name[(_slash + 1)..].TrimEnd('/', '\\'));
 
-    public string Folder => _slash > 0 ? "   " + item.Name[.._slash] : "";
+    public string Folder => _slash > 0 ? "   " + ForScreen.Name(item.Name[.._slash]) : "";
 
     public string Size => item.IsFolder ? "" : DanishText.Size(Math.Max(0, item.Size));
 

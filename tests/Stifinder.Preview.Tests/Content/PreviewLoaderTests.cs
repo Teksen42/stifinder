@@ -1,8 +1,10 @@
 using System.IO.Compression;
 using System.Text;
+using Stifinder.Core.Drawing;
 using Stifinder.Core.Model;
 using Stifinder.Preview.Content;
 using Stifinder.Preview.Files;
+using Stifinder.Preview.Tests.Drawing;
 
 namespace Stifinder.Preview.Tests.Content;
 
@@ -11,12 +13,17 @@ public sealed class PreviewLoaderTests : IDisposable
     private static readonly PreviewSize Size = new(600, 600);
 
     private readonly TempFolder _folder = new();
+    private readonly DrawingHost _drawing = Drawings.Host();
     private readonly DiskFiles _files = new();
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        _drawing.Dispose();
+        _folder.Dispose();
+    }
 
     private Task<PreviewContent> Load(string path) =>
-        new PreviewLoader(_files).LoadAsync(_files.Look(path)!, Size, TestContext.Current.CancellationToken);
+        new PreviewLoader(_files, _drawing).LoadAsync(_files.Look(path)!, Size, TestContext.Current.CancellationToken);
 
     private static string? Fact(PreviewContent content, string label) => content.Facts.FirstOrDefault(fact => fact.Label == label)?.Value;
 
@@ -72,12 +79,74 @@ public sealed class PreviewLoaderTests : IDisposable
             stream.SetLength(3L * 1024 * 1024 * 1024);
         }
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var content = Assert.IsType<TextContent>(await Load(path));
+        var files = new WatchedFiles();
+        var content = Assert.IsType<TextContent>(await new PreviewLoader(files, _drawing).LoadAsync(files.Look(path)!, Size, TestContext.Current.CancellationToken));
 
         Assert.True(content.IsCut);
         Assert.Null(Fact(content, "Linjer"));
-        Assert.True(watch.ElapsedMilliseconds < 2000);
+        Assert.InRange(files.Furthest, 1, 1024 * 1024);
+    }
+
+    /// <summary>Playing happens in the window's own process, so a file that is too much for the other one is not let in.</summary>
+    [Fact]
+    public async Task Music_that_stops_the_process_is_not_played()
+    {
+        var item = _files.Look(SampleFiles.Sound(_folder.Combine("a.wav"), 1))!;
+        Assert.True(Assert.IsType<MediaContent>(await Load(item.Path)).CanPlay);
+
+        using var hasty = Drawings.Host(DrawingLimits.Usual with { Longest = TimeSpan.FromMilliseconds(1) }); // before it has even started
+        var content = await new PreviewLoader(_files, hasty).LoadAsync(item, Size, TestContext.Current.CancellationToken);
+        Assert.False(Assert.IsType<MediaContent>(content).CanPlay);
+    }
+
+    /// <summary>Knows how far into a file anybody has been.</summary>
+    private sealed class WatchedFiles : IPreviewFiles
+    {
+        private readonly DiskFiles _files = new();
+
+        public long Furthest { get; private set; }
+
+        public PreviewItem? Look(string path) => _files.Look(path);
+
+        public Stream OpenRead(string path) => new Watched(this, _files.OpenRead(path));
+
+        private sealed class Watched(WatchedFiles owner, Stream file) : Stream
+        {
+            public override bool CanRead => true;
+
+            public override bool CanSeek => true;
+
+            public override bool CanWrite => false;
+
+            public override long Length => file.Length;
+
+            public override long Position { get => file.Position; set => file.Position = value; }
+
+            public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+            public override int Read(Span<byte> buffer)
+            {
+                var read = file.Read(buffer);
+                owner.Furthest = Math.Max(owner.Furthest, file.Position);
+                return read;
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => file.Seek(offset, origin);
+
+            public override void Flush()
+            {
+            }
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            protected override void Dispose(bool disposing)
+            {
+                file.Dispose();
+                base.Dispose(disposing);
+            }
+        }
     }
 
     [Fact]
@@ -175,7 +244,7 @@ public sealed class PreviewLoaderTests : IDisposable
         var files = new CountingFiles(name.Length == 0);
         var item = files.Look(@"C:\sky\" + name)!;
 
-        var content = Assert.IsType<CloudContent>(await new PreviewLoader(files).LoadAsync(item, Size, TestContext.Current.CancellationToken));
+        var content = Assert.IsType<CloudContent>(await new PreviewLoader(files, _drawing).LoadAsync(item, Size, TestContext.Current.CancellationToken));
 
         Assert.Equal(0, files.Opened);
         Assert.Contains("ligger kun i OneDrive", content.Message, StringComparison.Ordinal);
@@ -187,7 +256,7 @@ public sealed class PreviewLoaderTests : IDisposable
         var path = _folder.Write("a.txt", "hej");
         var item = _files.Look(path)!;
         File.SetAttributes(path, FileAttributes.Offline);
-        Assert.IsType<CloudContent>(await new PreviewLoader(_files).LoadAsync(item, Size, TestContext.Current.CancellationToken));
+        Assert.IsType<CloudContent>(await new PreviewLoader(_files, _drawing).LoadAsync(item, Size, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -197,18 +266,18 @@ public sealed class PreviewLoaderTests : IDisposable
         var item = _files.Look(path)!;
         using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            Assert.Contains("andet program", Assert.IsType<IconContent>(await new PreviewLoader(_files).LoadAsync(item, Size, TestContext.Current.CancellationToken)).Message, StringComparison.Ordinal);
+            Assert.Contains("andet program", Assert.IsType<IconContent>(await new PreviewLoader(_files, _drawing).LoadAsync(item, Size, TestContext.Current.CancellationToken)).Message, StringComparison.Ordinal);
         }
 
         File.Delete(path);
-        Assert.Contains("findes ikke", Assert.IsType<IconContent>(await new PreviewLoader(_files).LoadAsync(item, Size, TestContext.Current.CancellationToken)).Message, StringComparison.Ordinal);
+        Assert.Contains("findes ikke", Assert.IsType<IconContent>(await new PreviewLoader(_files, _drawing).LoadAsync(item, Size, TestContext.Current.CancellationToken)).Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task Stops_when_asked()
     {
         var path = _folder.Write("a.txt", "hej");
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new PreviewLoader(_files).LoadAsync(_files.Look(path)!, Size, new CancellationToken(canceled: true)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new PreviewLoader(_files, _drawing).LoadAsync(_files.Look(path)!, Size, new CancellationToken(canceled: true)));
     }
 
     private sealed class CountingFiles(bool isFolder) : IPreviewFiles

@@ -101,6 +101,18 @@ internal static class SampleFiles
         return path;
     }
 
+    /// <summary>A silent MP3 file with a cover in front.</summary>
+    public static string Music(string path, string title, string artist, string cover)
+    {
+        byte[] Text(string id, string text) => Frame(id, [1, 0xFF, 0xFE, .. System.Text.Encoding.Unicode.GetBytes(text)]);
+        byte[] Frame(string id, byte[] content) => [.. System.Text.Encoding.ASCII.GetBytes(id), 0, (byte)(content.Length >> 16), (byte)(content.Length >> 8), (byte)content.Length, 0, 0, .. content];
+        byte[] tag = [.. Text("TIT2", title), .. Text("TPE1", artist), .. Frame("APIC", [0, .. "image/jpeg\0"u8, 3, 0, .. File.ReadAllBytes(cover)])];
+        byte[] silence = [0xFF, 0xFB, 0x90, 0x00, .. new byte[413]];
+        var length = tag.Length;
+        File.WriteAllBytes(path, [.. "ID3"u8, 3, 0, 0, (byte)(length >> 21 & 127), (byte)(length >> 14 & 127), (byte)(length >> 7 & 127), (byte)(length & 127), .. tag, .. Enumerable.Repeat(silence, 80).SelectMany(frame => frame)]);
+        return path;
+    }
+
     public static Color PixelAt(BitmapSource picture, double x, double y)
     {
         var bgra = new FormatConvertedBitmap(picture, PixelFormats.Bgra32, null, 0);

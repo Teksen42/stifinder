@@ -43,6 +43,8 @@ internal sealed partial class PdfView : UserControl
         }
     }
 
+    private void OnOpen(object sender, RoutedEventArgs e) => PreviewPane.Of(this)?.RequestOpen();
+
     private void ShowNumber(int page) => CounterText.Text = $"Side {DanishText.Number(page + 1)} af {DanishText.Number(Pages.Count)}";
 
     private static VirtualizingStackPanel? FindPanel(DependencyObject parent)

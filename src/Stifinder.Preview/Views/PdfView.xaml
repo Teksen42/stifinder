@@ -10,7 +10,31 @@
                       Style="{DynamicResource PreviewList}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <views:PdfPageView Page="{Binding Mode=OneTime}" Pages="{Binding Pages, RelativeSource={RelativeSource AncestorType=views:PdfView}}" />
+                    <Grid>
+                        <views:PdfPageView x:Name="Sheet" Page="{Binding Mode=OneTime}" Pages="{Binding Pages, RelativeSource={RelativeSource AncestorType=views:PdfView}}" />
+                        <!-- The paper is white in both themes, so what stands on it brings its own background. -->
+                        <Border x:Name="Note"
+                                Padding="18,12"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Style="{DynamicResource PreviewGlassPill}"
+                                Visibility="Collapsed">
+                            <StackPanel>
+                                <TextBlock x:Name="NoteText" HorizontalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="Tegner siden …" />
+                                <Button x:Name="OpenButton" Margin="0,12,0,2" HorizontalAlignment="Center" Click="OnOpen" Content="Åbn" Visibility="Collapsed" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding State, ElementName=Sheet}" Value="{x:Static views:PageState.Slow}">
+                            <Setter TargetName="Note" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State, ElementName=Sheet}" Value="{x:Static views:PageState.Failed}">
+                            <Setter TargetName="Note" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="NoteText" Property="Text" Value="Siden kunne ikke vises" />
+                            <Setter TargetName="OpenButton" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

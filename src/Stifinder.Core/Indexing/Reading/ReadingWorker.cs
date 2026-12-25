@@ -1,10 +1,11 @@
 using System.Runtime.InteropServices;
+using Stifinder.Core.Drawing;
 
 namespace Stifinder.Core.Indexing;
 
 /// <summary>
 /// The reading process: the same program started once more, with nothing to do but read files it is asked about and
-/// answer with their text.
+/// answer with their text, or draw them for the preview in the window (see <see cref="DrawingHost"/>).
 /// <para>
 /// Reading a PDF, an Office file or a picture means running a lot of code on a file made by a stranger. A file made
 /// for it can use all the memory, never finish, or stop the process outright, and none of that can be caught from
@@ -58,9 +59,17 @@ public static partial class ReadingWorker
     {
         try
         {
-            while (ReadingProtocol.ReadRequest(input) is { } request)
+            var drawing = new DrawingWorker();
+            while (input.ReadByte() is >= 0 and var first)
             {
-                ReadingProtocol.Write(output, Answer(request));
+                if (DrawingProtocol.IsRequest(first))
+                {
+                    DrawingProtocol.Write(output, drawing.Answer(DrawingProtocol.ReadRequest(first, input)));
+                }
+                else
+                {
+                    ReadingProtocol.Write(output, Answer(ReadingProtocol.ReadRequest(first, input)));
+                }
             }
 
             return 0;
