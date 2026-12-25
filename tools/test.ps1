@@ -50,8 +50,9 @@ foreach ($fil in @(Get-ChildItem -LiteralPath $resultater -Filter *.trx -Recurse
     $metode = $trx.SelectSingleNode('//t:TestMethod', $ns)
     $projekt = if ($metode) { [IO.Path]::GetFileNameWithoutExtension($metode.GetAttribute('codeBase')) } else { $fil.BaseName }
     $bestaaet = $trx.SelectNodes('//t:UnitTestResult[@outcome="Passed"]', $ns).Count
-    $sprunget = $trx.SelectNodes('//t:UnitTestResult[@outcome="NotExecuted"]', $ns).Count
-    $daarlige = @($trx.SelectNodes('//t:UnitTestResult[@outcome!="Passed" and @outcome!="NotExecuted"]', $ns))
+    # NotRunnable er test med Explicit = true. De køres kun i hånden og er ikke fejlet.
+    $sprunget = $trx.SelectNodes('//t:UnitTestResult[@outcome="NotExecuted" or @outcome="NotRunnable"]', $ns).Count
+    $daarlige = @($trx.SelectNodes('//t:UnitTestResult[@outcome!="Passed" and @outcome!="NotExecuted" and @outcome!="NotRunnable"]', $ns))
     $resume += "| $projekt | $bestaaet | $($daarlige.Count) | $sprunget |"
     foreach ($test in $daarlige) {
         $besked = $test.SelectSingleNode('.//t:ErrorInfo/t:Message', $ns)
@@ -60,6 +61,7 @@ foreach ($fil in @(Get-ChildItem -LiteralPath $resultater -Filter *.trx -Recurse
 }
 
 if ($testkode -ne 0) { $fejl += "Test fejlede (svarkode $testkode fra dotnet test)." }
+elseif ($fejlede.Count -gt 0) { $fejl += "Rapporten har $($fejlede.Count) fejlede test, selv om dotnet test sagde, at alt gik godt." }
 if ($fejlede.Count -gt 0) {
     $resume += @('', '### Fejlede test', '')
     foreach ($test in $fejlede) {
