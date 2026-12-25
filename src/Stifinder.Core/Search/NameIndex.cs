@@ -70,6 +70,8 @@ internal sealed partial class NameIndex
         FolderOf = folderOf;
         Originals = originals;
         Copies = [.. Enumerable.Range(0, originals.Length).Where(entry => originals[entry] >= 0)];
+        BrokenNames = [.. Enumerable.Range(0, entries.Count).Where(entry => LostLetters.LooksBroken(entries[entry].Name))];
+        BrokenFolders = [.. Enumerable.Range(0, folders.Length).Where(folder => LostLetters.LooksBroken(folders[folder].Name))];
         ById = byId;
         _words = words;
         _starts = starts;
@@ -87,6 +89,8 @@ internal sealed partial class NameIndex
         FolderOf = before.FolderOf;
         Originals = before.Originals;
         Copies = before.Copies;
+        BrokenNames = before.BrokenNames;
+        BrokenFolders = before.BrokenFolders;
         ById = before.ById;
         _words = before._words;
         _starts = before._starts;
@@ -112,6 +116,11 @@ internal sealed partial class NameIndex
 
     /// <summary>The entries that have an original.</summary>
     public int[] Copies { get; }
+
+    /// <summary>The entries whose names have been read in the wrong alphabet, such as "LÃ¸n.xlsx".</summary>
+    public int[] BrokenNames { get; }
+
+    public int[] BrokenFolders { get; }
 
     public Dictionary<long, int> ById { get; }
 

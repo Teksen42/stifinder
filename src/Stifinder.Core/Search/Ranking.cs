@@ -169,6 +169,11 @@ internal sealed class Ranking : IDisposable
             }
         }
 
+        if (!evidence.IsPhrase)
+        {
+            FindLostLetters(evidence, whole);
+        }
+
         var foundInText = FindInText(evidence, whole);
         if (bestAsWritten < WordMatch.Inside && !foundInText && !evidence.IsPhrase)
         {
@@ -372,6 +377,64 @@ internal sealed class Ranking : IDisposable
             if (_names.Entries[i].Extension == extension)
             {
                 evidence.Name[i] = Math.Max(evidence.Name[i], (float)term.Weight);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A name from a download may be "Medarbejderhndbog". That is the word itself and not a typing mistake, so it is looked
+    /// for even when other files have the word in their text.
+    /// </summary>
+    private void FindLostLetters(Evidence evidence, IReadOnlyList<SearchTerm> alternatives)
+    {
+        var shown = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var term in alternatives)
+        {
+            if (term.Weight < evidence.TopWeight * 0.85 || LostLetters.For(term.Text) is not { } word)
+            {
+                continue;
+            }
+
+            var entries = new HashSet<int>(_names.BrokenNames);
+            var folders = new HashSet<int>(_names.BrokenFolders);
+            word.Find(
+                _names,
+                (id, quality) =>
+                {
+                    Mark(evidence, id, quality * term.Weight);
+                    Show(_names.Word(id).ToString(), term);
+                },
+                id =>
+                {
+                    entries.UnionWith(_names.EntriesWith(id).ToArray());
+                    folders.UnionWith(_names.FoldersWith(id).ToArray());
+                });
+            foreach (var entry in entries)
+            {
+                Raise(evidence.Name, entry, _names.Entries[entry].Name, word, term);
+            }
+
+            foreach (var folder in folders)
+            {
+                Raise(evidence.Folder, folder, _names.Folders[folder].Name, word, term);
+            }
+        }
+
+        void Raise(float[] values, int at, string name, LostLetters word, SearchTerm term)
+        {
+            if (word.In(TextNormalizer.Normalize(name), out var found) * term.Weight is > 0 and var value && value > values[at])
+            {
+                values[at] = (float)value;
+                Show(found, term);
+            }
+        }
+
+        // The letters that are left are marked in the name.
+        void Show(string found, SearchTerm term)
+        {
+            if (shown.Add(found))
+            {
+                evidence.Terms.Add(new SearchTerm(found, term.Weight));
             }
         }
     }

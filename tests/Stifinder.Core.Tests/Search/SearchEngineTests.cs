@@ -35,8 +35,87 @@ public class SearchEngineTests
     [InlineData("Ha\u030Andbog.pdf", "håndbog")] // å as a + ring, from a Mac
     [InlineData("Cykler.pdf", "cykel")]
     [InlineData("Cyklen.pdf", "cykel")]
+    [InlineData("Lønsedler.pdf", "lønseddel")]
+    [InlineData("Lønseddel.pdf", "lønsedlerne")]
     public void Names_are_found_however_they_are_written(string name, string question) =>
         Assert.Equal([name], Names(Search(new FakeFiles().Add(name).Add("Noget andet.pdf"), question)));
+
+    // A download or an old program may lose or change æ, ø and å in a name. It is still the same word.
+    [Theory]
+    [InlineData("Medarbejderhndbog.pdf")]
+    [InlineData("medarbejderhndbogen_2026.pdf")]
+    [InlineData("Novafikt Medarbejderhndbog v2.pdf")]
+    [InlineData("Medarbejderh_ndbog.pdf")]
+    [InlineData("Medarbejderh-ndbog.pdf")]
+    [InlineData("Medarbejderh ndbog.pdf")]
+    [InlineData("Medarbejderhandbog.pdf")]
+    [InlineData("Medarbejderhaandbog.pdf")]
+    [InlineData("Medarbejderhondbog.pdf")]
+    [InlineData("Medarbejderh\uFFFDndbog.pdf")]
+    [InlineData("MedarbejderhÃ¥ndbog.pdf")]
+    [InlineData("Medarbejderha\u030Andbog.pdf")]
+    [InlineData("Medarbejderh%C3%A5ndbog.pdf")]
+    [InlineData("Medarbejderh%E5ndbog.pdf")]
+    [InlineData("Medarbejderh†ndbog.pdf")]
+    public void A_name_that_has_lost_its_danish_letters_is_still_that_name(string name)
+    {
+        var files = new FakeFiles()
+            .Add("Ansættelseskontrakt.pdf", "2026-11-18", "Medarbejderen skal læse medarbejderhåndbogen. Medarbejderhåndbogen gælder for alle medarbejdere.")
+            .Add("Håndbog i sejlads.pdf")
+            .Add("Medarbejdere.xlsx", "2026-11-19")
+            .Add(name, "2024-02-01");
+
+        foreach (var question in (string[])["find medarbejderhåndbogen", "medarbejderhåndbog", "medarbejderhaandbogen", "medarbejderhåndbogen fra novafikt"])
+        {
+            var hits = Search(files, question).Hits;
+
+            Assert.Equal(name, hits[0].Entry.Name);
+            Assert.True(question.Contains("novafikt", StringComparison.Ordinal) || hits[0].Fit > 0.8, $"{question}: {hits[0].Fit}");
+            Assert.StartsWith("Navnet passer", hits[0].Reason, StringComparison.Ordinal);
+            Assert.NotEmpty(hits[0].NameHighlights);
+        }
+    }
+
+    [Theory]
+    [InlineData("årsopgørelse 2024", "rsopgrelse 2024.pdf")]
+    [InlineData("årsopgørelse 2024", "%C3%85rsopg%C3%B8relse_2024.pdf")]
+    [InlineData("lønseddel", "L_nseddel_marts.pdf")]
+    [InlineData("lønsedler", "Lnseddel 03.pdf")]
+    [InlineData("ansøgning", "Ansogning.docx")]
+    [InlineData("fødselsattest", "FÃ¸dselsattest.pdf")]
+    [InlineData("løn", "LÃ¸n.xlsx")]
+    [InlineData("møde", "MÃ¸de med banken.docx")]
+    [InlineData("mødenoter", "M?denoter.docx")]
+    [InlineData("håndbog", "Novafikt Medarbejderhndbog.pdf")]
+    public void Lost_letters_are_found_in_any_long_word_and_broken_ones_in_any(string question, string name)
+    {
+        var files = new FakeFiles().Add("Noter.docx", text: question).Add("Skema.xlsx").Add("Billede.png").Add(name);
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
+    [Theory]
+    [InlineData("løn", "ln.exe")]
+    [InlineData("møde", "mode.css")]
+    [InlineData("påske", "p ske.txt")]
+    public void Short_words_must_have_their_letters(string question, string name) =>
+        Assert.Empty(Search(new FakeFiles().Add(name).Add("Andet.pdf"), question).Hits);
+
+    [Fact]
+    public void The_name_with_its_letters_comes_before_the_one_without()
+    {
+        var files = new FakeFiles().Add("Personalehndbog.pdf").Add("Medarbejderhndbog.pdf").Add("Medarbejderhåndbog.pdf").Add("Andet.pdf");
+
+        Assert.Equal(["Medarbejderhåndbog.pdf", "Medarbejderhndbog.pdf", "Personalehndbog.pdf"], Names(Search(files, "find medarbejderhåndbogen")));
+    }
+
+    [Fact]
+    public void A_folder_may_have_lost_its_letters_too()
+    {
+        var files = new FakeFiles().Add("Forsikringspolicer").Add("Årsopgrelser").Add(@"Årsopgrelser\2024.pdf").Add("Andet.pdf");
+
+        Assert.Equal(["Årsopgrelser", "2024.pdf"], Names(Search(files, "årsopgørelser")).Order(StringComparer.Ordinal).Reverse());
+    }
 
     [Fact]
     public void Extension_is_not_part_of_the_name() =>
