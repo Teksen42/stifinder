@@ -1,0 +1,21 @@
+<UserControl x:Class="Stifinder.Preview.Views.IconView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Image x:Name="Icon" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+        <StackPanel x:Name="CloudLine" Margin="0,16,0,0" HorizontalAlignment="Center" Orientation="Horizontal" Visibility="Collapsed">
+            <TextBlock Margin="0,0,8,0" FontSize="16" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" Style="{DynamicResource PreviewGlyph}" Text="&#xE753;" />
+            <TextBlock x:Name="CloudText" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
+        </StackPanel>
+        <TextBlock x:Name="Message"
+                   MaxWidth="320"
+                   Margin="0,14,0,0"
+                   HorizontalAlignment="Center"
+                   FontSize="13"
+                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap" />
+        <Button x:Name="OpenButton" Margin="0,14,0,0" HorizontalAlignment="Center" Click="OnOpen" Content="Hent og åbn" Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>

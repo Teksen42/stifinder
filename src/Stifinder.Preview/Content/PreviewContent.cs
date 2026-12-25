@@ -7,7 +7,7 @@ namespace Stifinder.Preview.Content;
 internal sealed record Fact(string Label, string Value);
 
 /// <summary>The room for the preview in real pixels on screen.</summary>
-internal readonly record struct PreviewSize(int Width, int Height);
+internal sealed record PreviewSize(int Width, int Height);
 
 /// <summary>What is shown for a file. Made off the UI thread, and never changed afterwards.</summary>
 internal abstract record PreviewContent
