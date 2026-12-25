@@ -1,0 +1,279 @@
+using Microsoft.Data.Sqlite;
+using Stifinder.Core.Indexing;
+using Stifinder.Core.Model;
+
+namespace Stifinder.Core.Tests.Indexing;
+
+public sealed class IndexDatabaseTests : IDisposable
+{
+    private readonly TempFolder _folder = new();
+
+    private string DatabasePath => _folder.Combine("indeks.db");
+
+    public void Dispose() => _folder.Dispose();
+
+    [Fact]
+    public void Remembers_files()
+    {
+        var file = new StoredFile(7, @"C:\Mappe\Æble 😀.pdf", false, 1234, new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc).AddTicks(7), DateTime.UnixEpoch, ContentState.Pending, Recognition.Wanted, true, 2);
+        using (var database = IndexDatabase.Open(DatabasePath))
+        {
+            database.Write(() =>
+            {
+                database.SaveFile(file);
+                database.SaveFile(file with { Id = 8, Path = @"C:\Mappe", IsFolder = true, State = ContentState.NotApplicable });
+                database.SaveFile(file with { Id = 9 });
+                database.Remove(9);
+                database.LastFullScanUtc = new DateTime(2025, 5, 6, 7, 8, 9, DateTimeKind.Utc);
+            });
+        }
+
+        using var again = IndexDatabase.Open(DatabasePath);
+        var loaded = again.Load();
+
+        Assert.Equal([7, 8], loaded.Select(stored => stored.Id));
+        Assert.Equal(file, loaded[0]);
+        Assert.Equal(DateTimeKind.Utc, loaded[0].ModifiedUtc.Kind);
+        Assert.Equal(new DateTime(2025, 5, 6, 7, 8, 9, DateTimeKind.Utc), again.LastFullScanUtc);
+        Assert.False(again.StartedOver);
+    }
+
+    [Fact]
+    public void Finds_words_phrases_and_beginnings()
+    {
+        using var database = With("Ansættelseskontrakt med Novafikt om løn", "Kontrakten er på plads", "Noget helt andet om lønnen");
+
+        Assert.Equal([1], Search(database, "ansaettelseskontrakt"));
+        Assert.Equal([1], Search(database, "netc")); // four letters also match the beginning
+        Assert.Empty(Search(database, "net")); // three do not
+        Assert.Equal([1, 3], Search(database, "loen"));
+        Assert.Equal([3], Search(database, "loennen"));
+        Assert.Equal([1, 3], Search(database, "om loen"));
+        Assert.Equal([1], Search(database, "med novafikt"));
+        Assert.Empty(Search(database, "loen om"));
+        Assert.Equal([2], Search(database, "er paa plads"));
+        Assert.Equal([2], Search(database, "kontrakten er paa pla", "kontrakten er paa plad"));
+        Assert.Equal([1, 2], Search(database, "novafikt", "plads")); // any of the terms
+    }
+
+    [Fact]
+    public void Scores_from_nought_to_one_with_the_best_as_one()
+    {
+        using var database = With("ferie ferie ferie", "ferie og meget meget andet som ikke handler om det " + string.Join(' ', Enumerable.Range(0, 200)), "intet", "slet intet", "stadig intet");
+
+        var scores = database.Search(["ferie"], 10);
+
+        Assert.Equal(1.0, scores[1]);
+        Assert.InRange(scores[2], 0.0001, 0.999);
+        Assert.Equal(2, scores.Count);
+        Assert.Single(database.Search(["ferie"], 1));
+        Assert.True(database.Search(["ferie"], 1).ContainsKey(1));
+    }
+
+    /// <summary>The words come straight from the search box.</summary>
+    [Theory]
+    [InlineData("\"")]
+    [InlineData("\"\"")]
+    [InlineData("a\" OR \"b")]
+    [InlineData("*")]
+    [InlineData("^kontrakt")]
+    [InlineData("body : kontrakt")]
+    [InlineData("NEAR(kontrakt plads, 5)")]
+    [InlineData("NOT")]
+    [InlineData("AND OR NOT")]
+    [InlineData("(")]
+    [InlineData("{a b} : c")]
+    [InlineData("'; DROP TABLE files; --")]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\0")]
+    [InlineData("kontrakt\0plads")]
+    [InlineData("\uD83D")]
+    [InlineData("😀")]
+    [InlineData("-")]
+    [InlineData("+a")]
+    public void Any_text_can_be_searched_for(string term)
+    {
+        using var database = With("Kontrakten er på plads");
+
+        database.Search([term], 10);
+        database.Search([term, "kontrakten"], 10);
+
+        Assert.Equal([1], Search(database, "plads"));
+    }
+
+    [Fact]
+    public void Very_many_and_very_long_terms_are_fine()
+    {
+        using var database = With("Kontrakten er på plads");
+
+        Assert.Equal([1], Search(database, [.. Enumerable.Range(0, 5000).Select(i => "ord" + i).Prepend("plads")]));
+        Assert.Empty(Search(database, new string('x', 200_000)));
+        Assert.Empty(Search(database, string.Concat(Enumerable.Repeat("x ", 50_000))));
+        Assert.Empty(database.Search([], 10));
+    }
+
+    [Fact]
+    public void Changed_and_removed_text_disappears_from_the_search()
+    {
+        using var database = With("gammel tekst", "bliver");
+
+        Save(database, 1, "splinterny");
+        Assert.Empty(Search(database, "gammel"));
+        Assert.Equal([1], Search(database, "splinterny"));
+        Assert.Equal("splinterny", database.GetText(1));
+
+        database.Write(() => database.SaveText(1, null));
+        Assert.Empty(Search(database, "splinterny"));
+        Assert.Null(database.GetText(1));
+
+        database.Write(() => database.Remove(2));
+        Assert.Empty(Search(database, "bliver"));
+        Assert.Null(database.GetText(2));
+    }
+
+    [Fact]
+    public void Gives_the_text_back_as_it_was()
+    {
+        var text = "Blåbærgrød 😀\nlinje to " + string.Join(' ', Enumerable.Range(0, 20_000));
+        using var database = With(text, "");
+
+        Assert.Equal(text, database.GetText(1));
+        Assert.Null(database.GetText(2));
+        Assert.Null(database.GetText(99));
+    }
+
+    [Fact]
+    public void Nothing_from_a_failed_batch_is_kept()
+    {
+        using var database = With("før");
+
+        Assert.Throws<InvalidOperationException>(() => database.Write(() =>
+        {
+            database.SaveText(1, StoredText.From(MaskedText.From("efter")));
+            throw new InvalidOperationException();
+        }));
+
+        Assert.Equal([1], Search(database, "foer"));
+        Save(database, 1, "bagefter");
+        Assert.Equal([1], Search(database, "bagefter"));
+    }
+
+    [Fact]
+    public async Task Can_be_searched_while_it_is_written()
+    {
+        using var database = With("kontrakt");
+        using var stop = new CancellationTokenSource();
+        var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
+        {
+            var rounds = 0;
+            while (!stop.IsCancellationRequested)
+            {
+                Assert.Contains(1, database.Search(["kontrakt"], 5000).Keys);
+                Assert.Equal("kontrakt", database.GetText(1));
+                rounds++;
+            }
+
+            return rounds;
+        }, TestContext.Current.CancellationToken)).ToList();
+
+        for (var i = 2; i < 300; i++)
+        {
+            Save(database, i, "kontrakt nummer " + i);
+        }
+
+        await stop.CancelAsync();
+        Assert.All(await Task.WhenAll(readers), rounds => Assert.True(rounds > 0));
+    }
+
+    [Theory]
+    [InlineData(0)] // the header
+    [InlineData(5000)] // a page in the middle
+    public void A_damaged_database_is_set_aside(int damageAt)
+    {
+        using (var database = With([.. Enumerable.Range(0, 200).Select(i => "tekst nummer " + i)]))
+        {
+        }
+
+        SqliteConnection.ClearAllPools();
+        using (var file = File.OpenWrite(DatabasePath))
+        {
+            file.Position = damageAt;
+            file.Write(new byte[Math.Min(20_000, (int)file.Length - damageAt)]);
+        }
+
+        using var again = IndexDatabase.Open(DatabasePath);
+
+        Assert.True(again.StartedOver);
+        Assert.Empty(again.Load());
+        Save(again, 1, "ny");
+        Assert.Equal([1], Search(again, "ny"));
+        Assert.True(File.Exists(DatabasePath + ".ødelagt"));
+    }
+
+    [Fact]
+    public void A_file_that_is_no_database_is_set_aside()
+    {
+        _folder.Write("indeks.db", string.Concat(Enumerable.Repeat("det her er ikke en database ", 1000)));
+
+        using var database = IndexDatabase.Open(DatabasePath);
+
+        Assert.True(database.StartedOver);
+        Assert.Empty(database.Load());
+    }
+
+    [Fact]
+    public void Another_version_starts_over()
+    {
+        using (With("gammel"))
+        {
+        }
+
+        using (var connection = new SqliteConnection($"Data Source={DatabasePath};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA user_version = 9999";
+            command.ExecuteNonQuery();
+        }
+
+        using var database = IndexDatabase.Open(DatabasePath);
+
+        Assert.True(database.StartedOver);
+        Assert.Empty(database.Load());
+        Assert.False(File.Exists(DatabasePath + ".ødelagt"));
+    }
+
+    [Fact]
+    public void Closing_lets_go_of_the_file()
+    {
+        var database = With("tekst");
+        database.Search(["tekst"], 10);
+        database.Dispose();
+        database.Dispose();
+
+        Assert.Empty(database.Search(["tekst"], 10)); // the window may ask once more on its way out
+        Assert.Null(database.GetText(1));
+        File.Delete(DatabasePath);
+        Assert.False(File.Exists(DatabasePath + "-wal"));
+    }
+
+    private IndexDatabase With(params string[] texts)
+    {
+        var database = IndexDatabase.Open(DatabasePath);
+        for (var i = 0; i < texts.Length; i++)
+        {
+            Save(database, i + 1, texts[i]);
+        }
+
+        return database;
+    }
+
+    private static void Save(IndexDatabase database, long id, string text) => database.Write(() =>
+    {
+        database.SaveFile(new StoredFile(id, $@"C:\{id}.txt", false, 1, DateTime.UnixEpoch, DateTime.UnixEpoch, ContentState.Indexed, Recognition.None, false, 0));
+        database.SaveText(id, StoredText.From(MaskedText.From(text)));
+    });
+
+    private static long[] Search(IndexDatabase database, params string[] terms) => [.. database.Search(terms, 1000).Keys.Order()];
+}
