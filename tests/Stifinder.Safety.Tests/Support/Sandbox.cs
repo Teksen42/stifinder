@@ -13,7 +13,8 @@ public sealed class Sandbox : IDisposable
     public Sandbox()
     {
         Path = Directory.CreateDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stifinder-sikkerhed-" + Guid.NewGuid().ToString("N")[..12])).FullName;
-        Root = Directory.CreateDirectory(System.IO.Path.Combine(Path, "Rodet mappe")).FullName;
+        // Some folders down, so a target such as "..\..\Windows" is still inside the sandbox when it gets through.
+        Root = Directory.CreateDirectory(System.IO.Path.Combine(Path, "hjem", "bruger", "Rodet mappe")).FullName;
         Bin = Directory.CreateDirectory(System.IO.Path.Combine(Path, "papirkurv")).FullName;
         Neighbour = Directory.CreateDirectory(System.IO.Path.Combine(Path, "nabo")).FullName;
         File.WriteAllText(System.IO.Path.Combine(Neighbour, "naboens fil.txt"), "naboens fil");

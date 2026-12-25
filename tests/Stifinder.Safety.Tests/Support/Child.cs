@@ -105,9 +105,9 @@ public static class Child
             await tidy.ExecuteAsync(root, [.. Directory.GetFiles(root).Order(StringComparer.Ordinal).Select(file => new TidyItem(file, TidyAction.Move, target, "", true))]);
         }
 
-        void Crash(int number, string path)
+        void Crash(Change change)
         {
-            if (number == move)
+            if (change.Number == move)
             {
                 using var self = Process.GetCurrentProcess();
                 self.Kill();
