@@ -264,6 +264,7 @@ public sealed class DrawingHost : IDisposable
     private DrawingReply? Answer(ReadingProcess process, DrawingRequest request, int closings, bool isLast, Func<int, byte[]> rent, CancellationToken cancellationToken)
     {
         using var limit = new CancellationTokenSource(_limits.Longest);
+        var clock = Stopwatch.StartNew();
         try
         {
             using var stop = limit.Token.Register(() => Stop(process));
@@ -271,7 +272,10 @@ public sealed class DrawingHost : IDisposable
             DrawingProtocol.Write(process.Input, request);
             var reply = DrawingProtocol.ReadReply(process.Output, request, rent);
             process.Reads++;
-            return reply;
+
+            // The alarm above rings on the threads that everybody shares, and is late when they are all busy. What counts
+            // as too long must not depend on that.
+            return clock.Elapsed <= _limits.Longest ? reply : throw new DrawingException(DrawingProblem.TookTooLong);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or ObjectDisposedException or InvalidOperationException)
         {
