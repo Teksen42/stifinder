@@ -30,12 +30,15 @@ public sealed class MediaReaderTests : IDisposable
     public async Task The_cover_and_the_names_in_a_piece_of_music()
     {
         var music = SampleFiles.Music(_folder.Combine("a.mp3"), "Titel \u00e6\u00f8\u00e5", "Kunstner", SampleFiles.Picture(_folder.Combine("a.jpg"), 300, 300));
+
+        // It is Windows that takes the cover out of the file. Asked directly, without our program in between, it tells
+        // whether it does that here. It is asked first, because the program only waits four seconds, and the first cover
+        // takes longer than that on a busy computer.
+        var answer = await WhatWindowsShowsForAsync(music);
+
         var facts = await MediaReader.ReadAsync(_drawing, music, isVideo: false, TestContext.Current.CancellationToken);
         Assert.Equal(("Titel \u00e6\u00f8\u00e5", "Kunstner"), (facts!.Title, facts.Artist));
 
-        // It is Windows that takes the cover out of the file. Asked directly, without our program in between, it tells
-        // whether it does that here.
-        var answer = await WhatWindowsShowsForAsync(music);
         Assert.SkipUnless(answer == nameof(ThumbnailType.Image), $"Windows finder ikke coveret i musik p\u00e5 denne computer. Svaret var {answer}. \"Icon\" er det ogs\u00e5, n\u00e5r Windows er sat til altid at vise ikoner og aldrig miniaturer.");
         Assert.NotNull(facts.Still);
         Assert.InRange(facts.Still.PixelWidth, 200, 800);
