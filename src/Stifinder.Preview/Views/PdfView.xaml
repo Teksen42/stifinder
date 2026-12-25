@@ -10,7 +10,24 @@
                       Style="{DynamicResource PreviewList}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <views:PdfPageView Page="{Binding Mode=OneTime}" Pages="{Binding Pages, RelativeSource={RelativeSource AncestorType=views:PdfView}}" />
+                    <Grid>
+                        <views:PdfPageView x:Name="Sheet" Page="{Binding Mode=OneTime}" Pages="{Binding Pages, RelativeSource={RelativeSource AncestorType=views:PdfView}}" />
+                        <StackPanel x:Name="Note" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                            <!-- On the paper, which is white in both themes. -->
+                            <TextBlock x:Name="NoteText" HorizontalAlignment="Center" FontSize="13" Foreground="DimGray" Text="Tegner siden …" />
+                            <Button x:Name="OpenButton" Margin="0,12,0,0" HorizontalAlignment="Center" Click="OnOpen" Content="Åbn" Visibility="Collapsed" />
+                        </StackPanel>
+                    </Grid>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding State, ElementName=Sheet}" Value="{x:Static views:PageState.Slow}">
+                            <Setter TargetName="Note" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State, ElementName=Sheet}" Value="{x:Static views:PageState.Failed}">
+                            <Setter TargetName="Note" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="NoteText" Property="Text" Value="Siden kunne ikke vises" />
+                            <Setter TargetName="OpenButton" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>

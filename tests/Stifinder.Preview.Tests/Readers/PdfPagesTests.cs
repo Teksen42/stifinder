@@ -1,30 +1,48 @@
+using System.Diagnostics;
+using Stifinder.Core.Drawing;
 using Stifinder.Preview.Readers;
+using Stifinder.Preview.Tests.Drawing;
 
 namespace Stifinder.Preview.Tests.Readers;
 
+/// <summary>PDF pages, drawn by Windows in a process of its own, which here is this test program started once more.</summary>
 public sealed class PdfPagesTests : IDisposable
 {
     private readonly TempFolder _folder = new();
+    private readonly List<DrawingHost> _hosts = [];
 
-    public void Dispose() => _folder.Dispose();
+    public void Dispose()
+    {
+        _hosts.ForEach(host => host.Dispose());
+        _folder.Dispose();
+    }
 
     private static CancellationToken None => TestContext.Current.CancellationToken;
 
+    private DrawingHost Host(DrawingLimits? limits = null)
+    {
+        var host = Drawings.Host(limits);
+        _hosts.Add(host);
+        return host;
+    }
+
     [Theory]
-    [InlineData(PdfPages.KeepInMemory)]
+    [InlineData(64L * 1024 * 1024)]
     [InlineData(0L)] // a large file is opened again for each page
     public async Task Pages_are_drawn_at_the_width_asked_for(long keepInMemory)
     {
         var path = SampleFiles.Pdf(_folder.Combine("a.pdf"), "Side et", "Side to", "Side tre");
-        var pages = await PdfPages.OpenAsync(() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), keepInMemory, None);
+        var pages = await PdfPages.OpenAsync(Host(DrawingLimits.Usual with { KeepInMemory = keepInMemory }), path, None);
 
         Assert.Equal(3, pages.Count);
         Assert.Equal(842.0 / 595.0, pages.HeightPerWidth(1), 2);
         var picture = await pages.DrawAsync(1, 500, None);
         Assert.NotNull(picture);
-        Assert.Equal(500, picture.PixelWidth);
+        Assert.Equal((500, 708), (picture.PixelWidth, picture.PixelHeight));
         Assert.True(picture.IsFrozen);
         Assert.Equal(255, SampleFiles.PixelAt(picture, 0.02, 0.02).G);
+        var line = SampleFiles.PixelAt(picture, 0.3, 1 - (704.0 / 842)); // the blue line under the heading
+        Assert.InRange(line.B - line.R, 100, 255);
 
         // Nobody holds the file while its pages are on screen.
         using (new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -35,64 +53,174 @@ public sealed class PdfPagesTests : IDisposable
     [Fact]
     public async Task A_broken_pdf_is_a_problem_to_tell()
     {
-        await Assert.ThrowsAsync<PreviewProblemException>(() => PdfPages.OpenAsync(() => new MemoryStream("%PDF-1.4 nej"u8.ToArray()), PdfPages.KeepInMemory, None));
-        await Assert.ThrowsAsync<PreviewProblemException>(() => PdfPages.OpenAsync(() => new MemoryStream(new byte[100]), PdfPages.KeepInMemory, None));
+        var host = Host();
+        await Assert.ThrowsAsync<PreviewProblemException>(() => PdfPages.OpenAsync(host, _folder.Write("a.pdf", "%PDF-1.4 nej"), None));
+        await Assert.ThrowsAsync<PreviewProblemException>(() => PdfPages.OpenAsync(host, _folder.Write("b.pdf", new string('\0', 100)), None));
+        Assert.Equal(1, host.Starts); // a broken file is no reason for a new process
     }
 
     /// <summary>
-    /// An open fault, found in the security review on 25 December 2026, and the reason the test only runs when asked for
-    /// (<c>-explicit only</c>): it fails. Two forms that draw each other, 700 bytes in all. Windows' own PDF reader does
-    /// not finish drawing the page, does not stop when it is told to, and goes on using a processor until the program is
-    /// closed. The index has its files read in a process that can be stopped (ReadingWorker in Stifinder.Core). The
-    /// preview draws in the program itself, and should have the page drawn the same way before it is put in the window.
+    /// Found in the security review on 25 December 2026. Windows' own PDF reader does not finish drawing the page, does
+    /// not stop when it is told to, and goes on using a processor. So the process it runs in is stopped.
     /// </summary>
-    [Fact(Explicit = true)]
+    [Fact]
     public async Task A_pdf_that_windows_never_finishes_drawing_can_be_given_up_on()
     {
-        const string form = "<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Resources << /XObject << /F 5 0 R /G 6 0 R >> >> /Length 11 >>\nstream\n";
-        string[] objects =
-        [
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /XObject << /F 5 0 R >> >> >>",
-            "<<  /Length 5 >>\nstream\n/F Do\nendstream",
-            form + "/G Do /G Do\nendstream",
-            form + "/F Do /F Do\nendstream",
-        ];
-        var pdf = new System.Text.StringBuilder("%PDF-1.4\n");
-        var offsets = new List<int>();
-        for (var i = 0; i < objects.Length; i++)
+        var host = Host(DrawingLimits.Usual with { Longest = TimeSpan.FromSeconds(3) });
+        var pages = await PdfPages.OpenAsync(host, HostilePdf.Endless(_folder.Combine("uendelig.pdf")), None);
+        var stuck = host.ProcessId!.Value;
+        var clock = Stopwatch.StartNew();
+
+        Assert.Null(await pages.DrawAsync(0, 800, None));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
+        await Drawings.WaitUntilGoneAsync(stuck);
+
+        // The page is not tried again every time it is scrolled past.
+        clock.Restart();
+        Assert.Null(await pages.DrawAsync(0, 700, None));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1));
+
+        // And the next file is drawn as if nothing had happened.
+        var next = await PdfPages.OpenAsync(host, SampleFiles.Pdf(_folder.Combine("god.pdf"), "Side et"), None);
+        Assert.NotNull(await next.DrawAsync(0, 300, None));
+        Assert.Equal(2, host.Starts);
+    }
+
+    [Fact]
+    public async Task Another_file_does_not_wait_for_a_page_nobody_wants_any_more()
+    {
+        var host = Host(); // with the usual patience, which is much longer than this test
+        var pages = await PdfPages.OpenAsync(host, HostilePdf.Endless(_folder.Combine("uendelig.pdf")), None);
+        using var scrolledAway = CancellationTokenSource.CreateLinkedTokenSource(None);
+        var drawing = pages.DrawAsync(0, 800, scrolledAway.Token);
+        await Task.Delay(300, None);
+        var clock = Stopwatch.StartNew();
+        await scrolledAway.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => drawing);
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1)); // the one who asked is let go at once
+
+        var next = await PdfPages.OpenAsync(host, SampleFiles.Pdf(_folder.Combine("god.pdf"), "Side et"), None);
+        Assert.NotNull(await next.DrawAsync(0, 300, None));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6), $"{clock.Elapsed}");
+    }
+
+    [Fact]
+    public async Task A_process_that_dies_between_pages_is_replaced()
+    {
+        var host = Host();
+        var pages = await PdfPages.OpenAsync(host, SampleFiles.Pdf(_folder.Combine("a.pdf"), "Side et", "Side to"), None);
+        Assert.NotNull(await pages.DrawAsync(0, 300, None));
+
+        Drawings.Kill(host.ProcessId!.Value);
+
+        Assert.NotNull(await pages.DrawAsync(1, 300, None));
+        Assert.Equal(2, host.Starts);
+    }
+
+    [Fact]
+    public async Task A_process_that_dies_in_the_middle_of_a_page_costs_no_more_than_the_page()
+    {
+        var host = Host();
+        var pages = await PdfPages.OpenAsync(host, HostilePdf.Endless(_folder.Combine("uendelig.pdf")), None);
+        var drawing = pages.DrawAsync(0, 800, None);
+        for (var death = 1; death <= 2; death++)
         {
-            offsets.Add(pdf.Length);
-            pdf.Append(System.Globalization.CultureInfo.InvariantCulture, $"{i + 1} 0 obj\n{objects[i]}\nendobj\n");
+            // Asked once more, in a new process, before the page is written off.
+            for (var i = 0; i < 400 && (host.Starts < death || host.ProcessId is null); i++)
+            {
+                await Task.Delay(25, None);
+            }
+
+            await Task.Delay(500, None);
+            Drawings.Kill(host.ProcessId!.Value);
         }
 
-        var table = pdf.Length;
-        pdf.Append(System.Globalization.CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
-        offsets.ForEach(offset => pdf.Append(System.Globalization.CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n"));
-        pdf.Append(System.Globalization.CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n");
-        var bytes = System.Text.Encoding.ASCII.GetBytes(pdf.ToString());
-        using var patience = CancellationTokenSource.CreateLinkedTokenSource(None);
-        patience.CancelAfter(TimeSpan.FromSeconds(3));
+        Assert.Null(await drawing.WaitAsync(TimeSpan.FromSeconds(10), None));
+        var next = await PdfPages.OpenAsync(host, SampleFiles.Pdf(_folder.Combine("god.pdf"), "Side et"), None);
+        Assert.NotNull(await next.DrawAsync(0, 300, None));
+    }
 
-        var drawing = Task.Run(
-            async () =>
+    [Theory]
+    [InlineData("0 0 14400 14400")]
+    [InlineData("0 0 1 100000")]
+    [InlineData("0 0 100000 1")]
+    [InlineData("0 0 200000000 200000000")]
+    [InlineData("0 0 0.0001 0.0001")]
+    [InlineData("0 0 0 0")]
+    [InlineData("0 0 -600 -800")]
+    [InlineData("0 0 99999999999999999999999999999999999999999999 1")]
+    [InlineData("nej 0 600 800")]
+    public async Task A_page_of_absurd_size_is_kept_within_limits(string box)
+    {
+        var host = Host();
+        PdfPages pages;
+        try
+        {
+            pages = await PdfPages.OpenAsync(host, HostilePdf.OfSize(_folder.Combine("a.pdf"), box), None);
+        }
+        catch (PreviewProblemException)
+        {
+            return; // Windows would not have it at all
+        }
+
+        Assert.InRange(pages.HeightPerWidth(0), 0.05, 20);
+        if (await pages.DrawAsync(0, 1800, None) is { } picture)
+        {
+            Assert.InRange(picture.PixelWidth, 1, 1800);
+            Assert.InRange((long)picture.PixelWidth * picture.PixelHeight, 1, DrawingLimits.MostPixels);
+        }
+
+        Assert.Equal(1, host.Starts); // held to the limit, and not stopped by it
+    }
+
+    [Fact]
+    public async Task Quick_changes_between_files_end_with_the_right_one_and_one_process()
+    {
+        // With more patience than usual, or a busy computer decides how many processes there are.
+        var host = Host(DrawingLimits.Usual with { AfterCancel = TimeSpan.FromSeconds(8) });
+        string[] paths =
+        [
+            SampleFiles.Pdf(_folder.Combine("en.pdf"), "a"),
+            SampleFiles.Pdf(_folder.Combine("to.pdf"), "a", "b"),
+            SampleFiles.Pdf(_folder.Combine("tre.pdf"), "a", "b", "c"),
+        ];
+        var random = new Random(4);
+        for (var i = 0; i < 80; i++)
+        {
+            using var chosen = CancellationTokenSource.CreateLinkedTokenSource(None);
+            chosen.CancelAfter(random.Next(0, 40));
+            try
             {
-                var pages = await PdfPages.OpenAsync(() => new MemoryStream(bytes), PdfPages.KeepInMemory, patience.Token);
-                return await pages.DrawAsync(0, 800, patience.Token);
-            },
-            None);
-        var first = await Task.WhenAny(drawing, Task.Delay(TimeSpan.FromSeconds(20), None));
+                var which = random.Next(paths.Length);
+                var pages = await PdfPages.OpenAsync(host, paths[which], chosen.Token);
+                Assert.Equal(which + 1, pages.Count);
+                await pages.DrawAsync(which, 200, chosen.Token);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }
 
-        Assert.Same(drawing, first); // given up on after three seconds, and still not back after twenty
+        var last = await PdfPages.OpenAsync(host, paths[2], None);
+        Assert.Equal(3, last.Count);
+        Assert.NotNull(await last.DrawAsync(2, 300, None));
+        Assert.Equal(1, host.Starts);
     }
 
     [Fact]
     public async Task A_file_that_is_gone_gives_no_picture()
     {
         var path = SampleFiles.Pdf(_folder.Combine("a.pdf"), "Side et");
-        var pages = await PdfPages.OpenAsync(() => File.OpenRead(path), 0, None);
+        var pages = await PdfPages.OpenAsync(Host(DrawingLimits.Usual with { KeepInMemory = 0 }), path, None);
         File.Delete(path);
         Assert.Null(await pages.DrawAsync(0, 300, None));
+    }
+
+    [Fact]
+    public async Task Without_a_program_to_draw_in_nothing_is_drawn_in_the_window_instead()
+    {
+        using var host = new DrawingHost(Path.Combine(_folder.Path, "findes-ikke.exe"), DrawingLimits.Usual);
+        var path = SampleFiles.Pdf(_folder.Combine("a.pdf"), "Side et");
+        await Assert.ThrowsAsync<PreviewProblemException>(() => PdfPages.OpenAsync(host, path, None));
     }
 }

@@ -1,0 +1,114 @@
+using System.Buffers.Binary;
+using Stifinder.Core.Drawing;
+
+namespace Stifinder.Preview.Tests.Drawing;
+
+public sealed class DrawingHostTests : IDisposable
+{
+    private readonly TempFolder _folder = new();
+
+    public void Dispose() => _folder.Dispose();
+
+    private static CancellationToken None => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task The_process_is_closed_when_nothing_is_shown_for_a_while_and_not_before()
+    {
+        using var host = Drawings.Host(DrawingLimits.Usual with { Idle = TimeSpan.FromMilliseconds(300) });
+        var path = SampleFiles.Pdf(_folder.Combine("a.pdf"), "Side et");
+        host.IsShowing = true;
+        await host.OpenPdfAsync(path, None);
+        var process = host.ProcessId!.Value;
+        await Task.Delay(1200, None);
+        Assert.True(Drawings.IsRunning(process)); // somebody is reading a page, and will soon want the next
+
+        host.IsShowing = false;
+        await Drawings.WaitUntilGoneAsync(process);
+        Assert.Null(host.ProcessId);
+
+        await host.OpenPdfAsync(path, None);
+        Assert.Equal(2, host.Starts);
+    }
+
+    [Fact]
+    public async Task Closing_stops_a_process_that_is_busy_and_starts_no_other()
+    {
+        using var host = Drawings.Host();
+        var path = HostilePdf.Endless(_folder.Combine("uendelig.pdf"));
+        await host.OpenPdfAsync(path, None);
+        var process = host.ProcessId!.Value;
+        var drawing = host.DrawPageAsync(path, 0, 600, (_, _, _) => true, None);
+        await Task.Delay(300, None);
+
+        host.Close();
+
+        await Drawings.WaitUntilGoneAsync(process);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => drawing);
+        await Task.Delay(300, None);
+        Assert.Equal((1, null), (host.Starts, host.ProcessId));
+    }
+
+    [Theory]
+    [InlineData(100_000, 100_000, 0)] // more than the program will set aside
+    [InlineData(100_000, 100_000, 4)]
+    [InlineData(int.MaxValue, int.MaxValue, 4)] // the product does not fit in a number
+    [InlineData(10, 10, 399)]
+    [InlineData(10, 10, int.MaxValue)]
+    [InlineData(0, 10, 0)]
+    [InlineData(-10, -10, 400)]
+    [InlineData(301, 10, 301 * 40)] // wider than what was asked for
+    public void An_answer_that_is_larger_than_what_was_asked_for_is_not_believed(int width, int height, int length)
+    {
+        using var good = new MemoryStream();
+        DrawingProtocol.Write(good, new DrawingReply(DrawingStatus.Done) { Picture = new DrawnPixels(10, 10, false, new byte[400]) });
+        var bytes = good.ToArray();
+        var at = bytes.Length - 400 - 12;
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(at), width);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(at + 4), height);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(at + 8), length);
+        var request = new DrawingRequest(DrawingKind.PdfPage, @"C:\a.pdf") { Width = 300, Height = 1000 };
+
+        Assert.Throws<InvalidDataException>(() => DrawingProtocol.ReadReply(new MemoryStream(bytes), request));
+    }
+
+    [Fact]
+    public void A_request_and_an_answer_arrive_as_they_were_sent()
+    {
+        using var stream = new MemoryStream();
+        var request = new DrawingRequest(DrawingKind.PdfPage, "C:\\halv \ud83d smiley.pdf") { Page = 7, Width = 300, Height = 400, KeepInMemory = 5_000_000_000 };
+        DrawingProtocol.Write(stream, request);
+        stream.Position = 0;
+        var first = stream.ReadByte();
+        Assert.True(DrawingProtocol.IsRequest(first));
+        Assert.Equal(request, DrawingProtocol.ReadRequest(first, stream));
+
+        using var answer = new MemoryStream();
+        DrawingProtocol.Write(answer, new DrawingReply(DrawingStatus.Done) { Numbers = [3, 1.5], Texts = ["Titel"], Picture = new DrawnPixels(1, 2, true, [1, 2, 3, 4, 5, 6, 7, 8]) });
+        answer.Position = 0;
+        var reply = DrawingProtocol.ReadReply(answer, request);
+        Assert.Equal([3, 1.5], reply.Numbers);
+        Assert.Equal(["Titel"], reply.Texts);
+        Assert.Equal((1, 2, true), (reply.Picture!.Width, reply.Picture.Height, reply.Picture.IsTransparent));
+        Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], reply.Picture.Pixels.AsSpan(0, 8).ToArray());
+    }
+
+    [Fact]
+    public void Noise_is_not_an_answer()
+    {
+        var random = new Random(1);
+        var request = new DrawingRequest(DrawingKind.PdfOpen, @"C:\a.pdf") { Width = 300, Height = 400 };
+        for (var i = 0; i < 2000; i++)
+        {
+            var bytes = new byte[random.Next(200)];
+            random.NextBytes(bytes);
+            bytes.AsSpan(0, Math.Min(bytes.Length, random.Next(20))).Clear();
+            try
+            {
+                DrawingProtocol.ReadReply(new MemoryStream(bytes), request);
+            }
+            catch (Exception e) when (e is InvalidDataException or EndOfStreamException)
+            {
+            }
+        }
+    }
+}

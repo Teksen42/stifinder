@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using Stifinder.Core.Drawing;
 using Stifinder.Core.Model;
 using Stifinder.Preview.Files;
 using Stifinder.Preview.Readers;
@@ -7,7 +8,8 @@ using Stifinder.Preview.Readers;
 namespace Stifinder.Preview.Content;
 
 /// <summary>Reads what is needed to show a file. Runs off the UI thread and lets go of the file before it returns.</summary>
-internal sealed class PreviewLoader(IPreviewFiles files)
+/// <param name="drawing">Draws what Windows itself has to read, in a process of its own.</param>
+internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
 {
     public const int MostZipItems = 2000;
     private const int MostText = 200 * 1024;
@@ -90,7 +92,12 @@ internal sealed class PreviewLoader(IPreviewFiles files)
             case PreviewChoice.Picture:
                 return ReadPicture(item, size);
             case PreviewChoice.Pdf:
-                var pages = await PdfPages.OpenAsync(() => files.OpenRead(item.Path), PdfPages.KeepInMemory, cancellationToken).ConfigureAwait(false);
+                using (files.OpenRead(item.Path))
+                {
+                    // Only to say it when the file is in use, or in OneDrive. It is read in the other process.
+                }
+
+                var pages = await PdfPages.OpenAsync(drawing, item.Path, cancellationToken).ConfigureAwait(false);
                 return new PdfContent(pages) { Facts = [new Fact("Sider", DanishText.Number(pages.Count))] };
             case PreviewChoice.Word:
                 return Read(item, stream => ToContent(WordReader.Read(stream, cancellationToken), "Sider"));

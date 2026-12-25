@@ -1,131 +1,85 @@
-using System.Diagnostics.CodeAnalysis;
+using System.Collections.Concurrent;
 using System.IO;
-using System.Runtime.InteropServices;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using Windows.Data.Pdf;
-using Windows.Storage.Streams;
-using BmpEncoder = Windows.Graphics.Imaging.BitmapEncoder;
+using Stifinder.Core.Drawing;
+using Stifinder.Preview.Files;
 
 namespace Stifinder.Preview.Readers;
 
 /// <summary>
-/// The pages of a PDF file, drawn one by one by Windows itself. Scripts in the file are not run. The file is never
-/// held open: a normal one is kept in memory, and a large one is opened again for each page.
+/// The pages of a PDF file, drawn one by one by Windows itself, but in a process of its own (see
+/// <see cref="DrawingHost"/>). Scripts in the file are not run, and the file is not held open between two pages.
 /// </summary>
-[SuppressMessage("Design", "CA1001", Justification = "A SemaphoreSlim only needs to be disposed when its wait handle is used.")]
 internal sealed class PdfPages
 {
-    public const long KeepInMemory = 64 * 1024 * 1024;
-    private const int MostMeasured = 400;
-    private const int WrongPassword = unchecked((int)0x8007052B);
+    private readonly DrawingHost _drawing;
+    private readonly string _path;
+    private readonly PdfOutline _outline;
 
-    private readonly Func<Stream> _open;
-    private readonly PdfDocument? _kept;
-    private readonly double[] _heights;
-    private readonly SemaphoreSlim _oneAtATime = new(1, 1);
+    // A page that was given up on is not tried again each time it is scrolled past. Each try costs ten seconds.
+    private readonly ConcurrentDictionary<int, bool> _hopeless = new();
 
-    private PdfPages(Func<Stream> open, PdfDocument? kept, int count, double[] heights)
+    private PdfPages(DrawingHost drawing, string path, PdfOutline outline)
     {
-        _open = open;
-        _kept = kept;
-        _heights = heights;
-        Count = count;
+        _drawing = drawing;
+        _path = path;
+        _outline = outline;
     }
 
-    public int Count { get; }
+    public int Count => _outline.Pages;
 
-    /// <param name="open">Opens the file, which is closed again before the method returns.</param>
-    /// <param name="keepInMemory">The largest file, in bytes, that is kept in memory.</param>
     /// <exception cref="PreviewProblemException">The file has a password or is broken.</exception>
-    public static async Task<PdfPages> OpenAsync(Func<Stream> open, long keepInMemory, CancellationToken cancellationToken)
+    /// <exception cref="CloudOnlyException">OneDrive freed up the space in the meantime.</exception>
+    public static async Task<PdfPages> OpenAsync(DrawingHost drawing, string path, CancellationToken cancellationToken)
     {
-        await using var stream = open();
-        var isKept = stream.Length <= keepInMemory;
-        var source = stream;
-        if (isKept)
-        {
-            var bytes = new byte[stream.Length];
-            await stream.ReadExactlyAsync(bytes, cancellationToken).ConfigureAwait(false);
-            source = new MemoryStream(bytes, writable: false);
-        }
-
         try
         {
-            var document = await PdfDocument.LoadFromStreamAsync(source.AsRandomAccessStream()).AsTask(cancellationToken).ConfigureAwait(false);
-            if (document.PageCount == 0)
-            {
-                throw new PreviewProblemException("PDF-filen har ingen sider.");
-            }
-
-            // The pages of a long document are nearly always alike, so the rest borrow the first height.
-            var heights = new double[Math.Min((int)document.PageCount, MostMeasured)];
-            for (var i = 0; i < heights.Length; i++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                using var page = document.GetPage((uint)i);
-                heights[i] = page.Size.Width > 0 ? Math.Clamp(page.Size.Height / page.Size.Width, 0.05, 20) : 1.414;
-            }
-
-            return new PdfPages(open, isKept ? document : null, (int)document.PageCount, heights);
+            return new PdfPages(drawing, path, await drawing.OpenPdfAsync(path, cancellationToken).ConfigureAwait(false));
         }
-        catch (COMException e) when (e.HResult == WrongPassword)
+        catch (DrawingException e)
         {
-            throw new PreviewProblemException("PDF-filen er beskyttet med adgangskode.", e);
-        }
-        catch (Exception e) when (e is COMException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or OutOfMemoryException)
-        {
-            throw new PreviewProblemException("PDF-filen kan ikke vises. Den er måske ødelagt.", e);
+            throw e.Problem switch
+            {
+                DrawingProblem.CloudOnly => new CloudOnlyException(),
+                DrawingProblem.Passing => new PreviewProblemException("PDF-filen kan ikke læses lige nu.", e),
+                DrawingProblem.Password => new PreviewProblemException("PDF-filen er beskyttet med adgangskode.", e),
+                DrawingProblem.Empty => new PreviewProblemException("PDF-filen har ingen sider.", e),
+                DrawingProblem.TookTooLong => new PreviewProblemException("PDF-filen tager for lang tid at læse.", e),
+                DrawingProblem.NoProcess => new PreviewProblemException("PDF-filer kan ikke vises lige nu.", e),
+                _ => new PreviewProblemException("PDF-filen kan ikke vises. Den er måske ødelagt.", e),
+            };
         }
     }
 
-    public double HeightPerWidth(int page) => _heights[page < _heights.Length ? page : 0];
+    public double HeightPerWidth(int page) => _outline.HeightPerWidth[page < _outline.HeightPerWidth.Count ? page : 0];
 
-    /// <returns>Null when the page cannot be drawn, for example because the file is gone.</returns>
+    /// <returns>Null when the page cannot be drawn, for example because the file is gone or Windows never finishes it.</returns>
     public async Task<BitmapSource?> DrawAsync(int page, int pixelWidth, CancellationToken cancellationToken)
     {
-        await _oneAtATime.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (_kept is not null)
-            {
-                return await DrawAsync(_kept, page, pixelWidth, cancellationToken).ConfigureAwait(false);
-            }
-
-            await using var stream = _open();
-            var document = await PdfDocument.LoadFromStreamAsync(stream.AsRandomAccessStream()).AsTask(cancellationToken).ConfigureAwait(false);
-            return page < document.PageCount ? await DrawAsync(document, page, pixelWidth, cancellationToken).ConfigureAwait(false) : null;
-        }
-        catch (Exception e) when (e is COMException or ArgumentException or InvalidOperationException or IOException or UnauthorizedAccessException or OutOfMemoryException or NotSupportedException)
+        if (_hopeless.ContainsKey(page))
         {
             return null;
         }
-        finally
+
+        try
         {
-            _oneAtATime.Release();
+            return await _drawing.DrawPageAsync(_path, page, pixelWidth, ToPicture, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DrawingException e)
+        {
+            if (e.Problem is DrawingProblem.TookTooLong or DrawingProblem.Broken)
+            {
+                _hopeless[page] = true;
+            }
+
+            return null;
         }
     }
 
-    private async Task<BitmapSource> DrawAsync(PdfDocument document, int number, int pixelWidth, CancellationToken cancellationToken)
+    private static BitmapSource ToPicture(int width, int height, byte[] pixels)
     {
-        // A page can be very tall, so the area is what is limited.
-        var height = pixelWidth * HeightPerWidth(number);
-        var shrink = Math.Min(1, Math.Sqrt(24_000_000 / (pixelWidth * height)));
-        using var page = document.GetPage((uint)number);
-        using var drawn = new InMemoryRandomAccessStream();
-        var options = new PdfPageRenderOptions
-        {
-            DestinationWidth = (uint)Math.Max(1, pixelWidth * shrink),
-            BitmapEncoderId = BmpEncoder.BmpEncoderId,
-            IsIgnoringHighContrast = true,
-        };
-        await page.RenderToStreamAsync(drawn, options).AsTask(cancellationToken).ConfigureAwait(false);
-
-        drawn.Seek(0);
-        var picture = new BitmapImage();
-        picture.BeginInit();
-        picture.CacheOption = BitmapCacheOption.OnLoad;
-        picture.StreamSource = drawn.AsStreamForRead();
-        picture.EndInit();
+        var picture = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null, pixels, width * 4);
         picture.Freeze();
         return picture;
     }
