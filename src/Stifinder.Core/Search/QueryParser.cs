@@ -108,6 +108,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             MinSize = size.Min,
             MaxSize = size.Max,
             AsksWhereAll = WhereAll().IsMatch(text),
+            PeriodNames = time.Names,
         };
 
         if (query.IsEmpty && query.Sort == SortOrder.Relevance && tokens.Count > 0)

@@ -668,6 +668,24 @@ public class SearchEngineTests
         Assert.Equal(isUnsure, result.NothingFits);
     }
 
+    [Theory]
+    [InlineData("mappen med billeder fra sommerferien", "Sommerferie 2026")]
+    [InlineData("billeder fra sommeren", "a.jpg")]
+    [InlineData("mappen fra sommeren 2024", "Sommerferie 2024")]
+    [InlineData("the folder with pictures from christmas", "Jul 2025")]
+    [InlineData("billeder fra julen", "b.jpg")]
+    [InlineData("mappen fra påskeferien", "Påske i Skagen")]
+    public void A_folder_called_after_the_season_is_from_it_whenever_it_was_changed(string question, string name)
+    {
+        var files = new FakeFiles()
+            .Add("Billeder", "2026-11-01").Add(@"Billeder\Sommerferie 2026", "2026-10-02").Add(@"Billeder\Sommerferie 2024", "2024-10-02")
+            .Add(@"Billeder\Hunden", "2026-08-20").Add(@"Billeder\Jul 2025", "2026-02-01").Add(@"Billeder\Juli", "2025-12-28").Add(@"Billeder\Påske i Skagen", "2026-05-20")
+            .Add(@"Billeder\Sommerferie 2026\a.jpg", "2026-10-02").Add(@"Billeder\Hunden\hund.jpg", "2026-08-20").Add(@"Billeder\Jul 2025\b.jpg", "2026-02-01")
+            .Add(@"Billeder\Juli\c.jpg", "2025-12-28").Add(@"Billeder\Sommerferie 2024\d.jpg", "2024-10-02").Add(@"Billeder\Påske i Skagen\e.jpg", "2026-05-20");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)

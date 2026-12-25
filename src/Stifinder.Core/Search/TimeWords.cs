@@ -8,7 +8,8 @@ namespace Stifinder.Core.Search;
 internal readonly record struct Period(DateTime? From, DateTime? To);
 
 /// <summary>What was read about time, and the text with those words replaced by <see cref="QueryText.Barrier"/>.</summary>
-internal sealed record TimeReading(string Text, Period Period, SortOrder Sort);
+/// <param name="Names">What the time is called in the names of files and folders, when it was a season or a holiday.</param>
+internal sealed record TimeReading(string Text, Period Period, SortOrder Sort, IReadOnlyList<string> Names);
 
 /// <summary>
 /// Finds time in a normalized question: "i går", "fra november", "for 3 dage siden", "før jul", "nyeste".
@@ -19,7 +20,8 @@ internal static partial class TimeWords
     private const string Month = "januar|january|februar|february|marts|march|april|maj|may|juni|june|juli|july|august|september|oktober|october|november|december";
     private const string ShortMonth = "jan|feb|mar|apr|jun|jul|aug|sept|sep|okt|oct|nov|dec";
     private const string Weekday = "mandag|tirsdag|onsdag|torsdag|fredag|loerdag|soendag|monday|tuesday|wednesday|thursday|friday|saturday|sunday";
-    private const string Season = "jul|julen|juleferien|christmas|nytaar|new year|paaske|paasken|paaskeferien|easter|sommer|sommeren|sommerferien|sommers|summer|foraar|foraaret|foraars|spring|efteraar|efteraaret|efteraars|autumn|vinter|vinteren|vinters|winter";
+    private const string Season = "jul|julen|juleferien|juleferie|christmas|nytaar|new year|paaske|paasken|paaskeferien|paaskeferie|easter|sommer|sommeren|sommerferien|sommerferie|sommers|summer|foraar|foraaret|foraars|spring|" +
+        "efteraar|efteraaret|efteraarsferien|efteraarsferie|efteraars|autumn|vinter|vinteren|vinterferien|vinterferie|vinters|winter";
     private const string Number = @"\d{1,4}|en|et|to|tre|fire|fem|seks|syv|otte|ni|ti|elleve|tolv|fjorten|tyve|tredive|a|one|two|three|four|five|six|seven|eight|nine|ten|et par|par|nogle faa|a couple of|a few|few";
     private const string Unit = "dage|dag|dages|days|day|uger|uge|ugers|weeks|week|maaneder|maaned|maaneders|months|month|aars|aar|years|year";
 
@@ -59,6 +61,10 @@ internal static partial class TimeWords
         ["januar", "january", "jan"], ["februar", "february", "feb"], ["marts", "march", "mar"], ["april", "apr"], ["maj", "may"], ["juni", "june", "jun"],
         ["juli", "july", "jul"], ["august", "aug"], ["september", "sept", "sep"], ["oktober", "october", "okt", "oct"], ["november", "nov"], ["december", "dec"],
     ];
+
+    /// <summary>What the names of a season or a holiday begin with.</summary>
+    private static readonly string[][] SeasonsInNames =
+        [["sommer", "summer"], ["jul", "christmas", "xmas"], ["paaske", "easter"], ["efteraar", "autumn"], ["vinter", "winter"], ["foraar", "spring"], ["nytaar", "new year"]];
 
     private static readonly Dictionary<string, int> MonthNumbers = MonthsByNumber
         .SelectMany((names, at) => names.Select(name => (name, at)))
@@ -107,6 +113,7 @@ internal static partial class TimeWords
         DateTime? from = null;
         DateTime? to = null;
         var sort = SortOrder.Relevance;
+        IReadOnlyList<string> names = [];
 
         Take(Between(), match =>
         {
@@ -139,7 +146,7 @@ internal static partial class TimeWords
         Order(Newest(), SortOrder.Newest);
         Order(Oldest(), SortOrder.Oldest);
         Order(First(), SortOrder.Oldest);
-        return new TimeReading(text, new Period(from, to), sort);
+        return new TimeReading(text, new Period(from, to), sort, names);
 
         // No file has been saved in a time that is still to come, so then the words are what the file is about. "I december"
         // means the coming one when it is close, but "fra december" and "hvad lavede jeg i december" are about the last one.
@@ -167,6 +174,7 @@ internal static partial class TimeWords
                     return match.Value;
                 }
 
+                names = names.Count == 0 ? SeasonNames(match.Value) : names;
                 from = from is null || period.From > from ? period.From ?? from : from;
                 to = to is null || period.To < to ? period.To ?? to : to;
                 return QueryText.Blank(match.Length);
@@ -184,6 +192,11 @@ internal static partial class TimeWords
 
     /// <summary>"I dag", "sidste jul" and "i mandags" can only be meant in one way.</summary>
     private static bool ReadRelative(string text) => RelativeOnly().IsMatch(text);
+
+    private static string[] SeasonNames(string text) =>
+        SeasonWord().Match(text) is { Success: true } word
+            ? Array.Find(SeasonsInNames, names => Array.Exists(names, name => word.Value.StartsWith(name, StringComparison.Ordinal))) ?? []
+            : [];
 
     /// <summary>1 to 12 for a month name in Danish or English, also shortened; otherwise 0.</summary>
     public static int MonthNumber(string word) => MonthNumbers.GetValueOrDefault(word);
@@ -373,7 +386,7 @@ internal static partial class TimeWords
             "spring" => Months(3),
             "autumn" => Months(9),
             "winter" => Months(12),
-            "jul" or "julen" or "juleferien" => Christmas,
+            "jul" or "julen" or "juleferien" or "juleferie" => Christmas,
             _ when word.StartsWith("paaske", StringComparison.Ordinal) => Easter,
             _ when word.StartsWith("sommer", StringComparison.Ordinal) => Months(6),
             _ when word.StartsWith("foraar", StringComparison.Ordinal) => Months(3),
@@ -477,6 +490,9 @@ internal static partial class TimeWords
     /// <summary>"Min første lønseddel" is the oldest one, but "mit første semester" is number one.</summary>
     [GeneratedRegex(@"\b(?:(?<=\b(?:min|mit|mine|my|our|vores) )(?:aller|very )?(?:foerste|first)|allerfoerste|very first)(?! (?:semester|aar|year|kvartal|quarter|uge|week|del|part|kapitel|chapter)\b)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex First();
+
+    [GeneratedRegex(@"\b(?:" + Season + @")\b", RegexOptions.CultureInvariant)]
+    private static partial Regex SeasonWord();
 
     [GeneratedRegex("^(?:tidligere |earlier )", RegexOptions.CultureInvariant)]
     private static partial Regex Earlier();

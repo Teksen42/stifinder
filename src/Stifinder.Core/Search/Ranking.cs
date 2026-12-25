@@ -14,6 +14,8 @@ internal sealed class Ranking : IDisposable
     private const double FolderFade = 0.9; // for each level further up
     private const double InText = 0.48;
     private const double InTextRange = 0.12; // from the worst to the best hit in the text
+    private const double NamedPeriod = 1.15; // "Sommerferie 2026" for the summer, against other files from those months
+    private const double LaterYear = 0.6; // the right season, but perhaps of another year
     private const double AnyFolder = 0.6; // may be a project, when that is what was asked for
     private const double InFiles = 0.8; // for a folder where all files fit
     private const double FewestInFolder = 0.12; // the share of the files that must fit
@@ -63,6 +65,7 @@ internal sealed class Ranking : IDisposable
     private readonly List<Evidence> _evidence = [];
     private SearchQuery _query;
     private bool[]? _allowedFolders;
+    private SaysPeriod[]? _periodInNames;
     private bool _wantsCode;
     private bool _asksForProject;
     private bool _asksForOld;
@@ -174,6 +177,7 @@ internal sealed class Ranking : IDisposable
             }
         }
 
+        _periodInNames = _query.PeriodNames.Count > 0 && (_query.FromUtc is not null || _query.ToUtc is not null) ? FindPeriodNames() : null;
         _wantsCode = _query.Kinds.Contains(FileKind.Code) ||
             _query.Extensions.Any(extension => FileKinds.FromExtension(extension) == FileKind.Code) ||
             groups.Any(group => group.Alternatives.Any(term => term.Text.StartsWith('.') && FileKinds.FromExtension(term.Text) == FileKind.Code));
@@ -946,6 +950,65 @@ internal sealed class Ranking : IDisposable
         return _names.FolderAt(entry.Path) is >= 0 and var at ? _folderSizes[at] : 0;
     }
 
+    private enum SaysPeriod : byte
+    {
+        No,
+        OtherYear,
+        Yes,
+    }
+
+    /// <summary>For each file and folder whether its name, or a folder it lies in, says "sommer" when that was asked for.</summary>
+    private SaysPeriod[] FindPeriodNames()
+    {
+        var entries = new bool[_count];
+        foreach (var name in _query.PeriodNames)
+        {
+            _names.FindContaining(name, (word, at) =>
+            {
+                var text = _names.Word(word);
+                if (at > 0 || text is "july" || text.StartsWith("juli"))
+                {
+                    return;
+                }
+
+                foreach (var entry in _names.EntriesWith(word))
+                {
+                    entries[entry] = true;
+                }
+            });
+        }
+
+        // The middle is away from the ends, so the time zone does not matter. A winter or Christmas has two years.
+        var first = (_query.FromUtc ?? DateTime.MinValue).AddDays(_query.FromUtc is null ? 0 : 1).Year;
+        var last = (_query.ToUtc ?? DateTime.MaxValue).AddDays(_query.ToUtc is null ? 0 : -1).Year;
+        var says = new SaysPeriod[_count];
+        var folders = new SaysPeriod[_names.Folders.Length];
+        for (var i = 0; i < _count; i++)
+        {
+            if (entries[i])
+            {
+                var year = _names.Documents[i].Date.Year;
+                says[i] = year == 0 || (year >= first && year <= last) ? SaysPeriod.Yes : SaysPeriod.OtherYear;
+                if (_names.Entries[i].IsFolder && _names.FolderAt(_names.Entries[i].Path) is >= 0 and var at)
+                {
+                    folders[at] = says[i];
+                }
+            }
+        }
+
+        for (var i = 0; i < folders.Length; i++)
+        {
+            folders[i] = folders[i] == SaysPeriod.No && _names.Folders[i].Parent is >= 0 and var parent ? folders[parent] : folders[i];
+        }
+
+        for (var i = 0; i < _count; i++)
+        {
+            says[i] = says[i] == SaysPeriod.No ? folders[_names.FolderOf[i]] : says[i];
+        }
+
+        return says;
+    }
+
     private double FitsPeriod(int i)
     {
         if (_query.FromUtc is null && _query.ToUtc is null)
@@ -954,6 +1017,16 @@ internal sealed class Ranking : IDisposable
         }
 
         var entry = _names.Entries[i];
+        var isWithin = Within(entry.ModifiedUtc, entry.ModifiedUtc) || Within(entry.CreatedUtc, entry.CreatedUtc);
+        switch (_periodInNames?[i])
+        {
+            case SaysPeriod.Yes:
+                // "Sommerferie" without a year may be from any summer, so the dates still count.
+                return isWithin ? NamedPeriod : _names.Documents[i].Date.Year > 0 || Within(entry.ModifiedUtc.AddDays(-150), entry.ModifiedUtc) ? 1 : LaterYear;
+            case SaysPeriod.OtherYear:
+                return isWithin ? LaterYear : 0;
+        }
+
         var said = _names.Documents[i].Date;
         var (year, month) = AskedPeriod();
         if (year > 0 && said.Year == year && (month == 0 || said.Month == month))
