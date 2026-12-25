@@ -29,6 +29,7 @@ internal static class CollectionSync
         }
 
         var present = new HashSet<TKey>(rows.Select(rowKey), comparer);
+        Dictionary<TKey, int>? places = null;
         for (var i = 0; i < target.Count; i++)
         {
             var key = itemKey(target[i]);
@@ -40,16 +41,37 @@ internal static class CollectionSync
 
             if (!comparer.Equals(rowKey(rows[i]), key))
             {
-                var from = i + 1;
-                while (!comparer.Equals(rowKey(rows[from]), key))
+                if (comparer.Equals(rowKey(rows[i + 1]), key))
                 {
-                    from++;
+                    // The row here has moved down. Sending it to its new place is one step; pulling every other row up is thousands.
+                    places ??= Places(target, itemKey, comparer);
+                    rows.Move(i, Math.Min(places[rowKey(rows[i])], rows.Count - 1));
                 }
+                else
+                {
+                    var from = i + 2;
+                    while (!comparer.Equals(rowKey(rows[from]), key))
+                    {
+                        from++;
+                    }
 
-                rows.Move(from, i);
+                    rows.Move(from, i);
+                }
             }
 
             update(rows[i], target[i]);
         }
+    }
+
+    private static Dictionary<TKey, int> Places<TItem, TKey>(IReadOnlyList<TItem> target, Func<TItem, TKey> itemKey, IEqualityComparer<TKey> comparer)
+        where TKey : notnull
+    {
+        var places = new Dictionary<TKey, int>(target.Count, comparer);
+        for (var i = 0; i < target.Count; i++)
+        {
+            places[itemKey(target[i])] = i;
+        }
+
+        return places;
     }
 }

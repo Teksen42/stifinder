@@ -76,6 +76,8 @@ internal sealed class FakeHost : IWindowHost
 
     public bool AiHintDismissed { get; set; }
 
+    public IntPtr Handle => IntPtr.Zero;
+
     public void Go(Location location) => Visited.Add(location);
 
     public void Open(string path) => Opened.Add(path);

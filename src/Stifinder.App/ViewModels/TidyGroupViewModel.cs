@@ -8,11 +8,13 @@ namespace Stifinder.App.ViewModels;
 internal sealed partial class TidyGroupViewModel : ObservableObject
 {
     private readonly Action _changed;
+    private readonly Action _folded;
     private bool _isSettingAll;
 
-    public TidyGroupViewModel(string? targetFolder, IEnumerable<TidyItem> items, Action changed)
+    public TidyGroupViewModel(string? targetFolder, IEnumerable<TidyItem> items, Action changed, Action folded)
     {
         _changed = changed;
+        _folded = folded;
         IsRecycle = targetFolder is null;
         Name = targetFolder ?? "Papirkurv";
         Items = [.. items.Select(item => new TidyItemViewModel(item, OnItemChanged))];
@@ -28,6 +30,8 @@ internal sealed partial class TidyGroupViewModel : ObservableObject
 
     [ObservableProperty]
     public partial bool IsOpen { get; set; } = true;
+
+    public string SpokenName => IsRecycle ? $"Papirkurv, {CountText}" : $"Mappen {Name}, {CountText}";
 
     /// <summary>Null when some, but not all, are chosen. A click then chooses all.</summary>
     public bool? IsSelected
@@ -50,6 +54,8 @@ internal sealed partial class TidyGroupViewModel : ObservableObject
             OnItemChanged();
         }
     }
+
+    partial void OnIsOpenChanged(bool value) => _folded();
 
     private void OnItemChanged()
     {

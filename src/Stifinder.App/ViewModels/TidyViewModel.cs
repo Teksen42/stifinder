@@ -42,6 +42,10 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<TidyGroupViewModel> Groups { get; } = [];
 
+    /// <summary>The groups and their files as one flat list, so thousands of rows can be shown without drawing them all.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<object> Rows { get; private set; } = [];
+
     public ObservableCollection<TidyHistoryViewModel> History { get; } = [];
 
     public ObservableCollection<string> Failures { get; } = [];
@@ -268,13 +272,15 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         Notice = plan.Notice;
         var groups = plan.Items
             .GroupBy(item => item.Action == TidyAction.Recycle ? null : item.TargetFolder)
-            .Select(group => new TidyGroupViewModel(group.Key, group, OnSelectionChanged))
+            .Select(group => new TidyGroupViewModel(group.Key, group, OnSelectionChanged, BuildRows))
             .OrderBy(group => group.IsRecycle)
             .ThenByDescending(group => group.Items.Count);
         foreach (var group in groups)
         {
             Groups.Add(group);
         }
+
+        BuildRows();
 
         IsAlreadyTidy = plan.Refusal is null && plan.Items.Count == 0;
         OnSelectionChanged();
@@ -283,12 +289,15 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     private void Reset()
     {
         Groups.Clear();
+        BuildRows();
         Summary = null;
         Refusal = null;
         Notice = null;
         IsAlreadyTidy = false;
         OnSelectionChanged();
     }
+
+    private void BuildRows() => Rows = [.. Groups.SelectMany(group => group.IsOpen ? group.Items.Prepend<object>(group) : [group])];
 
     private void OnSelectionChanged()
     {

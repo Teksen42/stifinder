@@ -15,7 +15,11 @@ internal interface IWindowHost
 
     void OnUiThread(Action action);
 
+    /// <summary>"Dokumenter › Studie" instead of the long path.</summary>
     string FriendlyPath(string path);
 
     bool AiHintDismissed { get; set; }
+
+    /// <summary>The window Windows' own dialogs belong to.</summary>
+    IntPtr Handle { get; }
 }

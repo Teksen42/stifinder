@@ -54,6 +54,21 @@ public sealed class CollectionSyncTests
     }
 
     [Fact]
+    public void One_row_that_moves_is_one_change_in_a_long_list()
+    {
+        var keys = Enumerable.Range(0, 1000).Select(i => $"r{i}").ToArray();
+        var rows = Rows(keys);
+        var changes = 0;
+        rows.CollectionChanged += (_, _) => changes++;
+
+        Sync(rows, [.. keys.Skip(1).Append("r0").Select(key => (key, 1))]);
+        Sync(rows, [.. keys.Select(key => (key, 1))]);
+
+        Assert.Equal(keys, rows.Select(row => row.Key));
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
     public void Random_lists_always_match()
     {
         var random = new Random(7);
