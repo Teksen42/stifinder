@@ -9,7 +9,7 @@ namespace Stifinder.Core.Search;
 internal static class Synonyms
 {
     private const double SameMeaning = 0.9;
-    private const double Related = 0.55;
+    public const double Related = 0.5;
 
     /// <summary>
     /// One idea per line. Words before ~ mean the same. Words after ~ are related: they are found from the words
@@ -26,27 +26,45 @@ internal static class Synonyms
         håndbog, handbook, manual ~ vejledning, guide
         medarbejder, employee, ansat ~ personale, staff
         personale, staff ~ medarbejder, employee
-        arbejde, job, work ~ ansættelse, stilling, vagt
+        arbejde, job, work ~ ansættelse, stilling, vagt, vagtplan, shift
         stilling, position, job ~ ansættelse
-        opsigelse, resignation, termination ~ opsagt, fratrædelse
+        opsigelse, resignation, termination ~ opsagt, fratrædelse, fyring, afskedigelse
+        fyring, afskedigelse, dismissal, bortvisning ~ opsigelse, fratrædelse
         opsigelsesvarsel, notice period ~ opsigelse, varsel
-        tavshedspligt, fortrolighed, confidentiality, nda ~ fortrolighedserklæring, tavshedserklæring, fortrolighedsaftale
-        fortrolighedserklæring, tavshedserklæring, fortrolighedsaftale, nda ~ fortrolighed, tavshedspligt
+        tavshedspligt, fortrolighed, confidentiality, nda, non disclosure ~ fortrolighedserklæring, tavshedserklæring, fortrolighedsaftale
+        fortrolighedserklæring, tavshedserklæring, fortrolighedsaftale, nda, non disclosure agreement, confidentiality agreement ~ fortrolighed, tavshedspligt
         hjemmearbejde, hjemmearbejdsdag, working from home, home office, remote work ~ hjemmefra
-        sygdom, sick leave, sygefravær ~ syg, sygemelding
+        sygdom, sick leave, sygefravær ~ syg, sygemelding, sygedagpenge
+        sygemelding, sick note ~ sygdom, mulighedserklæring, lægeerklæring
+        barsel, barselsorlov, parental leave, maternity leave, forældreorlov ~ orlov, barselsdagpenge
+        orlov, leave of absence ~ barsel
+        dagpenge, unemployment benefits, a kasse, akasse, arbejdsløshedskasse ~ ledighed, ledig, dagpengekort, jobcenter
+        kontanthjælp, uddannelseshjælp ~ ydelse, jobcenter
+        fagforening, trade union, union ~ medlemskab, kontingent
+        overarbejde, overtid, overtime, afspadsering ~ timer, tillæg
+        lønforhandling, lønstigning, lønsamtale, pay rise, salary negotiation ~ løn, lønseddel
+        medarbejderudviklingssamtale, mus samtale, udviklingssamtale, performance review ~ samtale
+        straffeattest, criminal record, børneattest ~ attest
+        oplæring, onboarding, introforløb ~ introduktion, tjekliste
+        praktik, internship, praktikplads, praktikophold ~ praktikaftale, praktikrapport
+        studiejob, studentermedhjælper, student job, student assistant ~ job, arbejde, deltidsjob
+        udlæg, expense, rejseafregning, udlægsafregning ~ kvittering, refusion
+        organisationsdiagram, org chart ~ organisation, diagram
         ferie, holiday, vacation ~ rejse, holidays
-        vagtplan, vagtskema, rota, shift plan, work schedule ~ vagt, shift, schedule
-        vagt, shift ~ vagtplan, schedule
+        vagtplan, vagtskema, rota, shift plan, shift schedule, work schedule, arbejdsplan, arbejdstider ~ vagt, shift, schedule, arbejde
+        vagt, shift, på arbejde, at work ~ vagtplan, schedule, arbejde
         lønseddel, lønspecifikation, payslip, pay slip, paycheck, salary slip ~ løn, salary
         løn, salary, wage, pay ~ lønseddel, lønspecifikation, payslip, timeløn
         tjener penge, indkomst, income, indtægt ~ løn, lønseddel, lønspecifikation, salary
         tjene, tjener, earn ~ løn, lønseddel, lønspecifikation
-        pension, pensionsordning ~ pensionsopsparing
+        pension, pensionsordning, pension scheme, retirement ~ pensionsopsparing, ratepension, livrente, aldersopsparing, atp
         cv, resume, curriculum vitae
         ansøgning, application, jobansøgning, cover letter, motiveret ansøgning ~ motivationsbrev, motivation letter, følgebrev
-        anbefaling, recommendation, reference, letter of recommendation ~ udtalelse
+        anbefaling, recommendation, reference, letter of recommendation, reference letter ~ udtalelse
         udtalelse, statement ~ anbefaling
-        afslag, rejection ~ afvist
+        afslag, rejection, rejection letter ~ afvist, afvisning
+        jobtilbud, job offer ~ ansættelse, kontrakt, tilbud
+        jobopslag, stillingsopslag, jobannonce, job posting, job ad ~ stilling, job
         jobsamtale, job interview ~ samtale, interview
         interview ~ samtale, transskription
         vejledning, guide, instruktion, instructions, how to ~ manual, håndbog, tutorial, trin for trin
@@ -60,104 +78,285 @@ internal static class Synonyms
         # Money and papers
         faktura, invoice, regning, bill ~ rykker, betalingspåmindelse
         regning, bill ~ elregning, opkrævning
-        rykker, betalingspåmindelse, reminder, payment reminder ~ faktura
-        kvittering, receipt, bon ~ ordrebekræftelse, købsbevis, order confirmation
+        opkrævning, indbetalingskort, girokort, payment slip ~ regning, betalingsservice
+        betalingsservice, direct debit ~ opkrævning, betaling
+        betaling, payment ~ kvittering, opkrævning, regning, betalingsservice
+        rykker, betalingspåmindelse, rykkerbrev, rykkerskrivelse, reminder, payment reminder ~ faktura, inkasso, ubetalt
+        ubetalt, unpaid, overdue, ikke betalt, not paid ~ rykker, betalingspåmindelse
+        inkasso, debt collection ~ rykker, gæld
+        gæld, debt, skylde, skylder, owe, owes ~ lån, låneaftale, inkasso, udlæg
+        gældsbevis, låneaftale, lånekontrakt, loan agreement, promissory note ~ lån, loan, gæld
+        kvittering, receipt, bon, kassebon ~ ordrebekræftelse, købsbevis, order confirmation
+        købekontrakt, købsaftale, slutseddel, purchase agreement, bill of sale ~ købsbevis, salg
+        returnering, retur, refund, refusion, tilbagebetaling ~ reklamation, kvittering
+        gavekort, gift card, voucher, tilgodebevis
         ordrebekræftelse, order confirmation ~ kvittering, ordre, order
         tilbud, quote, offer, proposal ~ pris, overslag
-        overslag, estimate ~ tilbud
-        prisliste, price list, priser, prices ~ pris, price, koster, timepris
-        pris, price, koster, cost ~ prisliste, priser, tilbud
-        kunde, client, customer ~ kundeliste
+        overslag, estimate, prisoverslag ~ tilbud
+        udgift, udgifter, expenses, omkostninger, costs ~ budget, regnskab, forbrug
+        prisliste, price list ~ pris, price, timepris
+        pris, priser, price, prices, koster, cost ~ prisliste, tilbud
+        kunde, client, customer ~ kundeliste, kundekartotek
+        leverandør, supplier, vendor
         medlem, member ~ medlemskab, membership
+        medlemskab, membership, medlemskort, membership card ~ medlem, kontingent, abonnement
+        kontingent, membership fee ~ medlemskab, opkrævning
+        abonnement, subscription ~ medlemskab, fornyelse
         kontakt, contact ~ kontaktliste, adresse
         regnskab, accounts, bogføring, accounting ~ årsregnskab, bilag
-        moms, vat ~ momsindberetning, momsangivelse
-        budget ~ økonomi, udgifter, forbrug
-        kontoudtog, account statement ~ bank, konto, saldo
-        bank ~ kontoudtog, konto
-        årsopgørelse, selvangivelse, skatteopgørelse, tax return, annual tax statement ~ skat, tax, restskat
-        forskudsopgørelse, forskud, preliminary tax ~ skat, tax, skattekort
-        skat, tax ~ årsopgørelse, forskudsopgørelse, selvangivelse
-        su, statens uddannelsesstøtte, student grant ~ su lån
-        lån, loan ~ gæld, låneaftale
-        opsparing, savings
-        timeregistrering, time tracking, timesheet, timeseddel ~ timer
+        moms, vat ~ momsindberetning, momsangivelse, momsregnskab
+        budget ~ økonomi, udgifter, forbrug, husholdning
+        økonomi, finances ~ budget, regnskab, opsparing
+        kontoudtog, account statement, bank statement, kontoudskrift, bankudskrift, kontooversigt, posteringsoversigt ~ bank, konto, saldo, posteringer
+        bank ~ kontoudtog, konto, netbank
+        konto, bankkonto, bank account ~ kontoudtog, kontonummer, iban, nemkonto
+        kreditkort, betalingskort, dankort, credit card, debit card, bank card ~ hævekort
+        overførsel, bank transfer, transfer ~ betaling, bank
+        årsopgørelse, selvangivelse, skatteopgørelse, tax return, tax statement, annual tax statement, oplysningsskema ~ skat, tax, restskat
+        forskudsopgørelse, forskud, preliminary tax ~ skat, tax, skattekort, trækprocent
+        skattekort, tax card ~ skat, tax, forskudsopgørelse, trækprocent
+        fradrag, tax deduction, deduction ~ skat, årsopgørelse, kørselsfradrag, befordringsfradrag, håndværkerfradrag
+        kørselsfradrag, befordringsfradrag ~ fradrag, kørsel
+        skat, tax, taxes ~ årsopgørelse, forskudsopgørelse, selvangivelse
+        su, statens uddannelsesstøtte, student grant ~ su lån, legat
+        su lån, student loan ~ su, lån
+        legat, stipendium, scholarship ~ su, fondsansøgning
+        lån, loan ~ gæld, låneaftale, gældsbevis
+        boliglån, realkreditlån, realkredit, mortgage ~ lån
+        opsparing, savings, børneopsparing, savings account
+        aktier, aktie, stocks, shares, investering, investment, værdipapirer ~ depot, etf, udbytte
+        timeregistrering, time tracking, timesheet, timeseddel, arbejdstimer ~ timer, hours
         databehandleraftale, data processing agreement, dpa ~ gdpr, persondata
-        fuldmagt, power of attorney
-        klage, complaint ~ reklamation
-        garanti, warranty ~ reklamationsret, kvittering
+        fuldmagt, power of attorney ~ fremtidsfuldmagt
+        samtykke, samtykkeerklæring, consent, consent form ~ tilladelse
+        tilladelse, permission, permit ~ bevilling, samtykke
+        vilkår, betingelser, handelsbetingelser, terms, terms and conditions, terms of service ~ regler, aftale
+        persondata, personoplysninger, personal data, gdpr, databeskyttelse, data protection, privatlivspolitik, privacy policy ~ databehandleraftale
+        klage, complaint ~ reklamation, klagebrev, indsigelse
+        reklamation, warranty claim ~ klage, garanti, reklamationsret
+        garanti, garantibevis, warranty ~ reklamationsret, kvittering
+        virksomhed, firma, company, business ~ cvr, enkeltmandsvirksomhed
+        enkeltmandsvirksomhed, sole proprietorship ~ virksomhed, cvr, freelance
 
         # Home
-        lejekontrakt, lejeaftale, huslejekontrakt, lease, tenancy agreement ~ lejemål, udlejer
+        lejekontrakt, lejeaftale, huslejekontrakt, boligkontrakt, lejlighedskontrakt, lease, tenancy agreement, rental agreement, rental contract, lease agreement ~ lejemål, udlejer
+        fremleje, fremlejekontrakt, sublet, sublease ~ lejekontrakt, udlejning
+        udlejer, landlord ~ lejekontrakt, lejeaftale
         lejemål, tenancy ~ lejekontrakt, lejeaftale, lejlighed
         lejlighed, apartment, flat, bolig ~ værelse, lejemål
-        husleje, rent ~ leje, boligstøtte
+        værelse, room, kollegieværelse ~ kollegium, lejlighed, bolig
+        kollegium, dorm, dormitory, student housing ~ værelse, kollegieværelse
+        hus, house, parcelhus ~ bolig, ejendom
+        ejendom, property, ejerbolig ~ hus, skøde, tilstandsrapport, energimærke
+        husleje, rent, huslejeopkrævning ~ leje, boligstøtte, opkrævning
+        boligstøtte, boligsikring, housing benefit ~ husleje, udbetaling danmark
+        depositum, deposit ~ fraflytning, fraflytningsopgørelse
         indflytningsrapport, indflytningssyn, move in report ~ indflytning
-        fraflytning, fraflytningsopgørelse, moving out ~ depositum
+        indflytning, moving in ~ indflytningsrapport, flytning
+        fraflytning, fraflytningsopgørelse, fraflytningsrapport, fraflytningssyn, moving out, move out report ~ depositum, istandsættelse
+        flytning, adresseændring, change of address ~ flyttefirma, indflytning, fraflytning
+        husorden, ordensregler, house rules ~ regler, beboer
+        ejerforening, andelsforening, andelsbolig, boligforening, grundejerforening, housing association ~ generalforsamling, vedtægter, bestyrelse
+        generalforsamling, general meeting, annual meeting ~ referat, dagsorden, vedtægter
+        vedtægter, bylaws, statutes ~ forening
+        dagsorden, agenda, mødeindkaldelse ~ møde, referat
+        skøde, title deed ~ tinglysning, ejendom
+        tilstandsrapport, energimærke, energimærkning, home inspection ~ hus, bolig
+        tegning, plantegning, floor plan, blueprint, drawing, skitse, sketch
+        strøm, el, elregning, elforbrug, electricity, electricity bill, power bill ~ energi, forbrug, elselskab, elmåler, kwh
+        varme, varmeregning, fjernvarme, heating, heating bill ~ varmeregnskab, energi
+        vandregning, vandforbrug, water bill ~ vand
+        gasregning, gas bill ~ varme
+        forbrug, consumption ~ målerstand, aflæsning, elregning, varmeregning, vandregning
+        målerstand, aflæsning, meter reading ~ forbrug, måler
+        reparation, repair ~ håndværker, service
+        håndværker, tømrer, elektriker, vvs, murer, craftsman, plumber, electrician, carpenter ~ tilbud, reparation, renovering
+        renovering, ombygning, istandsættelse, renovation ~ håndværker
+        rengøring, cleaning, rengøringsplan
+        møbel, møbler, furniture ~ samlevejledning
+        samlevejledning, monteringsvejledning, assembly instructions, brugsanvisning, brugervejledning, user manual, user guide ~ vejledning, instruktion, manual
+        indbo, contents ~ indboforsikring
         forsikring, insurance, police, forsikringspolice, insurance policy ~ indboforsikring, rejseforsikring, ulykkesforsikring, skadesanmeldelse
-        internet, bredbånd, broadband ~ wifi
+        indboforsikring, contents insurance, home insurance, husforsikring, familieforsikring ~ forsikring, police
+        rejseforsikring, travel insurance ~ forsikring
+        bilforsikring, ansvarsforsikring, kaskoforsikring, car insurance, liability insurance ~ forsikring, police
+        ulykkesforsikring, accident insurance ~ forsikring
+        skade, skadesanmeldelse, insurance claim, damage report ~ forsikring, anmeldelse
+        ulykke, accident, uheld ~ skade, skadesanmeldelse
+        politianmeldelse, police report ~ anmeldelse, tyveri, politi
+        tyveri, theft, stjålet, stolen, indbrud, burglary ~ anmeldelse, politianmeldelse
+        internet, bredbånd, broadband, fibernet ~ wifi, router
+        mobilabonnement, telefonabonnement, phone plan ~ mobil, telefon, abonnement
         wifi, wi fi, trådløst netværk, gæstenet ~ internet, netværk, network, router
         kode, adgangskode, kodeord, password, passcode ~ login, pinkode
         adgangskode, kodeord, password, kode ~ login
         login, log ind, sign in ~ adgangskode, password, adgang
-        opskrift, recipe
+        opskrift, recipe ~ madplan, bagning
+        madplan, meal plan ~ indkøbsliste, opskrift
+        indkøbsliste, shopping list, indkøbsseddel ~ indkøb, madplan
+        huskeliste, huskeseddel, tjekliste, to do, todo, to do list, checklist ~ opgave, plan
+        pakkeliste, packing list ~ bagage, tjekliste
+        kuffert, bagage, luggage, suitcase, baggage ~ rejse
+        computer, bærbar, laptop, pc, bærbar computer ~ macbook, thinkpad
+        telefon, mobil, phone, mobiltelefon, smartphone ~ iphone, mobilabonnement
+        fjernsyn, tv, television
+        hund, dog ~ kæledyr, dyrlæge, hundeforsikring
+        kat, cat ~ kæledyr, dyrlæge
+        kæledyr, pet ~ dyrlæge
+        dyrlæge, vet, veterinarian ~ kæledyr
 
         # Identity and health
-        pas, passport ~ billedid
+        pas, passport ~ billedid, id kort
+        id kort, legitimation, id card, identity card, billedid ~ pas, kørekort, sygesikringskort
+        visum, visa ~ opholdstilladelse, rejse
+        opholdstilladelse, arbejdstilladelse, residence permit, work permit ~ visum, udlændingestyrelsen
+        statsborgerskab, indfødsret, citizenship ~ pas
+        mitid, nemid ~ login, nøglekort
         kørekort, driving licence, driving license, driver's license, drivers license ~ kørebevis
-        fødselsattest, dåbsattest, birth certificate
-        vaccination, vaccine, vaccinationskort ~ vaccinationer
-        lægeerklæring, medical certificate ~ læge, doctor
-        blodprøve, blood test ~ blodprøvesvar
-        tandlæge, tandklinik, dentist ~ tandlægeregning
-        bøde, fine, bødeforlæg ~ parkeringsafgift
+        fødselsattest, dåbsattest, birth certificate, navneattest, navnebevis ~ attest
+        vielsesattest, vielse, bryllup, marriage certificate, wedding ~ ægteskab, ægtepagt
+        skilsmisse, divorce ~ ægteskab, bodeling
+        ægtepagt, prenup, prenuptial agreement ~ ægteskab, særeje
+        dødsattest, death certificate, begravelse, bisættelse, funeral ~ dødsbo, arv
+        testamente, last will ~ arv, dødsbo
+        arv, inheritance, dødsbo ~ testamente, skifteret
+        barn, børn, child, children, kids ~ børnepenge
+        børnehave, vuggestue, dagpleje, daginstitution, kindergarten, nursery, daycare ~ institution, pasning
+        børnepenge, børneydelse, child benefit ~ barn, udbetaling danmark
+        børnebidrag, child support ~ barn, skilsmisse
+        samvær, samværsaftale, forældremyndighed, custody ~ barn
+        vaccination, vaccine, vaccinationskort, coronapas
+        læge, doctor, lægebesøg, praktiserende læge ~ konsultation, klinik, patientjournal
+        lægeerklæring, medical certificate ~ læge, doctor, attest
+        henvisning, referral ~ læge, speciallæge, hospital
+        hospital, sygehus ~ indkaldelse, patientjournal, operation
+        patientjournal, sygejournal, medical record, medical records ~ læge, hospital
+        medicin, medicine, medication ~ recept, apotek
+        recept, prescription ~ medicin, apotek
+        allergi, allergy ~ medicin
+        brille, briller, glasses, kontaktlinser, optiker, optician ~ synsprøve
+        blodprøve, blood test ~ blodprøvesvar, prøvesvar, laboratorium
+        tandlæge, tandklinik, dentist ~ tandlægeregning, tandeftersyn
+        fysioterapi, fysioterapeut, physiotherapy, genoptræning ~ øvelse, træning
+        psykolog, psychologist, terapi, therapy ~ henvisning
+        sygesikring, sundhedskort, sygesikringskort, health card, health insurance card
+        træning, workout, træningsprogram, træningsplan, fitness ~ løbeprogram
+        maraton, marathon, løbeprogram ~ træning
+        bøde, fine, bødeforlæg, parkeringsbøde, fartbøde, parking ticket, speeding ticket ~ parkeringsafgift, politi
+        parkering, parking, parkeringstilladelse, parkeringslicens ~ parkeringsafgift, parkeringsbøde
+        digital post, e boks, eboks, mit dk ~ brev
+        advokat, lawyer, attorney ~ retssag, stævning
+        værnepligt, forsvarets dag, military service ~ forsvaret
 
         # Studies
-        karakterudskrift, eksamensudskrift, karakterblad, transcript, transcript of records ~ karakterer, karakter, grades
+        karakterudskrift, eksamensudskrift, karakterblad, karakteroversigt, transcript, transcript of records, grade transcript ~ karakterer, karakter, grades, eksamensbevis
         karakter, karakterer, grade, grades ~ karakterudskrift, eksamensudskrift, transcript
-        studiebekræftelse, indskrivningsbekræftelse, enrolment, enrollment, proof of enrolment, confirmation of enrolment ~ studieaktiv
-        rapport, report ~ projektrapport, afhandling
-        speciale, afhandling, thesis ~ bachelorprojekt
-        noter, note, notes, notater, notat ~ mødenoter
+        studiebekræftelse, indskrivningsbekræftelse, enrolment, enrollment, proof of enrolment, proof of enrollment, confirmation of enrolment, letter of enrolment ~ studieaktiv, indskrivning
+        optagelsesbrev, studieplads, admission, admission letter, letter of acceptance ~ optagelse, uddannelse
+        merit, credit transfer, meritansøgning, forhåndsmerit ~ ects, udveksling
+        dispensation, exemption ~ ansøgning
+        studiekort, student card, student id ~ id kort
+        universitet, university ~ uddannelse, studie
+        uddannelse, education, study programme, degree ~ studie, studieordning
+        rapport, report, projektrapport, project report ~ afhandling
+        speciale, afhandling, thesis, kandidatspeciale, master thesis, dissertation ~ bachelorprojekt, rapport
+        bachelorprojekt, bacheloropgave, bachelor thesis, bachelor project ~ speciale, afhandling
+        semesterprojekt, semester project ~ projekt, rapport
+        synopsis, synopse ~ problemformulering, eksamensoplæg
+        disposition, outline, indholdsfortegnelse, table of contents ~ struktur
+        essay, stil, opsats ~ aflevering, opgave
+        resumé, sammendrag, sammenfatning, opsummering, summary, abstract ~ referat, konklusion
+        litteraturliste, litteratur, literature, literature review, bibliography, reference list, kildeliste, referenceliste, bibliografi ~ kilder, artikler, pensum, bøger
+        kilde, kilder, source, sources ~ litteraturliste, kildeliste
+        pensum, pensumliste, reading list, bogliste, book list, læseplan, reading plan ~ litteratur, bøger, kursusplan
+        bog, book, lærebog, textbook, bøger, books ~ kapitel, pensum, bogliste
+        artikel, article ~ tidsskrift
+        bilag, appendix, appendiks, attachment
+        analyse, analysis ~ undersøgelse
+        undersøgelse, investigation ~ analyse, spørgeskema, resultater
+        resultat, resultater, results ~ analyse, data
+        brugertest, usability test, user test ~ interview
+        risikoanalyse, risk analysis, risikovurdering, risk assessment ~ risiko, risk
+        noter, note, notes, notater, notat, lecture notes, forelæsningsnoter ~ mødenoter
+        formelsamling, formler, cheat sheet, cheatsheet, formula sheet ~ noter
         slides, præsentation, presentation, slideshow, slide deck ~ oplæg, fremlæggelse, .pptx, .ppt, .key, .odp
         fremlæggelse, oplæg ~ præsentation, slides, presentation, .pptx
-        forelæsning, lecture ~ slides, undervisning
+        forelæsning, lecture ~ slides, undervisning, kursusgang
+        undervisning, teaching ~ forelæsning, skema
+        timetable, class schedule, kursusplan, lektionsplan, semesterplan ~ skema, kalender, undervisning
+        lektier, homework, hjemmeopgave ~ opgave, aflevering
+        opgaveregning, øvelsesopgaver, practice problems ~ opgave, øvelse
+        facit, løsning, løsninger, solution, solutions, answer key ~ svar, opgave
+        eksamenssæt, exam paper, past paper, past papers, old exam, prøveeksamen, mock exam ~ eksamen, exam
+        reeksamen, resit ~ eksamen
+        feedback, tilbagemelding ~ rettelse
+        rettelse, rettelser, corrections ~ feedback
         eksamen, exam, eksaminer ~ prøve, eksamenssæt, written exam, forsvar
         prøve, test ~ eksamen, exam
         eksamensplan, exam schedule, exam plan, eksamensskema ~ eksamen, exam
-        eksamensbevis, diplom, diploma ~ studenterbevis, bevis, certificate
+        eksamensbevis, diplom, diploma, degree certificate ~ studenterbevis, bevis, certificate, karakterudskrift
+        studenterbevis, studentereksamen, high school diploma ~ eksamensbevis, gymnasium
         opgave, assignment, exercise, øvelse ~ aflevering, handin, hand in
+        øve, øver, practice ~ øvelse, opgave, exercise
         aflevering, handin, hand in, submission, assignment ~ opgave
         semester, term
-        gruppekontrakt, gruppeaftale, group contract ~ samarbejdsaftale
-        problemformulering, problem statement ~ problem
+        gruppekontrakt, gruppeaftale, group contract, group agreement ~ samarbejdsaftale, samarbejdskontrakt
+        problemformulering, problem statement, problem definition, research question ~ problem, synopsis, projektbeskrivelse
+        projektbeskrivelse, project description, projektforslag, project proposal ~ problemformulering, projekt
+        samarbejdsaftale, samarbejdskontrakt, cooperation agreement, collaboration agreement ~ samarbejde, aftale, kontrakt
         kravspecifikation, requirements, requirements specification ~ krav
-        spørgeskema, survey, questionnaire ~ svar
-        udveksling, exchange, udvekslingsophold
-        studieordning, curriculum ~ uddannelse
-        tidsplan, schedule, time plan ~ plan, kalender
+        spørgeskema, survey, questionnaire, spørgeskemaundersøgelse ~ svar, besvarelser
+        udveksling, exchange, udvekslingsophold, study abroad, exchange semester, udlandsophold ~ learning agreement
+        studieordning, curriculum, academic regulations, study regulations ~ uddannelse, regler
+        regler, rules, retningslinjer, guidelines, regulations, reglement ~ politik, vejledning
+        politik, policy ~ regler, retningslinjer
+        tidsplan, schedule, time plan, timeline, tidslinje, gantt ~ plan, kalender
+        deadline, afleveringsfrist, due date ~ aflevering
         certifikat, certificate, kursusbevis, certification ~ bevis, diplom, kursus
-        kursus, course, kurser
+        kursus, course, kurser ~ modul, fag
         projekt, project
+        sortering, sortere, sort, sorting ~ algoritme, algorithm, quicksort, mergesort
+        algoritme, algorithm ~ datastruktur
+        matematik, math, mathematics, maths
+        statistik, statistics ~ sandsynlighed, probability
+        database, databases ~ sql
+        programmering, programming ~ kode
 
         # Travel and leisure
         billet, ticket ~ boardingkort, boardingpass, togbillet, flybillet
         boardingkort, boardingpass, boarding pass ~ billet, flybillet
-        flybillet, plane ticket, flight ticket ~ boardingpass, boardingkort, billet, flight
-        togbillet, train ticket ~ billet
+        flybillet, plane ticket, flight ticket, air ticket ~ boardingpass, boardingkort, billet, flight, fly
+        togbillet, train ticket ~ billet, tog
+        koncertbillet, concert ticket, festivalbillet ~ billet, koncert, concert
         hotel ~ reservation, booking, overnatning
+        overnatning, accommodation, airbnb, feriebolig, sommerhus, holiday home ~ hotel, booking
         booking, reservation, bestilling ~ bekræftelse
+        bekræftelse, confirmation ~ booking
+        tidsbestilling, appointment ~ indkaldelse, bekræftelse
         rejse, trip, travel, tur ~ rejseplan, itinerary
+        rejseplan, rejseprogram, itinerary, travel plan ~ rejse, tur
+        vandretur, campingtur, camping, hiking, hike ~ tur, pakkeliste
         jul, christmas, xmas
-        fødselsdag, birthday
+        fødselsdag, birthday ~ fest
+        fest, party ~ invitation, gæsteliste
+        deltagerliste, gæsteliste, guest list, participant list, tilmeldingsliste ~ deltagere, gæster
+        tale, speech, festtale, bryllupstale
+        konfirmation, barnedåb, christening ~ fest, invitation
+        nytår, new year
+        påske, easter
+        forening, club, klub, association ~ medlem, vedtægter
+        frivillig, volunteer, volunteering, frivilligt arbejde ~ forening
         gave, gift, present ~ ønskeliste, gaveønsker
         julegave, christmas gift ~ gaveønsker, ønskeliste
         ønskeliste, wish list ~ gaveønsker
         ski, skitur, skiferie, ski trip
         invitation, indbydelse
         bestyrelse, board ~ bestyrelsesmøde
-        cykel, bike, bicycle
-        bil, car
+        bestyrelsesmøde, board meeting ~ bestyrelse, referat
+        cykel, bike, bicycle ~ stelnummer
+        bil, car, køretøj, vehicle ~ registreringsattest, nummerplade
+        registreringsattest, vehicle registration, indregistrering, omregistrering ~ bil, nummerplade
+        bilsyn, synsrapport, vehicle inspection ~ bil
 
         # Files
         hjemmeside, website, webside, web site ~ web
@@ -170,11 +369,20 @@ internal static class Synonyms
         optagelse, recording ~ .m4a, .mp4, .wav
         program, programmer, app ~ installer, setup, .exe, .msi
         film, movie ~ .mp4, .mkv, .mov, .avi
+        profilbillede, profile picture, headshot, portræt, portrait
         musik, music, sang, song ~ .mp3, .flac, .wav
         mail, email, e mail ~ .eml, .msg
         kalender, calendar ~ .ics
         skabelon, template
         kladde, udkast, draft
+        oversættelse, translation
+        oversigt, overview
+        nyhedsbrev, newsletter
+        adresseliste, contact list, kontaktliste, telefonliste ~ kontakt, adresse
+        strategi, strategy
+        installationsvejledning, installation guide, setup guide ~ vejledning, installation
+        produktnøgle, product key, license key, aktiveringskode ~ licens
+        licens, license, licence ~ aktiveringskode, produktnøgle
         endelig, final, færdig
         diagram, chart ~ .drawio
         gammel, old ~ arkiv
@@ -199,6 +407,10 @@ internal static class Synonyms
 
     /// <summary>Other words for a normalized word or phrase, the closest first.</summary>
     public static IReadOnlyList<SearchTerm> For(string word) => ByWord.GetValueOrDefault(word, []);
+
+    /// <summary>The word and those that mean the same, without the ones that are only related.</summary>
+    public static HashSet<string> SameAs(string word) =>
+        [word, .. For(word).Where(term => term.Weight >= SameMeaning).Select(term => term.Text)];
 
     private static Dictionary<string, SearchTerm[]> Build()
     {
