@@ -1,0 +1,186 @@
+using Stifinder.Core.Model;
+using Stifinder.Core.Text;
+
+namespace Stifinder.App.Demo;
+
+/// <summary>A small stand-in for the real search: enough to try the window, with an invented answer from Claude.</summary>
+internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmartSearch
+{
+    private static readonly HashSet<string> Filler = [.. "find min mit mine en et den det der de fra til i paa med om og for har jeg hvor er ligger vis mig som sidste uge denne uges alle nyeste".Split(' ')];
+
+    private static readonly string[][] Synonyms =
+    [
+        ["kontrakt", "ansaettelseskontrakt", "aftale", "lejekontrakt", "gruppekontrakt"],
+        ["loenseddel", "loensedler", "loen"],
+        ["kvittering", "faktura", "regning"],
+        ["bolig", "lejekontrakt", "husleje"],
+        ["eksamen", "eksamensplan"],
+    ];
+
+    public SearchResult SearchLocal(string question, int limit = 200, CancellationToken cancellationToken = default)
+    {
+        var started = TimeProvider.System.GetTimestamp();
+        var query = Understand(question);
+        var hits = new List<SearchHit>();
+        foreach (var entry in index.Snapshot())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (Match(entry, query) is { } hit)
+            {
+                hits.Add(hit);
+            }
+        }
+
+        hits.Sort((a, b) => a.Score == b.Score ? b.Entry.ModifiedUtc.CompareTo(a.Entry.ModifiedUtc) : b.Score.CompareTo(a.Score));
+        return new(query, [.. hits.Take(limit)], hits.Count, TimeProvider.System.GetElapsedTime(started));
+    }
+
+    public async Task<SmartAnswer> AskAsync(string question, CancellationToken cancellationToken = default)
+    {
+        var result = SearchLocal(question, cancellationToken: cancellationToken);
+        if (!assistant.IsReady)
+        {
+            return new(result, false, null, null, null);
+        }
+
+        await Task.Delay(1500, cancellationToken);
+        if (result.Hits.Count == 0)
+        {
+            return new(result, true, null, null, "Claude fandt heller ikke noget, der passer.");
+        }
+
+        var best = result.Hits.FirstOrDefault(hit => index.GetText(hit.Entry.Id)?.StartsWith("Ansættelseskontrakt", StringComparison.Ordinal) == true && question.Contains("kontrakt", StringComparison.OrdinalIgnoreCase)) ?? result.Hits[0];
+        var explanation = best.Entry.Name.StartsWith("Aftale", StringComparison.Ordinal)
+            ? "Det er din underskrevne ansættelseskontrakt med Novafikt. Filen hedder noget andet, men den ligger i Overførsler sammen med en kopi fra samme dag."
+            : $"Den passer bedst til det, du spørger om, og er ændret senest af de {result.Hits.Count}, der ligner.";
+        return new(result, true, explanation, best.Entry.Id, null);
+    }
+
+    private static SearchQuery Understand(string question)
+    {
+        var normalized = TextNormalizer.Normalize(question);
+        var words = TextNormalizer.Words(question);
+        var kinds = new HashSet<FileKind>();
+        var groups = new List<TermGroup>();
+        foreach (var word in words)
+        {
+            switch (word)
+            {
+                case "pdf" or "pdfer":
+                    kinds.Add(FileKind.Pdf);
+                    break;
+                case "billede" or "billeder":
+                    kinds.Add(FileKind.Image);
+                    break;
+                case "regneark" or "excel":
+                    kinds.Add(FileKind.Spreadsheet);
+                    break;
+                case "er" when kinds.Count > 0:
+                    break;
+                default:
+                    if (!Filler.Contains(word))
+                    {
+                        var family = Array.Find(Synonyms, set => set[0].StartsWith(word, StringComparison.Ordinal) && word.Length > 3);
+                        groups.Add(new(Original(question, word), [new(word), .. (family ?? []).Where(other => other != word).Select(other => new SearchTerm(other, 0.6))]));
+                    }
+
+                    break;
+            }
+        }
+
+        DateTime? from = normalized.Contains("uge", StringComparison.Ordinal) ? DateTime.UtcNow.AddDays(-7) : null;
+        return new(question, groups, kinds, new HashSet<string>(), from, null, null, SortOrder.Relevance);
+    }
+
+    private static string Original(string question, string word) =>
+        question.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(part => TextNormalizer.Normalize(part).Contains(word, StringComparison.Ordinal)) ?? word;
+
+    private SearchHit? Match(FileEntry entry, SearchQuery query)
+    {
+        if (query.IsEmpty
+            || (query.Kinds.Count > 0 && !query.Kinds.Contains(entry.Kind))
+            || (query.FromUtc is { } from && (entry.ModifiedUtc < from || entry.IsFolder)))
+        {
+            return null;
+        }
+
+        var name = TextNormalizer.NormalizeWithMap(entry.Name);
+        var folder = TextNormalizer.Normalize(entry.Directory[DemoWorld.User.Length..]);
+        var original = index.GetText(entry.Id);
+        var text = original is null ? null : TextNormalizer.NormalizeWithMap(original);
+        var (nameSpans, textSpans) = (new List<TextSpan>(), new List<TextSpan>());
+        double score = 0;
+        var inName = false;
+        var inText = false;
+        foreach (var group in query.Groups)
+        {
+            double best = 0;
+            foreach (var term in group.Alternatives)
+            {
+                if (Mark(name, term.Text, nameSpans))
+                {
+                    best = Math.Max(best, 3 * term.Weight);
+                    inName = true;
+                }
+
+                if (text is not null && Mark(text, term.Text, textSpans))
+                {
+                    best = Math.Max(best, 2 * term.Weight);
+                    inText = true;
+                }
+
+                if (folder.Contains(term.Text, StringComparison.Ordinal))
+                {
+                    best = Math.Max(best, term.Weight);
+                }
+            }
+
+            if (best == 0)
+            {
+                return null;
+            }
+
+            score += best;
+        }
+
+        var reason = (inName, inText) switch
+        {
+            (true, true) => "Navn og indhold",
+            (true, false) => "Navnet passer",
+            (false, true) => "Står i filen",
+            _ => query.Groups.Count == 0 ? "Fra den sidste uge" : "Mappen passer",
+        };
+        return new(entry, score, Merge(nameSpans), original, Merge(textSpans), reason);
+    }
+
+    private static bool Mark(MappedText text, string term, List<TextSpan> spans)
+    {
+        var found = false;
+        for (var at = text.Text.IndexOf(term, StringComparison.Ordinal); at >= 0; at = text.Text.IndexOf(term, at + term.Length, StringComparison.Ordinal))
+        {
+            if (at > 0 && char.IsLetterOrDigit(text.Text[at - 1]))
+            {
+                continue;
+            }
+
+            spans.Add(text.ToOriginal(at, term.Length));
+            found = true;
+        }
+
+        return found;
+    }
+
+    private static List<TextSpan> Merge(List<TextSpan> spans)
+    {
+        var result = new List<TextSpan>();
+        foreach (var span in spans.OrderBy(span => span.Start).ThenByDescending(span => span.Length))
+        {
+            if (result.Count == 0 || span.Start >= result[^1].Start + result[^1].Length)
+            {
+                result.Add(span);
+            }
+        }
+
+        return result;
+    }
+}
