@@ -111,8 +111,10 @@ public static class CprMasker
         var whole = true; // no gaps inside the six and the four
         var spaced = true; // nothing but spaces inside the six and the four
         var separate = true; // a gap after every digit
+        var boxes = true; // each digit on its own, as in a form with a box for each
         for (var i = 1; i < Digits; i++)
         {
+            boxes &= gaps[i].Kind is GapKind.Space or GapKind.LineBreak && gaps[i].Length <= LongestInnerSpace;
             if (i != Split)
             {
                 whole &= gaps[i].IsNone;
@@ -141,6 +143,11 @@ public static class CprMasker
         }
 
         if (date && IsDotted(gaps) && split.Kind == GapKind.Dash && !digitFollows)
+        {
+            return true;
+        }
+
+        if (date && boxes && !IsConnected(text, start, end, acrossLines: true))
         {
             return true;
         }
@@ -389,10 +396,10 @@ public static class CprMasker
     }
 
     /// <summary>True when more digits stand right next to these on the same line, as in two phone numbers in a row.</summary>
-    private static bool IsConnected(string text, int start, int end)
+    private static bool IsConnected(string text, int start, int end, bool acrossLines = false)
     {
         var before = start - 1;
-        while (before >= 0 && start - before <= LongestInnerSpace && IsLineSpace(text[before]))
+        while (before >= 0 && start - before <= LongestInnerSpace && IsSpace(text[before], acrossLines))
         {
             before--;
         }
@@ -403,7 +410,7 @@ public static class CprMasker
         }
 
         var after = end;
-        while (after < text.Length && after - end < LongestInnerSpace && IsLineSpace(text[after]))
+        while (after < text.Length && after - end < LongestInnerSpace && IsSpace(text[after], acrossLines))
         {
             after++;
         }
@@ -465,7 +472,7 @@ public static class CprMasker
         _ => -1,
     };
 
-    private static bool IsLineSpace(char c) => c is not ('\n' or '\r') && (char.IsWhiteSpace(c) || IsInvisible(c));
+    private static bool IsSpace(char c, bool alsoLineBreaks) => (alsoLineBreaks || c is not ('\n' or '\r')) && (char.IsWhiteSpace(c) || IsInvisible(c));
 
     private static bool IsInvisible(char c) => c is '\u200B' or '\u200C' or '\u200D' or '\u200E' or '\u200F' or '\u2060' or '\uFEFF';
 

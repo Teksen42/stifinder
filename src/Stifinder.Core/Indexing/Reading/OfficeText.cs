@@ -58,6 +58,12 @@ internal static partial class OfficeText
                     depth--;
                     into.Append('\n');
                     break;
+                case XmlNodeType.EndElement when xml.LocalName is "table-cell":
+                    into.EndCell();
+                    break;
+                case XmlNodeType.EndElement when xml.LocalName is "table-row":
+                    into.EndLine();
+                    break;
                 case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA when depth > 0:
                     into.Append(xml.Value);
                     break;
@@ -133,9 +139,17 @@ internal static partial class OfficeText
                         break;
                     case XmlNodeType.EndElement:
                         inText = false;
-                        if (xml.LocalName == "p")
+                        switch (xml.LocalName)
                         {
-                            into.Append('\n');
+                            case "p":
+                                into.Append('\n');
+                                break;
+                            case "tc":
+                                into.EndCell();
+                                break;
+                            case "tr":
+                                into.EndLine();
+                                break;
                         }
 
                         break;

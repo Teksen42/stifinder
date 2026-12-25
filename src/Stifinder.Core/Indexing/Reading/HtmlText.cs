@@ -62,14 +62,22 @@ internal static class HtmlText
         var after = EndOfTag(html, nameEnd);
         if (Blocks.Contains(name))
         {
-            if (text.Length > 0 && text[^1] != '\n')
+            // A paragraph that opens a cell does not begin a new line. See below.
+            var opensCell = !closing && text.Length > 0 && text[^1] == '\t' && !name.Equals("tr", StringComparison.OrdinalIgnoreCase);
+            if (text.Length > 0 && text[^1] != '\n' && !opensCell)
             {
                 text.Append('\n');
             }
         }
         else if (name.Equals("td", StringComparison.OrdinalIgnoreCase) || name.Equals("th", StringComparison.OrdinalIgnoreCase))
         {
-            text.Append(' ');
+            // Cells stay on one line, also when they hold paragraphs. A new row begins with a line of its own.
+            if (closing && text.Length > 0 && text[^1] == '\n')
+            {
+                text.Length--;
+            }
+
+            text.Append('\t');
         }
         else if (!closing && Hidden.Contains(name) && html[after - 2] != '/')
         {

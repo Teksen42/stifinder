@@ -49,6 +49,8 @@ public class CprMaskerTests
     [InlineData("0 1 0 2 0 3 1 2 3 4")]
     [InlineData("0  1  0  2  0  3  -  1  2  3  4")]
     [InlineData("0\u00A01\u00A00\u00A02\u00A00\u00A03\u00A0-\u00A01\u00A02\u00A03\u00A04")]
+    [InlineData("0\n1\n0\n2\n0\n3\n1\n2\n3\n4")] // a form with one box for each digit
+    [InlineData("0\t1\t0\t2\t0\t3\t1\t2\t3\t4")]
     [InlineData("01 02 03-1234")]
     [InlineData("01 02 03 - 1234")]
     [InlineData("01 02 03 1234")]
@@ -166,6 +168,8 @@ public class CprMaskerTests
     [InlineData("20240102-1234")] // date and time in a file name
     [InlineData("20240102_123456")]
     [InlineData("CVR 12345678")]
+    [InlineData("0 1 0 1 0 1 0 1 0 1 0 1")] // a row in a matrix
+    [InlineData("1\n1\n0\n1\n0\n1\n0\n1\n0\n1\n0\n1")]
     [InlineData("5701234567890")] // bar code
     [InlineData("4571 0102 0312 3456")] // card
     [InlineData("4571010203123456")]

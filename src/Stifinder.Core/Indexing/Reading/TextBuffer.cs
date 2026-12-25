@@ -31,6 +31,17 @@ internal sealed class TextBuffer(int maxCharacters, CancellationToken cancellati
 
     public void Append(char c) => Append(new ReadOnlySpan<char>(in c));
 
+    /// <summary>The next cell in a table goes on the same line, although each cell holds a paragraph of its own.</summary>
+    public void EndCell()
+    {
+        if (_text.Length > 0 && _text[^1] == '\n')
+        {
+            _text.Length--;
+        }
+
+        Append('\t');
+    }
+
     public void EndLine()
     {
         if (_text.Length > 0 && _text[^1] != '\n')

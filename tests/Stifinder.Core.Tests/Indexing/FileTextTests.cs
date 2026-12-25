@@ -53,6 +53,21 @@ public sealed class FileTextTests : IDisposable
         Assert.DoesNotContain("Typografi", text, StringComparison.Ordinal);
     }
 
+    /// <summary>Forms often have a cell for each digit, and a row should be one line when it is shown.</summary>
+    [Fact]
+    public void Keeps_the_cells_of_a_table_on_one_line()
+    {
+        static string Row(string cell, string row, string text) => $"<w:{row}>{string.Concat(text.Split('|').Select(part => $"<w:{cell}>{TestFiles.Paragraph(part)}</w:{cell}>"))}</w:{row}>";
+        var word = _folder.WriteBytes("a.docx", TestFiles.Docx($"<w:tbl>{Row("tc", "tr", "Navn|Test")}{Row("tc", "tr", "0|1|0|2|0|3|1|2|3|4")}</w:tbl>{TestFiles.Paragraph("Efter")}"));
+        var open = _folder.WriteBytes("a.odt", TestFiles.Zip([("content.xml",
+            "<x xmlns:t=\"t\"><t:table-row><t:table-cell><t:p>Navn</t:p></t:table-cell><t:table-cell><t:p>Test</t:p></t:table-cell></t:table-row><t:p>Efter</t:p></x>")]));
+        var html = _folder.Write("a.html", "<table><tr><td><p>Navn</p></td><td><p>Test</p></td></tr><tr><td>010203</td><td><p>1234</p></td></tr></table><p>Efter</p>");
+
+        Assert.Equal("Navn Test\n[CPR]\nEfter", Read(word).Text);
+        Assert.Equal("Navn Test\nEfter", Read(open).Text);
+        Assert.Equal("Navn Test\n[CPR]\nEfter", Read(html).Text);
+    }
+
     [Fact]
     public void Reads_slides_in_order()
     {
