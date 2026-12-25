@@ -10,10 +10,14 @@ internal static class InstallerScript
 {
     public static string Root { get; } = FindRoot();
 
-    public static async Task<(int Code, string Output)> Run(string script, params string[] arguments)
+    /// <summary>The scripts are told that the program's data lies in a folder that is not there, and never see the real one.</summary>
+    public static Task<(int Code, string Output)> Run(string script, params string[] arguments) =>
+        RunWithData(Path.Combine(Path.GetTempPath(), "stifinder-findes-ikke"), script, arguments);
+
+    public static async Task<(int Code, string Output)> RunWithData(string dataFolder, string script, params string[] arguments)
     {
         var given = string.Join(' ', arguments.Select(argument => argument.StartsWith('-') ? argument : Quote(argument)));
-        using var process = Start($"& {Quote(Path.Combine(Root, "installer", script))} {given}; exit $LASTEXITCODE");
+        using var process = Start($"$env:STIFINDER_DATA = {Quote(dataFolder)}; & {Quote(Path.Combine(Root, "installer", script))} {given}; exit $LASTEXITCODE");
         process.StandardInput.Close();
         var output = await process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
         await process.WaitForExitAsync(TestContext.Current.CancellationToken);

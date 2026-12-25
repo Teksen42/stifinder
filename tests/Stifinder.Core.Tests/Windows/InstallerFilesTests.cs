@@ -104,6 +104,19 @@ public sealed class InstallerFilesTests : IClassFixture<InstallerFunctions>, IDi
     }
 
     [Fact]
+    public async Task Removing_the_program_refuses_a_folder_that_is_not_ours()
+    {
+        Put("Stifinder.exe", "noget");
+        Put("mit speciale.docx", "to års arbejde");
+
+        var (code, output) = await _functions.Run($"Remove-Program {Target}");
+
+        Assert.Equal(1, code);
+        Assert.Contains("ikke Stifinders filliste", output, StringComparison.Ordinal);
+        Assert.Equal(["Stifinder.exe", "mit speciale.docx"], Files().Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task An_update_itself_refuses_a_folder_that_is_not_ours()
     {
         Put("Stifinder.exe", "noget");
@@ -344,6 +357,38 @@ public sealed class InstallerFilesTests : IClassFixture<InstallerFunctions>, IDi
         Assert.True(code == 0, output);
         Assert.Equal(others.Order(StringComparer.Ordinal), Files().Keys.Order(StringComparer.Ordinal));
         Assert.Contains("speciale.docx", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>With -Proev the scripts take the answer Enter would give, so this is what happens to somebody in a hurry.</summary>
+    [Fact]
+    public async Task The_index_and_the_settings_are_kept_unless_the_user_says_yes()
+    {
+        await Install(Version1);
+        var settings = _temp.Write(@"data\indstillinger.json", "{}");
+
+        var (code, output) = await InstallerScript.RunWithData(_temp.Combine("data"), "afinstaller.ps1", "-Proev", "-Maalmappe", _target);
+
+        Assert.True(code == 0, output);
+        Assert.Contains("Ville spørge: Skal det også slettes?", output, StringComparison.Ordinal);
+        Assert.Contains("Det bliver liggende", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("slette Stifinders egne filer", output, StringComparison.Ordinal);
+        Assert.True(File.Exists(settings));
+    }
+
+    [Theory]
+    [InlineData("", false, "False")]
+    [InlineData("", true, "True")]
+    [InlineData(" JA ", false, "True")]
+    [InlineData("n", true, "False")]
+    public async Task Only_a_clear_yes_is_a_yes(string answer, bool standard, string expected)
+    {
+        var (code, output) = await _functions.Run($$"""
+            function Read-Host { '{{answer}}' }
+            Read-JaNej 'Skal det slettes?' ${{(standard ? "true" : "false")}}
+            """);
+
+        Assert.True(code == 0, output);
+        Assert.Equal(expected, output.Trim());
     }
 
     /// <summary>STIFINDER_DATA can point at any folder, and a log.txt can be anybody's.</summary>
