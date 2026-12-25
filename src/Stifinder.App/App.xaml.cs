@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Threading;
 using Stifinder.App.Controls;
+using Stifinder.App.Demo;
 using Stifinder.App.Shell;
 using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
@@ -83,7 +84,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         ThemeManager.Start();
         _parts = CreateParts();
         FileIcon.Icons = _parts.Icons;
-        PlainPreview.Index = _parts.Services.Index;
+        DemoPreview.Index = _arguments.Demo ? _parts.Services.Index : null;
         _messages = new MessageWindow();
         _hotkey = new GlobalHotkey(_messages);
         _hotkey.Pressed += (_, _) => _window?.BringToFront(focusSearch: true);

@@ -13,6 +13,7 @@ internal sealed class ItemActions(
     IShellActions shell,
     IEditors editors,
     IFileClipboard clipboard,
+    Action<Uri> browse,
     IWindowHost host)
 {
     public IReadOnlyList<EditorInfo> Editors => editors.Installed;
@@ -29,6 +30,8 @@ internal sealed class ItemActions(
         host.LetGoOfFiles();
         return TryAsync("Åbn", () => shell.Open(path));
     }
+
+    public Task OpenLinkAsync(Uri address) => TryAsync("Åbn link", () => browse(address));
 
     public Task OpenInEditorAsync(string editorId, string path) => TryAsync("Editor", () => editors.Open(editorId, path));
 

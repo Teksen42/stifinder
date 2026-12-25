@@ -58,7 +58,7 @@ internal sealed class DemoSetup : IDisposable
         var services = new AppServices(
             paths, Settings, Index, new DemoSearch(Index, assistant), new DemoTidy(World), assistant, keys, shell,
             new DemoProjects(Index), World, shell, new DemoShellMenu(), new DemoAutostart());
-        Parts = new(services, World, Clipboard, new NoIcons(), DemoWorld.KnownFolders, new UiStateStore(paths));
+        Parts = new(services, World, Clipboard, new NoIcons(), DemoWorld.KnownFolders, new UiStateStore(paths), shell.Browse);
         Main = new MainViewModel(Parts, Shell, action => action());
     }
 

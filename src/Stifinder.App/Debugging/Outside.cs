@@ -78,6 +78,7 @@ internal sealed class Outside(int seconds, string? folders, ThemeKind? theme)
         return parts with
         {
             KnownFolders = known,
+            Browse = shell.Browse,
             Services = parts.Services with { Editors = shell, Shell = shell, ShellMenu = new DemoShellMenu(), Autostart = new DemoAutostart() },
         };
     }

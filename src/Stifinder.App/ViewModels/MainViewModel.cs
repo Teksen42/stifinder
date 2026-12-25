@@ -22,7 +22,7 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         _parts = parts;
         _onUiThread = onUiThread;
         var services = parts.Services;
-        Actions = new ItemActions(services.Files, services.Shell, services.Editors, parts.Clipboard, this);
+        Actions = new ItemActions(services.Files, services.Shell, services.Editors, parts.Clipboard, parts.Browse, this);
         Search = new SearchViewModel(services.Search, services.Assistant, this);
         Folder = new FolderViewModel(parts.Folders, Actions, this)
         {
@@ -33,7 +33,7 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         Tidy = new TidyViewModel(services.Tidy, services.Assistant, this);
         Settings = new SettingsViewModel(services, shell, this);
         Sidebar = new SidebarViewModel(parts.Folders, parts.KnownFolders, parts.State, this);
-        Preview = new PreviewViewModel(this, parts.State);
+        Preview = new PreviewViewModel(Actions, this, parts.State);
         Search.PropertyChanged += OnSearchChanged;
         Folder.PropertyChanged += OnFolderViewChanged;
         Folder.SelectionChanged += OnChoiceChanged;

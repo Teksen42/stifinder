@@ -26,12 +26,14 @@ internal sealed record PreviewSubject(string Path, string Name, bool IsFolder, s
 /// <summary>What is chosen, seen beside the list in a panel, or large on top of the window after a press on space.</summary>
 internal sealed partial class PreviewViewModel : ObservableObject
 {
+    private readonly ItemActions _actions;
     private readonly IWindowHost _host;
     private readonly UiStateStore _state;
     private bool _isPicked;
 
-    public PreviewViewModel(IWindowHost host, UiStateStore state)
+    public PreviewViewModel(ItemActions actions, IWindowHost host, UiStateStore state)
     {
+        _actions = actions;
         _host = host;
         _state = state;
         IsPanelOpen = !state.Current.PreviewClosed;
@@ -109,6 +111,10 @@ internal sealed partial class PreviewViewModel : ObservableObject
 
     [RelayCommand]
     private void Open(string path) => _host.Open(path);
+
+    /// <summary>A link in a file can go anywhere, so the message names the place, and nothing opens without a click on it.</summary>
+    public void AskAboutLink(Uri address) =>
+        _host.Tell($"Linket i filen går til {address.IdnHost}", "Åbn i browseren", () => _ = _actions.OpenLinkAsync(address));
 
     partial void OnIsPanelOpenChanged(bool value) => _state.Change(state => state with { PreviewClosed = !value });
 }

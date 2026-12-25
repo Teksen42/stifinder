@@ -5,29 +5,29 @@ using System.Windows.Media;
 using Stifinder.App.Theme;
 using Stifinder.Core.Model;
 
-namespace Stifinder.App.Views;
+namespace Stifinder.App.Demo;
 
 /// <summary>
-/// A simple preview: the icon, the facts from the list, and the text the index already has. It never opens a file, so it
-/// also works for the made-up files in the demo. It can be used where Stifinder.Preview's PreviewPane is used.
+/// The preview of the made-up files. They are not on the disk, so <see cref="Preview.PreviewPane"/> has nothing to read:
+/// this shows the icon, the facts from the list, and the text the demo has given the file. It is used in the same way.
 /// </summary>
-internal sealed partial class PlainPreview : UserControl
+internal sealed partial class DemoPreview : UserControl
 {
     public static readonly DependencyProperty PathProperty = DependencyProperty.Register(
-        nameof(Path), typeof(string), typeof(PlainPreview), new PropertyMetadata(null, (d, _) => ((PlainPreview)d).Restart()));
+        nameof(Path), typeof(string), typeof(DemoPreview), new PropertyMetadata(null, (d, _) => ((DemoPreview)d).Restart()));
 
-    public static readonly DependencyProperty OpenCommandProperty = DependencyProperty.Register(nameof(OpenCommand), typeof(ICommand), typeof(PlainPreview));
+    public static readonly DependencyProperty OpenCommandProperty = DependencyProperty.Register(nameof(OpenCommand), typeof(ICommand), typeof(DemoPreview));
 
     private const int MostLetters = 6000;
     private int _reading;
 
-    public PlainPreview()
+    public DemoPreview()
     {
         InitializeComponent();
         IsVisibleChanged += (_, _) => Restart();
     }
 
-    /// <summary>Set once when the program starts.</summary>
+    /// <summary>Set once when the demo starts. Null in the real program, which then uses the real preview.</summary>
     public static IFileIndex? Index { get; set; }
 
     public string? Path
@@ -44,9 +44,6 @@ internal sealed partial class PlainPreview : UserControl
 
     /// <summary>Reads again, for when the file has changed.</summary>
     public void Refresh() => Restart();
-
-    /// <summary>Before the file is renamed, moved or recycled. No file is open here, so only a reading that has not begun is dropped.</summary>
-    public void Release() => _reading++;
 
     private async void Restart()
     {

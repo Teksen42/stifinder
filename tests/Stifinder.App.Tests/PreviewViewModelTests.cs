@@ -153,7 +153,7 @@ public sealed class PreviewViewModelTests
         var host = new FakeHost { LetGo = () => log.Add("slip") };
         var clipboard = new Demo.DemoClipboard();
         var shell = new Demo.DemoShell(_ => { });
-        var actions = new ItemActions(new LoggingFiles(log), shell, shell, clipboard, host);
+        var actions = new ItemActions(new LoggingFiles(log), shell, shell, clipboard, shell.Browse, host);
 
         await actions.RenameAsync(@"C:\a\1.mp3", "2.mp3");
         await actions.PutAsync([@"C:\a\1.mp3"], @"C:\b", move: true);
@@ -210,6 +210,30 @@ public sealed class PreviewViewModelTests
         await main.Folder.RefreshAsync();
         Assert.Equal("77 byte", main.Preview.Subject!.SizeText);
     });
+
+    [Fact]
+    public void A_link_in_a_file_is_only_opened_after_a_yes() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        var main = setup.Main;
+
+        main.Preview.AskAboutLink(new Uri("https://bank.dk@example.com/side?x=1"));
+
+        Assert.Equal("Linket i filen går til example.com", main.Toast.Message);
+        Assert.Empty(setup.Told);
+
+        main.Toast.ActCommand.Execute(null);
+        await Wait.Until(() => setup.Told.Count > 0);
+        Assert.Contains("example.com", setup.Told[0], StringComparison.Ordinal);
+    });
+
+    [Theory]
+    [InlineData("https://example.com/", true)]
+    [InlineData("http://example.com/", true)]
+    [InlineData("file:///C:/Windows/System32/calc.exe", false)]
+    [InlineData("ms-settings:privacy", false)]
+    [InlineData("javascript:alert(1)", false)]
+    public void Only_web_pages_go_to_the_browser(string address, bool expected) => Assert.Equal(expected, Platform.Browser.CanOpen(new Uri(address)));
 
     private sealed class LoggingFiles(List<string> log) : IDesktopFiles
     {

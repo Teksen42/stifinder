@@ -28,7 +28,8 @@ internal static class Composition
             new WindowsFileClipboard(),
             new FileIcons(filesExist: true),
             WithGitHub(KnownFolders.All()),
-            LoadState(paths));
+            LoadState(paths),
+            Browser.Open);
     }
 
     /// <summary>Only the editors, for "--editor", which ends without a window.</summary>
@@ -71,7 +72,7 @@ internal static class Composition
             shell,
             new DemoShellMenu(),
             new DemoAutostart());
-        return new(services, world, new DemoClipboard(), new FileIcons(filesExist: false), DemoWorld.KnownFolders, LoadState(paths));
+        return new(services, world, new DemoClipboard(), new FileIcons(filesExist: false), DemoWorld.KnownFolders, LoadState(paths), shell.Browse);
     }
 
     private static AppServices CreateRealServices(AppPaths paths, SettingsStore store, IDesktopFiles files)

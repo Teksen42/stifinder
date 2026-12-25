@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows.Controls;
+using Stifinder.App.Demo;
 using Stifinder.App.ViewModels;
+using Stifinder.Preview;
 
 namespace Stifinder.App.Views;
 
@@ -13,6 +15,7 @@ internal sealed partial class PreviewSlot : UserControl
     public PreviewSlot()
     {
         InitializeComponent();
+        Place.Children.Remove(DemoPreview.Index is null ? DemoPane : Pane);
         DataContextChanged += (_, e) => Follow(e.NewValue as PreviewViewModel);
     }
 
@@ -34,6 +37,13 @@ internal sealed partial class PreviewSlot : UserControl
 
     private void OnReleaseRequested(object? sender, EventArgs e) => Pane.Release();
 
+    private void OnLink(object sender, LinkRequestedEventArgs e)
+    {
+        // The address comes from inside a file, so the user is asked where it goes before the browser opens.
+        e.Handled = true;
+        _preview?.AskAboutLink(e.Address);
+    }
+
     private void OnPreviewChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(PreviewViewModel.Subject))
@@ -45,6 +55,7 @@ internal sealed partial class PreviewSlot : UserControl
         if (_preview!.Subject is { } subject && _shown?.Path == subject.Path)
         {
             Pane.Refresh();
+            DemoPane.Refresh();
         }
 
         _shown = _preview.Subject;

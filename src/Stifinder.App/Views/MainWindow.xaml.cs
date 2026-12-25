@@ -28,6 +28,7 @@ internal sealed partial class MainWindow : Window
     private readonly TranslateTransform _searchPlace = new();
     private Rect _heroPlace;
     private CaptionHit? _captionHit;
+    private IInputElement? _beforeQuick;
 
     public MainWindow(MainViewModel main, UiStateStore state)
     {
@@ -48,6 +49,7 @@ internal sealed partial class MainWindow : Window
         HomePage.LayoutUpdated += (_, _) => PlaceSearch();
         DockSpot.SizeChanged += (_, _) => PlaceSearch();
         main.PropertyChanged += OnMainChanged;
+        main.Preview.PropertyChanged += OnPreviewChanged;
         main.SearchFocusRequested += (_, _) => Search.FocusText(selectAll: true);
         ThemeManager.Changed += OnThemeChanged;
         Loaded += (_, _) => Search.FocusText(selectAll: false);
@@ -98,6 +100,7 @@ internal sealed partial class MainWindow : Window
     {
         ThemeManager.Changed -= OnThemeChanged;
         _main.PropertyChanged -= OnMainChanged;
+        _main.Preview.PropertyChanged -= OnPreviewChanged;
         base.OnClosed(e);
     }
 
@@ -164,6 +167,24 @@ internal sealed partial class MainWindow : Window
             DispatcherPriority.Loaded);
     }
 
+    private void OnPreviewChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(PreviewViewModel.IsQuickOpen))
+        {
+            return;
+        }
+
+        if (_main.Preview.IsQuickOpen)
+        {
+            _beforeQuick = Keyboard.FocusedElement;
+        }
+        else if (Quick.IsKeyboardFocusWithin)
+        {
+            // Whoever pressed a button in the quick look gets back to the list.
+            Keyboard.Focus(_beforeQuick);
+        }
+    }
+
     /// <summary>Lets the search field slide between its place on the front page and the title bar, also while the page is scrolled.</summary>
     private void PlaceSearch()
     {
@@ -228,6 +249,9 @@ internal sealed partial class MainWindow : Window
             case Key.Space when _main.Preview.IsQuickOpen && modifiers == ModifierKeys.None && !(Quick.IsKeyboardFocusWithin && Keyboard.FocusedElement is ButtonBase):
                 _main.Preview.CloseQuick();
                 break;
+            case Key.F2 when _main.Preview.IsQuickOpen:
+                _main.Preview.CloseQuick(); // the name is written in the list
+                return;
             case Key.Tab when _main.Preview.IsQuickOpen && !Quick.IsKeyboardFocusWithin:
                 Quick.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
                 break;

@@ -113,7 +113,16 @@
                         <Border x:Name="PreviewPanel" Grid.Column="1" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0" DataContext="{Binding Preview}" t:Enter.IsOn="True"
                                 Visibility="{Binding ShowsPanel, Converter={x:Static c:ShowWhen.Instance}}">
                             <Grid>
-                                <v:PreviewSlot x:Name="PanelPreview" Margin="14,14,14,12" />
+                                <!-- Hidden behind a quick look, so the file is only read once and only one of them plays. -->
+                                <v:PreviewSlot x:Name="PanelPreview" Margin="14,14,14,12">
+                                    <v:PreviewSlot.Style>
+                                        <Style TargetType="v:PreviewSlot">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsQuickOpen}" Value="True"><Setter Property="Visibility" Value="Hidden" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </v:PreviewSlot.Style>
+                                </v:PreviewSlot>
                                 <Thumb Width="9" Margin="-5,0,0,0" HorizontalAlignment="Left" Cursor="SizeWE" Focusable="False" DragDelta="OnPreviewResize" DragCompleted="OnPreviewResized" AutomationProperties.Name="Bredden på visningen">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate>

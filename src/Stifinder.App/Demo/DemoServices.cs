@@ -64,6 +64,8 @@ internal sealed class DemoShell(Action<string> tell) : IShellActions, IEditors
 
     public void ShowProperties(string path, IntPtr owner) => Say($"Windows viser egenskaber for “{Path.GetFileName(path)}”");
 
+    public void Browse(Uri address) => Say($"Browseren åbner {address.IdnHost}");
+
     private void Say(string text) => tell(text + " (demo)");
 
     private static string FirstExisting(params string[] paths) => Array.Find(paths, File.Exists) ?? paths[0];
