@@ -15,7 +15,7 @@ Du skal have Windows 11 og .NET 10 SDK, for programmet bliver bygget på din ege
 4. Vælg, om du vil have en genvej på skrivebordet.
 
 Programmet bliver kun installeret for dig, og det kræver ikke administrator. Vil du se, hvad der vil ske, før det sker,
-så kør dette i en terminal i projektets mappe:
+så højreklik i projektets mappe, vælg **Åbn i Terminal**, og skriv:
 
 ```
 .\Installer.cmd -Proev
@@ -58,7 +58,8 @@ slår **Brug den klassiske højreklikmenu** til i Indstillinger. Det ændrer men
 ## Ryd op
 
 Vælg **Ryd op**, og vælg en mappe. Først får du en plan. Fjern fluebenet ved det, der skal blive liggende, og tryk på
-knappen, når planen er god.
+knappen, når planen er god. Har du sat en nøgle ind, kan Claude lave planen. Det gør den kun, når du slår **Med Claude** til
+øverst på siden.
 
 ![En plan for mappen Overførsler](billeder/ryd-op-lys.png)
 
