@@ -431,6 +431,31 @@ public sealed class WatchingTests : IAsyncDisposable
         Assert.Equal(ContentState.Failed, _fixture.Entry("brudt.pdf").Content);
     }
 
+    /// <summary>iPhone pictures need an add-on from the Store. That is not a mistake in the picture.</summary>
+    [Fact]
+    public async Task A_picture_windows_cannot_open_is_left_with_its_name()
+    {
+        var reads = 0;
+        _fixture.Settings = _fixture.Settings with { ReadTextInImages = true };
+        _fixture.Options = _fixture.Options with
+        {
+            CanReadPictures = () => true,
+            ReadPicture = (_, _, _, _) =>
+            {
+                Interlocked.Increment(ref reads);
+                throw new IOException(null, unchecked((int)0x88982F50));
+            },
+        };
+        _fixture.Replace(_fixture.Create());
+        Files.Write("ferie.heic", "x");
+
+        await _fixture.StartAsync();
+        await _fixture.RestartAsync();
+
+        Assert.Equal(ContentState.NotApplicable, _fixture.Entry("ferie.heic").Content);
+        Assert.Equal(1, reads);
+    }
+
     [Fact]
     public async Task Reads_a_real_picture_and_a_real_scan()
     {

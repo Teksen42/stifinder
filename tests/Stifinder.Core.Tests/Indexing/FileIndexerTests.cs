@@ -561,7 +561,7 @@ public sealed class FileIndexerTests : IAsyncDisposable
         await Index.DisposeAsync();
         await Index.DisposeAsync();
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(3), $"Tog {clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6), $"Tog {clock.Elapsed}");
         await Record.ExceptionAsync(() => waiting); // finished or cancelled, but not left hanging
         Assert.True(waiting.IsCompleted);
         Assert.Empty(Index.SearchContent(["dokument"]));

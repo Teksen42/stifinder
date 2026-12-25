@@ -45,6 +45,7 @@ public sealed class FileIndexer : IIndexControl
     private bool _isPublishPlanned;
     private long _lastPublish;
     private int _raising;
+    private int _readSinceTidying;
 
     public FileIndexer(AppPaths paths, Func<AppSettings> settings)
         : this(paths, settings, new IndexerOptions())
@@ -59,7 +60,7 @@ public sealed class FileIndexer : IIndexControl
         _settings = settings;
         _options = options;
         _log = new IndexLog(paths.LogFile);
-        _tracker = new WorkTracker(PublishNow, Raise);
+        _tracker = new WorkTracker(PublishNow, OnWorkChanged);
         _queue = new ReadingQueue(_tracker, options.IsBatteryLow, options.BatteryCheckInterval);
         _disk = new DiskWatch(options, _tracker, _log, ReadScope, ScanAll, ScanSome);
         _publishTimer = new Timer(_ => PublishNow());
@@ -507,6 +508,7 @@ public sealed class FileIndexer : IIndexControl
                 : new ReadingAnswer(ContentState.Failed, Recognition.None, null);
         }
 
+        Interlocked.Increment(ref _readSinceTidying);
         if (_stop.IsCancellationRequested)
         {
             _tracker.End(); // half an answer is no answer
@@ -599,6 +601,18 @@ public sealed class FileIndexer : IIndexControl
             _lastPublish = Stopwatch.GetTimestamp();
             _snapshot = _catalog.ToArray();
             Interlocked.Increment(ref _version);
+        }
+
+        Raise();
+    }
+
+    private void OnWorkChanged()
+    {
+        const int ManyFiles = 200;
+        if (Volatile.Read(ref _readSinceTidying) > ManyFiles && _tracker.IsIdle && Interlocked.Exchange(ref _readSinceTidying, 0) > 0)
+        {
+            // The program stays open all day. Give back what reading thousands of documents took, instead of keeping it until it is needed.
+            ThreadPool.QueueUserWorkItem(_ => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true));
         }
 
         Raise();
