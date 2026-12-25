@@ -129,7 +129,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
             return;
         }
 #endif
-        await StartIndexAsync(_parts.Services.Index);
+        await _main.StartIndexAsync();
         await RefreshMenuAsync(_parts.Services.ShellMenu);
     }
 
@@ -142,18 +142,6 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         }
 #endif
         return _arguments.Demo ? Composition.CreateDemo(message => _main?.Tell(message)) : Composition.CreateReal();
-    }
-
-    private static async Task StartIndexAsync(IIndexControl index)
-    {
-        try
-        {
-            await Task.Run(() => index.StartAsync());
-        }
-        catch (Exception e)
-        {
-            Log.Error("Indekset", e);
-        }
     }
 
     /// <summary>An editor may have been installed, moved or removed since last time. Does nothing when the menu is not installed.</summary>

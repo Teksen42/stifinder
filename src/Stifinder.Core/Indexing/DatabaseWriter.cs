@@ -180,15 +180,7 @@ internal sealed class DatabaseWriter(string databasePath, IndexDatabase database
         old.Dispose();
         try
         {
-            if (Volatile.Read(ref _isDamaged) == 1)
-            {
-                IndexDatabase.SetAside(databasePath);
-            }
-            else
-            {
-                IndexDatabase.Delete(databasePath);
-            }
-
+            IndexDatabase.Delete(databasePath);
             _database = IndexDatabase.Open(databasePath);
             Volatile.Write(ref _isDamaged, 0);
         }

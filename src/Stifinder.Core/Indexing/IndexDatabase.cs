@@ -166,7 +166,10 @@ internal sealed class IndexDatabase : IDisposable
         set => SetFact(LastFullScanKey, (value ?? DateTime.UnixEpoch).Ticks.ToString(CultureInfo.InvariantCulture));
     }
 
-    /// <summary>Opens the index. A damaged one is set aside, and one from another version of the program is thrown away.</summary>
+    /// <summary>
+    /// Opens the index. A damaged one, or one from another version of the program, is thrown away and made again. It is not
+    /// kept, because it has the text of the user's files.
+    /// </summary>
     public static IndexDatabase Open(string path)
     {
         var existed = File.Exists(path);
@@ -176,30 +179,17 @@ internal sealed class IndexDatabase : IDisposable
             {
                 return new IndexDatabase(path, writer, startedOver: !existed);
             }
-
-            Delete(path);
         }
         catch (SqliteException e) when (IsDamage(e))
         {
-            SetAside(path);
         }
 
+        Delete(path);
         return new IndexDatabase(path, TryOpen(path)!, startedOver: true);
     }
 
     /// <summary>True when the file itself is broken, and not just busy or full.</summary>
     public static bool IsDamage(SqliteException e) => e.SqliteErrorCode is 11 or 26; // CORRUPT, NOTADB
-
-    /// <summary>Moves a damaged index out of the way. Only the newest one is kept.</summary>
-    public static void SetAside(string path)
-    {
-        File.Delete(path + "-wal");
-        File.Delete(path + "-shm");
-        if (File.Exists(path))
-        {
-            File.Move(path, path + ".ødelagt", overwrite: true);
-        }
-    }
 
     public static void Delete(string path)
     {

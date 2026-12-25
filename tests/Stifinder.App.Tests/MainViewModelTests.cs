@@ -1,6 +1,8 @@
 using Stifinder.App.Navigation;
 using Stifinder.App.ViewModels;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
+using Stifinder.Core.Settings;
 
 namespace Stifinder.App.Tests;
 
@@ -197,6 +199,38 @@ public sealed class MainViewModelTests
         await Wait.Until(() => setup.Main.Page.ToString() == page);
 
         Assert.Equal(expected, setup.Main.Current.Path);
+    });
+
+    /// <summary>Otherwise every search is just empty, and it looks as if the files are gone.</summary>
+    [Fact]
+    public void An_index_that_cannot_start_is_told() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        var paths = setup.Parts.Services.Paths;
+        Directory.CreateDirectory(paths.IndexDatabase); // so no file can be made there
+        await using var index = new FileIndexer(paths, () => new AppSettings());
+        using var main = new MainViewModel(setup.Parts with { Services = setup.Parts.Services with { Index = index } }, setup.Shell, action => action());
+
+        await main.StartIndexAsync();
+
+        Assert.StartsWith("Søgningen kunne ikke starte.", main.Toast.Message, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void Lost_settings_are_told_because_they_say_which_folders_are_held_out() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        await setup.Main.StartIndexAsync();
+        Assert.False(setup.Main.Toast.IsShown);
+
+        File.WriteAllText(setup.Parts.Services.Paths.SettingsFile, "{");
+        File.WriteAllText(setup.Parts.Services.Paths.SettingsFile + ".kopi", "{");
+        setup.Settings.Load();
+        await setup.Main.StartIndexAsync();
+
+        Assert.StartsWith("Dine indstillinger kunne ikke læses", setup.Main.Toast.Message, StringComparison.Ordinal);
+        setup.Main.Toast.ActCommand.Execute(null);
+        Assert.Equal(Page.Settings, setup.Main.Page);
     });
 
     [Fact]

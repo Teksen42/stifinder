@@ -208,7 +208,7 @@ public sealed class FileIndexer : IIndexControl
         {
             _log.Write("Databasen er ødelagt og bygges op igen.");
             database.Dispose();
-            IndexDatabase.SetAside(_paths.IndexDatabase);
+            IndexDatabase.Delete(_paths.IndexDatabase);
             database = IndexDatabase.Open(_paths.IndexDatabase);
             files = [];
         }
