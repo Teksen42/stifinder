@@ -1,0 +1,54 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <SolidColorBrush x:Key="Paper" Color="#EEF0F4" />
+    <SolidColorBrush x:Key="PaperTint" Color="#D9EEF0F4" />
+    <SolidColorBrush x:Key="PopFill" Color="#F9FBFCFD" />
+    <LinearGradientBrush x:Key="PopEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#1F1D222A" />
+        <GradientStop Offset="1" Color="#2E1D222A" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PanelFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#B8FFFFFF" />
+        <GradientStop Offset="1" Color="#8CFFFFFF" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="PanelEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#FFFFFFFF" />
+        <GradientStop Offset="1" Color="#241D222A" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="CardFill" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#E0FFFFFF" />
+        <GradientStop Offset="1" Color="#B8FFFFFF" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="CardEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#FFFFFFFF" />
+        <GradientStop Offset="1" Color="#2E1D222A" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="FieldFill" Color="#D9FFFFFF" />
+    <LinearGradientBrush x:Key="FieldEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#241D222A" />
+        <GradientStop Offset="1" Color="#3D1D222A" />
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Ink" Color="#1D222A" />
+    <SolidColorBrush x:Key="Ink2" Color="#4D535D" />
+    <SolidColorBrush x:Key="Ink3" Color="#60656F" />
+    <SolidColorBrush x:Key="Accent" Color="#AB4B16" />
+    <SolidColorBrush x:Key="AccentHover" Color="#94400F" />
+    <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="AccentSoft" Color="#1AAB4B16" />
+    <SolidColorBrush x:Key="Hover" Color="#0D1D222A" />
+    <SolidColorBrush x:Key="Pressed" Color="#1A1D222A" />
+    <SolidColorBrush x:Key="Selected" Color="#171D222A" />
+    <SolidColorBrush x:Key="SelectedSoft" Color="#0D1D222A" />
+    <SolidColorBrush x:Key="Line" Color="#171D222A" />
+    <SolidColorBrush x:Key="Danger" Color="#B63132" />
+    <SolidColorBrush x:Key="Contour" Color="#1A1D222A" />
+    <SolidColorBrush x:Key="Thumb" Color="#4D1D222A" />
+    <SolidColorBrush x:Key="ThumbHover" Color="#8C1D222A" />
+    <SolidColorBrush x:Key="CloseHover" Color="#C42B1C" />
+    <!-- The light that follows the cursor: inside a card, and along its edge. -->
+    <Color x:Key="GlowColor">#8CFFFFFF</Color>
+    <Color x:Key="EdgeGlowColor">#CCAB4B16</Color>
+    <Color x:Key="ShadowColor">#000000</Color>
+    <sys:Double x:Key="ShadowOpacity">0.16</sys:Double>
+</ResourceDictionary>
