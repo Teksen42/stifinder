@@ -11,64 +11,84 @@ public sealed class NothingIsLostTests(NothingIsLostTests.Runs runs) : IClassFix
 
     [Theory]
     [MemberData(nameof(Seeds))]
-    public void Every_content_is_still_there_after_a_tidy_up(int seed) =>
-        Assert.Equal(runs[seed].Before.Contents, runs[seed].Tidied.Contents);
-
-    [Theory]
-    [MemberData(nameof(Seeds))]
-    public void Every_content_is_still_there_after_undo(int seed) =>
-        Assert.Equal(runs[seed].Before.Contents, runs[seed].Undone.Contents);
-
-    [Theory]
-    [MemberData(nameof(Seeds))]
-    public void Files_in_subfolders_keep_their_place_and_content(int seed) =>
-        Assert.All(
-            runs[seed].Before.Root.Where(file => file.Key.Contains('\\', StringComparison.Ordinal)),
-            file => Assert.Equal(file.Value, runs[seed].Tidied.Root.GetValueOrDefault(file.Key)));
-
-    [Theory]
-    [MemberData(nameof(Seeds))]
-    public void Nothing_changes_outside_the_folder(int seed) =>
-        Assert.Equal([runs[seed].Before.Outside, runs[seed].Before.Outside], [runs[seed].Tidied.Outside, runs[seed].Undone.Outside]);
-
-    [Theory]
-    [MemberData(nameof(Seeds))]
-    public void Undo_puts_every_moved_file_back_under_its_old_name(int seed)
+    public async Task Every_content_is_still_there_after_a_tidy_up(int seed)
     {
-        var expected = runs[seed].Before.Root.Where(file => !runs[seed].Recycled.Contains(file.Key)).ToDictionary(StringComparer.Ordinal);
+        var run = await runs.OfAsync(seed);
 
-        Assert.Equal(expected, runs[seed].Undone.Root);
+        Assert.Equal(run.Before.Contents, run.Tidied.Contents);
     }
 
     [Theory]
     [MemberData(nameof(Seeds))]
-    public void The_outcome_counts_what_really_happened(int seed) =>
-        Assert.Equal((runs[seed].Moves, runs[seed].Recycled.Count), (runs[seed].Outcome.Moved, runs[seed].Outcome.Recycled));
+    public async Task Every_content_is_still_there_after_undo(int seed)
+    {
+        var run = await runs.OfAsync(seed);
+
+        Assert.Equal(run.Before.Contents, run.Undone.Contents);
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public async Task Files_in_subfolders_keep_their_place_and_content(int seed)
+    {
+        var run = await runs.OfAsync(seed);
+
+        Assert.All(
+            run.Before.Root.Where(file => file.Key.Contains('\\', StringComparison.Ordinal)),
+            file => Assert.Equal(file.Value, run.Tidied.Root.GetValueOrDefault(file.Key)));
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public async Task Nothing_changes_outside_the_folder(int seed)
+    {
+        var run = await runs.OfAsync(seed);
+
+        Assert.Equal([run.Before.Outside, run.Before.Outside], [run.Tidied.Outside, run.Undone.Outside]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public async Task Undo_puts_every_moved_file_back_under_its_old_name(int seed)
+    {
+        var run = await runs.OfAsync(seed);
+        var expected = run.Before.Root.Where(file => !run.Recycled.Contains(file.Key)).ToDictionary(StringComparer.Ordinal);
+
+        Assert.Equal(expected, run.Undone.Root);
+    }
+
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public async Task The_outcome_counts_what_really_happened(int seed)
+    {
+        var run = await runs.OfAsync(seed);
+
+        Assert.Equal((run.Moves, run.Recycled.Count), (run.Outcome.Moved, run.Outcome.Recycled));
+    }
 
     /// <summary>What there was at one moment.</summary>
     public sealed record State(IReadOnlyList<string> Contents, IReadOnlyDictionary<string, string> Root, IReadOnlyDictionary<string, string> Outside);
 
     public sealed record Run(State Before, State Tidied, State Undone, IReadOnlySet<string> Recycled, int Moves, TidyOutcome Outcome);
 
-    /// <summary>Each folder is tidied up once for the whole class, several at a time.</summary>
+    /// <summary>Each folder is tidied up once for the whole class, all at the same time. A run that fails only fails its own seed.</summary>
     public sealed class Runs : IAsyncLifetime
     {
-        private Dictionary<int, Run> _runs = [];
+        private Dictionary<int, Task<Run>> _runs = [];
 
-        public Run this[int seed] => _runs[seed];
+        public Task<Run> OfAsync(int seed) => _runs[seed];
 
-        public async ValueTask InitializeAsync()
+        public ValueTask InitializeAsync()
         {
-            var seeds = Seeds.Select(row => row.Data).ToList();
-            var all = await Task.WhenAll(seeds.Select(seed => Task.Run(async () =>
+            _runs = Seeds.Select(row => row.Data).ToDictionary(seed => seed, seed => Task.Run(async () =>
             {
                 using var scenario = new Scenario();
                 return await scenario.RunAsync(seed);
-            })));
-            _runs = seeds.Zip(all).ToDictionary(run => run.First, run => run.Second);
+            }));
+            return ValueTask.CompletedTask;
         }
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public async ValueTask DisposeAsync() => await Task.WhenAll(_runs.Values).ContinueWith(_ => { }, TaskScheduler.Default);
     }
 
     private sealed class Scenario : TidyTest
