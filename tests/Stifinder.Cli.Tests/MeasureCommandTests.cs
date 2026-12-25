@@ -46,9 +46,10 @@ public sealed class MeasureCommandTests : IDisposable
     {
         var json = await JsonAsync();
 
-        // hit@1: 1, 0.5, 1. hit@3: 1, 1, 1. Reciprocal rank: 1, max(0.5/1, 1/2), 1.
+        // hit@1: 1, 0, 1. hit@3: 1, 1, 1. Reciprocal rank: 1, 1/2, 1. In q2 the second best is first.
         Assert.Equal(3, Number(json, "search", "questions"));
-        Assert.Equal(2.5 / 3, Number(json, "search", "hitAt1", "value"), 10);
+        Assert.Equal(2.0 / 3, Number(json, "search", "hitAt1", "value"), 10);
+        Assert.Equal(1.0 / 3, Number(json, "search", "secondBestFirst", "value"), 10);
         Assert.Equal(1, Number(json, "search", "hitAt3", "value"), 10);
         Assert.Equal(2.5 / 3, Number(json, "search", "mrr", "value"), 10);
 
@@ -56,8 +57,8 @@ public sealed class MeasureCommandTests : IDisposable
         Assert.Equal(2.0 / 3, Number(json, "baseline", "hitAt1", "value"), 10);
         Assert.Equal(1, Number(json, "baselineWithoutSmallWords", "hitAt1", "value"), 10);
 
-        // The gain is measured against the stronger of the two, which wins here: 2.5/3 - 3/3.
-        Assert.Equal(-0.5 / 3, Number(json, "gain", "hitAt1", "value"), 10);
+        // The gain is measured against the stronger of the two, which wins here: 2/3 - 3/3.
+        Assert.Equal(-1.0 / 3, Number(json, "gain", "hitAt1", "value"), 10);
     }
 
     [Fact]
@@ -67,7 +68,8 @@ public sealed class MeasureCommandTests : IDisposable
 
         Assert.Equal(["indhold", "navn"], json.GetProperty("categories").EnumerateArray().Select(group => group.GetProperty("name").GetString()));
         Assert.Equal(["2", "let"], json.GetProperty("difficulties").EnumerateArray().Select(group => group.GetProperty("name").GetString()));
-        Assert.Equal(0.5, Number(json.GetProperty("categories")[0], "metrics", "hitAt1", "value"));
+        Assert.Equal(0, Number(json.GetProperty("categories")[0], "metrics", "hitAt1", "value"));
+        Assert.Equal(1, Number(json.GetProperty("categories")[1], "metrics", "hitAt1", "value"));
     }
 
     [Fact]
@@ -95,6 +97,46 @@ public sealed class MeasureCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_can_be_the_right_answer()
+    {
+        _temp.Write("filer.json", Files.Replace("[\n", """
+            [
+              { "id": "d1", "person": "mette", "path": "C:\\Users\\mette\\Dokumenter\\bolig", "kind": "Folder", "size": 0, "modified": "2026-03-01T09:00:00Z", "created": "2026-03-01T09:00:00Z", "text": null },
+            """, StringComparison.Ordinal));
+        _temp.Write("spoergsmaal.json", Questions.Replace("\"expected\": [\"f2\"]", "\"expected\": [\"d1\"]", StringComparison.Ordinal));
+        _services.Answer = (question, index) => question == "enhjørning"
+            ? []
+            : [.. index.Snapshot().OrderByDescending(entry => entry.Name == "bolig").Select(entry => FakeServices.Hit(entry))];
+
+        var json = await JsonAsync();
+
+        Assert.Equal(1, Number(json.GetProperty("categories")[0], "metrics", "hitAt1", "value"));
+        Assert.Equal(1, Number(json, "foldersFirst")); // q1 wanted a file, and in q2 the folder was right
+        Assert.Equal(2, Number(json, "time", "mostFiles")); // the folder is not a file
+    }
+
+    [Fact]
+    public async Task A_file_shown_as_a_sure_answer_to_nothing_is_a_mistake()
+    {
+        _services.Answer = (_, index) => [.. index.Snapshot().Where(entry => !entry.IsFolder).Select(entry => FakeServices.Hit(entry))];
+
+        var json = await JsonAsync();
+        var report = await CliRun.Of(_services, _set);
+
+        Assert.Equal(1, Number(json, "noAnswer", "shownAsSure"));
+        Assert.Contains("q4", json.GetProperty("misses").EnumerateArray().Select(miss => miss.GetProperty("id").GetString()));
+        Assert.Contains("0 af 1 er klaret rigtigt", report.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_unknown_kind_stops_the_measuring()
+    {
+        _temp.Write("filer.json", Files.Replace("\"size\": 10", "\"kind\": \"Mappe\", \"size\": 10", StringComparison.Ordinal));
+
+        Assert.Equal(1, (await CliRun.Of(_services, _set)).Code);
+    }
+
+    [Fact]
     public async Task The_locked_questions_are_only_run_on_request_and_never_shown()
     {
         var open = await CliRun.Of(_services, _set);
@@ -119,7 +161,8 @@ public sealed class MeasureCommandTests : IDisposable
         var report = await File.ReadAllTextAsync(_temp.Combine("rapport (2).md"), TestContext.Current.CancellationToken);
         Assert.Contains("rapport (2).md", run.Out, StringComparison.Ordinal);
         Assert.StartsWith("# ", report, StringComparison.Ordinal);
-        Assert.Contains("83,3 %", report, StringComparison.Ordinal);
+        Assert.Contains("66,7 %", report, StringComparison.Ordinal);
+        Assert.Contains("Næstbedst øverst", report, StringComparison.Ordinal);
         Assert.Contains(@"mit \| budget", report, StringComparison.Ordinal); // a bar would break the table
     }
 

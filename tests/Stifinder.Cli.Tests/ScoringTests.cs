@@ -9,14 +9,14 @@ public sealed class ScoringTests
         new("q", "p", "?", expected, acceptable ?? [], "k", "let", null, "offentlig");
 
     [Fact]
-    public void A_right_file_counts_1_and_a_second_best_counts_a_half()
+    public void A_second_best_is_counted_by_itself_and_never_as_right()
     {
         var question = Question(["c"], ["b"]);
         string?[] ranked = ["b", null, "c"];
 
-        Assert.Equal(0.5, Scoring.HitAt(question, ranked, 1));
-        Assert.Equal(1.0, Scoring.HitAt(question, ranked, 3));
-        Assert.Equal(0.5, Scoring.ReciprocalRank(question, ranked)); // the best of 0.5/1 and 1/3
+        Assert.Equal(new QuestionScore(HitAt1: 0, HitAt3: 1, HitAt10: 1, ReciprocalRank: 1.0 / 3, SecondBestFirst: 1), QuestionScore.Of(question, ranked));
+        Assert.Equal(0, QuestionScore.Of(question, ["c", "b"]).SecondBestFirst); // the right one came first
+        Assert.Equal(default, QuestionScore.Of(Question([], ["b"]), ["x", "b"])); // not even when it is all there is
     }
 
     [Fact]
@@ -24,19 +24,20 @@ public sealed class ScoringTests
     {
         QuestionResult[] results =
         [
-            Result(Question(["a"]), ["a", "b"]),             // 1    1  1  1
-            Result(Question(["c"], ["b"]), ["b", "x", "c"]), // 0.5  1  1  0.5
-            Result(Question(["d"]), ["x", "y", "z", "d"]),   // 0    0  1  0.25
-            Result(Question(["e"]), []),                     // 0    0  0  0
+            Result(Question(["a"]), ["a", "b"]),             // 1  1  1  1
+            Result(Question(["c"], ["b"]), ["b", "x", "c"]), // 0  1  1  1/3, and the second best was first
+            Result(Question(["d"]), ["x", "y", "z", "d"]),   // 0  0  1  1/4
+            Result(Question(["e"]), []),                     // 0  0  0  0
         ];
 
         var metrics = Metrics.Of([.. results.Select(result => QuestionScore.Of(result.Question, result.Ranked))]);
 
         Assert.Equal(4, metrics.Questions);
-        Assert.Equal(1.5 / 4, metrics.HitAt1.Value, 10);
+        Assert.Equal(1.0 / 4, metrics.HitAt1.Value, 10);
         Assert.Equal(2.0 / 4, metrics.HitAt3.Value, 10);
         Assert.Equal(3.0 / 4, metrics.HitAt10.Value, 10);
-        Assert.Equal(1.75 / 4, metrics.Mrr.Value, 10);
+        Assert.Equal(19.0 / 48, metrics.Mrr.Value, 10); // (1 + 1/3 + 1/4 + 0) / 4
+        Assert.Equal(1.0 / 4, metrics.SecondBestFirst.Value, 10);
     }
 
     [Fact]
@@ -44,8 +45,8 @@ public sealed class ScoringTests
     {
         var question = Question(["a"]);
 
-        Assert.Equal(1, Scoring.HitAt(question, [.. Enumerable.Repeat("x", 9), "a"], 10));
-        Assert.Equal(0, Scoring.HitAt(question, [.. Enumerable.Repeat("x", 10), "a"], 10));
+        Assert.Equal(1, QuestionScore.Of(question, [.. Enumerable.Repeat("x", 9), "a"]).HitAt10);
+        Assert.Equal(0, QuestionScore.Of(question, [.. Enumerable.Repeat("x", 10), "a"]).HitAt10);
     }
 
     [Fact]
@@ -107,12 +108,23 @@ public sealed class ScoringTests
         Assert.Equal(3, report.Questions);
         Assert.Equal(1, report.WithoutHits);
         Assert.Equal(0.19, report.LowLimit, 10);
-        Assert.Equal(2, report.ClearlyLow);
+        Assert.Equal(1, report.ShownAsSure); // only 0.7
         Assert.Equal(0.05, report.MedianTopScore, 10);
         Assert.Equal(0.55, report.MedianTopScoreWithAnswer, 10);
         Assert.Equal((10 + 10 + 3.5) / 30, report.Separation, 10); // 0.7 is beaten by 0.8, 0.9 and 1.0, and a tie counts a half
     }
 
+    [Fact]
+    public void Claude_says_itself_whether_it_is_sure()
+    {
+        var right = Result(Question(["a"]), ["a"], score: 0.5);
+        var pointed = Result(Question([]), ["x"], score: 0.01) with { UsedAi = true, AiPointed = true };
+        var didNot = Result(Question([]), ["x"], score: 0.99) with { UsedAi = true };
+
+        Assert.Equal(1, NoAnswerReport.Of([right, pointed])!.ShownAsSure);
+        Assert.Equal(0, NoAnswerReport.Of([right, didNot])!.ShownAsSure);
+    }
+
     private static QuestionResult Result(EvalQuestion question, string?[] ranked, double score = 1) =>
-        new(question, ranked, [.. ranked.Select(id => id ?? "mappe")], score, TimeSpan.FromMilliseconds(1), false, null, false);
+        new(question, ranked, ranked.Length > 0 ? ranked[0] : null, FirstIsFolder: false, score, TimeSpan.FromMilliseconds(1), UsedAi: false, Notice: null, AiPointed: false);
 }

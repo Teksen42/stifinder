@@ -1,34 +1,40 @@
 namespace Stifinder.Cli.Measuring;
 
 /// <summary>What the search answered to one question.</summary>
-/// <param name="Ranked">File ids, the best first. Null is a folder.</param>
-/// <param name="Names">What the hits are called, in the same order.</param>
+/// <param name="Ranked">Ids from the set, the best first. Null is something the set does not have.</param>
+/// <param name="First">The name of the first hit, or null when there is none.</param>
 /// <param name="TopScore">The score of the first hit, or 0 when there is none.</param>
-/// <param name="PickedByAi">True when Claude pointed at a file.</param>
+/// <param name="AiPointed">True when Claude pointed at one file as the answer.</param>
 internal sealed record QuestionResult(
     EvalQuestion Question,
     IReadOnlyList<string?> Ranked,
-    IReadOnlyList<string> Names,
+    string? First,
+    bool FirstIsFolder,
     double TopScore,
     TimeSpan Time,
     bool UsedAi,
     string? Notice,
-    bool PickedByAi);
+    bool AiPointed)
+{
+    /// <summary>
+    /// Claude says itself when it has found the file. The local search never says how sure it is, so there a file
+    /// counts as a sure answer when it scores as high as the right answers do.
+    /// </summary>
+    /// <param name="lowLimit">See <see cref="NoAnswerReport.LowLimit"/>.</param>
+    public bool IsSure(double lowLimit) => UsedAi ? AiPointed : Ranked.Count > 0 && TopScore >= lowLimit;
+}
 
-/// <summary>Whether the search shows that it has no answer: the top score should be clearly lower than when it has one.</summary>
+/// <summary>Questions where nothing fits. It is a mistake to show a file as a sure answer to one of them.</summary>
 /// <param name="LowLimit">Nine out of ten right answers score higher than this.</param>
-/// <param name="ClearlyLow">Questions without an answer whose top score is below the limit.</param>
 /// <param name="Separation">How often a question with an answer scores higher than one without.</param>
-/// <param name="PickedByAi">Questions without an answer where Claude pointed at a file anyway.</param>
 internal sealed record NoAnswerReport(
     int Questions,
+    int ShownAsSure,
     int WithoutHits,
     double MedianTopScore,
     double MedianTopScoreWithAnswer,
     double LowLimit,
-    int ClearlyLow,
-    double Separation,
-    int PickedByAi)
+    double Separation)
 {
     public static NoAnswerReport? Of(IReadOnlyCollection<QuestionResult> results)
     {
@@ -40,17 +46,16 @@ internal sealed record NoAnswerReport(
 
         var with = results.Where(result => result.Question.HasAnswer).ToList();
         List<double> answered = [.. with.Select(result => result.TopScore)];
-        List<double> right = [.. with.Where(result => Scoring.HitAt(result.Question, result.Ranked, 1) == Scoring.Right).Select(result => result.TopScore)];
+        List<double> right = [.. with.Where(result => QuestionScore.PlaceOf(result.Question, result.Ranked) == 1).Select(result => result.TopScore)];
         List<double> unanswered = [.. without.Select(result => result.TopScore)];
         var limit = Statistics.Percentile(right, 0.1);
         return new(
             without.Count,
+            without.Count(result => result.IsSure(limit)),
             without.Count(result => result.Ranked.Count == 0),
             Statistics.Percentile(unanswered, 0.5),
             Statistics.Percentile(answered, 0.5),
             limit,
-            unanswered.Count(score => score < limit),
-            Statistics.Separation(answered, unanswered),
-            without.Count(result => result.PickedByAi));
+            Statistics.Separation(answered, unanswered));
     }
 }

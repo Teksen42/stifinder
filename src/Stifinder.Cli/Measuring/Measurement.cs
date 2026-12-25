@@ -24,7 +24,8 @@ internal static class Measurement
         foreach (var person in questions.GroupBy(question => question.Person))
         {
             var own = files.Where(file => file.Person == person.Key).ToList();
-            (fewestFiles, mostFiles) = (Math.Min(fewestFiles, own.Count), Math.Max(mostFiles, own.Count));
+            var count = own.Count(file => file.Kind != FileKind.Folder);
+            (fewestFiles, mostFiles) = (Math.Min(fewestFiles, count), Math.Max(mostFiles, count));
             using var world = new WorldIndex(own);
             var search = createSearch(world);
 
@@ -58,7 +59,8 @@ internal static class Measurement
         return new(
             question,
             [.. hits.Select(hit => world.IdOf(hit.Entry))],
-            [.. hits.Select(hit => hit.Entry.Name)],
+            hits.Count > 0 ? hits[0].Entry.Name : null,
+            hits.Count > 0 && hits[0].Entry.IsFolder,
             hits.Count > 0 ? hits[0].Score : 0,
             time,
             answer.UsedAi,

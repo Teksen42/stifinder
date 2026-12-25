@@ -32,7 +32,8 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
         }
 
         AddFolders();
-        Progress = new(_files.Count, _files.Count, _files.Count, false, MeasureClock.Today.UtcDateTime);
+        var read = _entries.Count(entry => entry.Content == ContentState.Indexed);
+        Progress = new(_entries.Count, read, read, false, MeasureClock.Today.UtcDateTime);
     }
 
     public int Version => 1;
@@ -48,7 +49,7 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
 
     public IReadOnlyList<FileEntry> Snapshot() => _entries;
 
-    /// <summary>The id the file has in the set, or null for a folder.</summary>
+    /// <summary>The id the file or folder has in the set, or null for a folder the set does not mention.</summary>
     public string? IdOf(FileEntry entry) => _files.GetValueOrDefault(entry.Id)?.Id;
 
     public string? GetText(long fileId) => _files.GetValueOrDefault(fileId)?.Text;
@@ -95,7 +96,8 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
     private void Add(EvalFile file)
     {
         var hasText = !string.IsNullOrWhiteSpace(file.Text);
-        var extension = Path.GetExtension(file.Path).TrimStart('.').ToLowerInvariant();
+        var isFolder = file.Kind == FileKind.Folder;
+        var extension = isFolder ? "" : Path.GetExtension(file.Path).TrimStart('.').ToLowerInvariant();
         var modified = MeasureClock.ParseUtc(file.Modified) ?? MeasureClock.Today.UtcDateTime;
         var entry = new FileEntry(
             _entries.Count + 1,
@@ -103,7 +105,7 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
             Path.GetFileName(file.Path),
             Path.GetDirectoryName(file.Path) ?? "",
             extension,
-            FileKinds.FromExtension(extension),
+            file.Kind ?? FileKinds.FromExtension(extension),
             file.Size,
             modified,
             MeasureClock.ParseUtc(file.Created) ?? modified,
@@ -118,7 +120,10 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
         }
     }
 
-    /// <summary>The real index has folders as well, and they can take a place in the list. So every folder below the one all files share is added.</summary>
+    /// <summary>
+    /// The real index has the folders too, and they can take a place in the list. A set may leave some of them out,
+    /// so the missing ones below the folder everything shares are added.
+    /// </summary>
     private void AddFolders()
     {
         var inFolder = new Dictionary<string, List<FileEntry>>(StringComparer.OrdinalIgnoreCase);
@@ -136,7 +141,7 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
         }
 
         var all = _entries.Count;
-        foreach (var (path, files) in inFolder.Where(folder => folder.Value.Count < all).OrderBy(folder => folder.Key, StringComparer.Ordinal))
+        foreach (var (path, files) in inFolder.Where(folder => folder.Value.Count < all && !_byPath.ContainsKey(folder.Key)).OrderBy(folder => folder.Key, StringComparer.Ordinal))
         {
             var entry = new FileEntry(
                 _entries.Count + 1,

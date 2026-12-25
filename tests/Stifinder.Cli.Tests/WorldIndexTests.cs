@@ -40,6 +40,23 @@ public sealed class WorldIndexTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_in_the_set_is_a_folder_and_is_there_once()
+    {
+        using var world = new WorldIndex(
+        [
+            File("d1", @"C:\Users\mette\Dokumenter\Bolig v1.2", null) with { Kind = FileKind.Folder, Size = 0 },
+            File("f1", @"C:\Users\mette\Dokumenter\Bolig v1.2\Lejekontrakt.pdf", "tekst") with { Kind = FileKind.Pdf },
+            File("f2", @"C:\Users\mette\Hentet\x.pdf", null),
+        ]);
+
+        var folder = Assert.Single(world.Snapshot(), entry => entry.Name == "Bolig v1.2");
+        Assert.Equal((FileKind.Folder, "", "d1"), (folder.Kind, folder.Extension, world.IdOf(folder)));
+        Assert.Same(folder, world.Find(@"C:\Users\mette\Dokumenter\Bolig v1.2"));
+        Assert.Equal(["Bolig v1.2", "Dokumenter", "Hentet"], world.Snapshot().Where(entry => entry.IsFolder).Select(entry => entry.Name).Order());
+        Assert.Equal(2, world.Snapshot().Count(entry => !entry.IsFolder));
+    }
+
+    [Fact]
     public void Text_is_found_as_the_contract_says()
     {
         long Id(string file) => _world.Snapshot().Single(entry => _world.IdOf(entry) == file).Id;
@@ -68,5 +85,5 @@ public sealed class WorldIndexTests : IDisposable
     public void The_baseline_wants_every_word_in_the_name(string question, bool withoutSmallWords, string? expected) =>
         Assert.Equal(expected is null ? [] : [expected], WindowsNameSearch.Search(_world.Snapshot(), question, withoutSmallWords).Select(entry => entry.Name));
 
-    private static EvalFile File(string id, string path, string? text) => new(id, "mette", path, 1000, "2026-03-01T10:00:00", "2026-02-01", text);
+    private static EvalFile File(string id, string path, string? text) => new(id, "mette", path, null, 1000, "2026-03-01T10:00:00", "2026-02-01", text);
 }

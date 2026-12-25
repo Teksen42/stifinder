@@ -1,10 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Stifinder.Core.Model;
 
 namespace Stifinder.Cli.Measuring;
 
-internal sealed record EvalFile(string Id, string Person, string Path, long Size, string? Modified, string? Created, string? Text);
+/// <param name="Kind">Null when the set does not say, and then the name decides. Only this tells a folder from a file.</param>
+internal sealed record EvalFile(string Id, string Person, string Path, FileKind? Kind, long Size, string? Modified, string? Created, string? Text);
 
 /// <summary>A question with the files that answer it. A question with no files at all has no answer, and should get none.</summary>
 internal sealed record EvalQuestion(
@@ -28,7 +30,7 @@ internal sealed record EvalSet(IReadOnlyList<EvalFile> Files, IReadOnlyList<Eval
     public const string OpenSplit = "offentlig";
     public const string LockedSplit = "laast";
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new TextOrNumber() } };
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new TextOrNumber(), new JsonStringEnumConverter(allowIntegerValues: false) } };
 
     public static async Task<EvalSet> LoadAsync(string filesPath, string questionsPath, CancellationToken cancellationToken)
     {
@@ -119,7 +121,7 @@ internal sealed record EvalSet(IReadOnlyList<EvalFile> Files, IReadOnlyList<Eval
         }
         catch (JsonException e)
         {
-            throw new CliException($"{Path.GetFileName(path)} kan ikke læses som en liste i JSON (linje {(e.LineNumber ?? 0) + 1}, {e.Path}).");
+            throw new CliException($"{Path.GetFileName(path)} kan ikke læses som en liste i JSON, eller et felt har en forkert værdi (linje {(e.LineNumber ?? 0) + 1}, {e.Path}).");
         }
     }
 

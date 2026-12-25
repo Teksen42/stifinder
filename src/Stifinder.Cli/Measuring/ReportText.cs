@@ -27,8 +27,9 @@ internal static class ReportText
         to.WriteLine($"Stifinder mod filnavnet uden småord: hit@1 {Difference(report.Gain.HitAt1)}, hit@3 {Difference(report.Gain.HitAt3)}, hit@10 {Difference(report.Gain.HitAt10)}, MRR {Difference(report.Gain.Mrr)}.");
         to.WriteLine();
         to.WriteLine($"""
-            Sådan er der regnet: En rigtig fil giver 1, og en næstbedst giver ½. hit@k er den bedste fil blandt de første k. MRR er
-            den bedste af værdi delt med plads, blandt de første {Measurement.Depth}. Tallene er gennemsnit over de spørgsmål, der har et svar.
+            Sådan er der regnet: hit@k er, hvor tit en rigtig fil er blandt de første k. MRR er gennemsnittet af 1 delt med den
+            rigtige fils plads, blandt de første {Measurement.Depth}. En næstbedst fil tæller aldrig som rigtig. Næstbedst øverst er, hvor tit
+            sådan en stod først. Spørgsmål uden svar er ikke med i tabellerne, men har deres eget afsnit.
             I parentes står det område, det sande tal ligger i med 95 % sikkerhed (bootstrap over spørgsmål, {Danish.Count(Bootstrap.Resamples)} træk, frø {Bootstrap.Seed}).
             Filnavnet er som i Windows: alle ord skal stå i navnet, og den nyeste fil kommer først.
             """.ReplaceLineEndings("\n"));
@@ -62,14 +63,15 @@ internal static class ReportText
             return;
         }
 
+        to.WriteLine($"**{Danish.Count(none.Questions - none.ShownAsSure)} af {Danish.Count(none.Questions)} er klaret rigtigt.** Det er en fejl at vise en fil som et sikkert svar.");
+        to.WriteLine();
+        to.WriteLine(report.Ai is null
+            ? $"Søgningen siger ikke selv, hvor sikker den er. Her tæller en fil som et sikkert svar, når den scorer mindst {Number(none.LowLimit)}, som ni ud af ti rigtige svar gør."
+            : $"Svaret er sikkert, når Claude peger på én fil. Hvor Claude ikke var med, er det, når filen scorer mindst {Number(none.LowLimit)}, som ni ud af ti rigtige svar gør.");
+        to.WriteLine();
         to.WriteLine($"- {Danish.Count(none.WithoutHits)} af {Danish.Count(none.Questions)} gav ingen hits.");
-        to.WriteLine($"- {Danish.Count(none.ClearlyLow)} af {Danish.Count(none.Questions)} fik en klart lav topscore: under {Number(none.LowLimit)}, som ni ud af ti rigtige svar ligger over.");
         to.WriteLine($"- Topscoren er {Number(none.MedianTopScore)} i midten, mod {Number(none.MedianTopScoreWithAnswer)} for spørgsmål med et svar.");
         to.WriteLine($"- Et spørgsmål med svar scorer højere end et uden i {Percent(none.Separation)} af parrene. 50 % er et møntkast, og 100 % er helt adskilt.");
-        if (report.Ai is not null)
-        {
-            to.WriteLine($"- Claude pegede alligevel på en fil i {Danish.Count(none.PickedByAi)} af {Danish.Count(none.Questions)}.");
-        }
     }
 
     private static void WriteAi(TextWriter to, AiReport? ai)
@@ -99,7 +101,7 @@ internal static class ReportText
         to.WriteLine();
         to.WriteLine($"## Fejl ({Danish.Count(report.Misses.Count)})");
         to.WriteLine();
-        to.WriteLine("Spørgsmål, hvor den rigtige fil ikke stod øverst. De værste kommer først.");
+        to.WriteLine("Spørgsmål, hvor den rigtige fil ikke stod øverst, eller hvor der blev svaret på noget, der ikke er noget svar på. De værste kommer først.");
         if (report.FoldersFirst > 0)
         {
             to.WriteLine($"I {Danish.Count(report.FoldersFirst)} af alle spørgsmål stod en mappe øverst, og det tæller som en fejl.");
@@ -129,24 +131,24 @@ internal static class ReportText
         Row(to, "---", "---", "---", "---", "---", "---", "---");
         foreach (var miss in report.Misses)
         {
-            Row(to, miss.Id, miss.Category, miss.Difficulty, miss.Question ?? "", string.Join(", ", miss.Right ?? []), Place(miss), miss.First ?? "ingenting");
+            Row(to, miss.Id, miss.Category, miss.Difficulty, miss.Question ?? "", miss.HasAnswer ? string.Join(", ", miss.Right ?? []) : "ingen", Place(miss), miss.First ?? "ingenting");
         }
     }
 
     private static void Table(TextWriter to, string first, IReadOnlyList<GroupMetrics> groups)
     {
-        Row(to, first, "Spørgsmål", "hit@1", "hit@3", "hit@10", "MRR");
-        Row(to, "---", "---:", "---:", "---:", "---:", "---:");
+        Row(to, first, "Spørgsmål", "hit@1", "hit@3", "hit@10", "MRR", "Næstbedst øverst");
+        Row(to, "---", "---:", "---:", "---:", "---:", "---:", "---:");
         foreach (var (name, metrics) in groups)
         {
-            Row(to, name, Danish.Count(metrics.Questions), Interval(metrics.HitAt1), Interval(metrics.HitAt3), Interval(metrics.HitAt10), Interval(metrics.Mrr));
+            Row(to, name, Danish.Count(metrics.Questions), Interval(metrics.HitAt1), Interval(metrics.HitAt3), Interval(metrics.HitAt10), Interval(metrics.Mrr), Interval(metrics.SecondBestFirst));
         }
     }
 
     private static void Row(TextWriter to, params string[] cells) =>
         to.WriteLine($"| {string.Join(" | ", cells.Select(cell => Danish.OneLine(cell).Replace("|", "\\|", StringComparison.Ordinal)))} |");
 
-    private static string Place(Miss miss) => miss.Place is { } place ? $"nr. {place}" : $"ikke i de første {Measurement.Depth}";
+    private static string Place(Miss miss) => !miss.HasAnswer ? "skulle ikke svare" : miss.Place is { } place ? $"nr. {place}" : $"ikke i de første {Measurement.Depth}";
 
     private static string Interval(Estimate estimate) =>
         string.Create(Danish.Culture, $"{100 * estimate.Value:0.0} % ({100 * estimate.Low:0.0}-{100 * estimate.High:0.0})");
