@@ -159,7 +159,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         // The icon may be what is slow.
         var icon = WindowsIcon.IfKnown(item.Extension, item.IsFolder);
         ShowItem(item, []);
-        Put(new IconView(icon, null), GlowOf(icon), isCut: false);
+        Put(new IconView(icon, "Læser filen …"), GlowOf(icon), isCut: false);
         Busy.IsIndeterminate = true;
         Busy.Visibility = Visibility.Visible;
     }
