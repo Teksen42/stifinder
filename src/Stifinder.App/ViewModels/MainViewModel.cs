@@ -98,8 +98,20 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         set => _parts.State.Change(state => state with { AiHintDismissed = value });
     }
 
+    public bool IsTidyNoteClosed(string journalId) => _parts.State.Current.ClosedTidyNotes.Contains(journalId, StringComparer.Ordinal);
+
+    public void CloseTidyNote(string journalId)
+    {
+        if (!IsTidyNoteClosed(journalId))
+        {
+            _parts.State.Change(state => state with { ClosedTidyNotes = [.. state.ClosedTidyNotes, journalId] });
+        }
+    }
+
     public async Task StartAsync(StartArguments arguments)
     {
+        // Not waited for: it looks for files on the disk, and the window must not come later because of it.
+        _ = Tidy.LookForInterruptedAsync();
         await Task.WhenAll(Sidebar.LoadAsync(Current), Home.LoadAsync());
         Start(arguments);
     }
@@ -325,6 +337,7 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
                     break;
                 case Page.Home:
                     _ = Home.LoadAsync();
+                    _ = Tidy.LookForInterruptedAsync();
                     break;
                 case Page.Tidy:
                     _ = Tidy.OpenAsync(place.Path);

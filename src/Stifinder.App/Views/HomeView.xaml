@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:Stifinder.App.Controls"
              xmlns:t="clr-namespace:Stifinder.App.Theme"
+             xmlns:v="clr-namespace:Stifinder.App.Views"
              xmlns:vm="clr-namespace:Stifinder.App.ViewModels"
              Focusable="False">
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False" ScrollChanged="OnScroll">
@@ -32,6 +33,9 @@
                     <TextBlock Style="{StaticResource Caption}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding IndexLine}" AutomationProperties.LiveSetting="Off" />
                 </StackPanel>
             </Grid>
+
+            <v:InterruptedNotes DataContext="{Binding DataContext.Tidy, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,16,0,-8"
+                                Visibility="{Binding HasInterrupted, Converter={x:Static c:ShowWhen.Instance}}" />
 
             <StackPanel Visibility="{Binding HasProjects, Converter={x:Static c:ShowWhen.Instance}}">
                 <TextBlock Style="{StaticResource Section}" Text="Projekter" Margin="2,20,0,10" />

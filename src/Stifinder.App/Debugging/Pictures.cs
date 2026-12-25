@@ -124,17 +124,10 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Window.FolderPage.Mark(1, 2);
         }
         );
-        yield return ("visning", async () =>
-        {
-            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
-            await Main.Folder.Idle;
-            await Settle();
-            Window.FolderPage.Mark(Main.Folder.Items.IndexOf(Main.Folder.Items.First(item => item.Name == "README.md")));
-            await Task.Delay(400);
-        }
-        );
+        yield return ("visning", ChooseReadmeAsync);
         yield return ("hurtigt-kig", async () =>
         {
+            await ChooseReadmeAsync(); // each scene can be asked for alone
             Main.Preview.ToggleQuick();
             await Task.Delay(400);
         }
@@ -271,6 +264,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         );
         yield return ("indstillinger-ned", async () =>
         {
+            Main.Go(Location.Settings);
             await Settle();
             Window.SettingsPage.ScrollForPicture(1);
         }
@@ -283,6 +277,28 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Main.Tell("“boligradar” åbner i VS Code (demo)");
         }
         );
+        yield return ("afbrudt", async () =>
+        {
+            ((DemoTidy)_app.Parts!.Services.Tidy).Interrupt(1);
+            Main.Go(Location.Home);
+            await Task.Delay(500);
+        }
+        );
+        yield return ("afbrudt-ryd-op", () =>
+        {
+            Main.Go(Location.Tidy());
+            return Main.Tidy.Idle;
+        }
+        );
+    }
+
+    private async Task ChooseReadmeAsync()
+    {
+        Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
+        await Main.Folder.Idle;
+        await Settle();
+        Window.FolderPage.Mark(Main.Folder.Items.IndexOf(Main.Folder.Items.First(item => item.Name == "README.md")));
+        await Task.Delay(400);
     }
 
     /// <summary>Opens a folder with 12.000 files and writes how long the window was busy at a time.</summary>

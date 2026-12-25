@@ -87,6 +87,12 @@ internal sealed class FakeHost : IWindowHost
 
     public bool AiHintDismissed { get; set; }
 
+    public HashSet<string> ClosedNotes { get; } = [];
+
+    public bool IsTidyNoteClosed(string journalId) => ClosedNotes.Contains(journalId);
+
+    public void CloseTidyNote(string journalId) => ClosedNotes.Add(journalId);
+
     public IntPtr Handle => IntPtr.Zero;
 
     public void Go(Location location) => Visited.Add(location);

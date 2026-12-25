@@ -17,6 +17,13 @@ public interface IFileIndex
     /// </summary>
     IReadOnlyDictionary<long, double> SearchContent(IReadOnlyCollection<string> normalizedTerms, int limit = 2000);
 
+    /// <summary>
+    /// The words in the texts that are closest to one that may be misspelled, with at most <paramref name="mistakes"/>
+    /// letters wrong. A large index is only looked through for a moment, so a word can be missed. Empty from an index that
+    /// cannot tell.
+    /// </summary>
+    IReadOnlyCollection<string> SimilarWords(string normalizedWord, int mistakes) => [];
+
     /// <summary>The text of a file with CPR numbers masked, or null when there is none.</summary>
     string? GetText(long fileId);
 

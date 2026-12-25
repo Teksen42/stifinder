@@ -124,6 +124,12 @@ public sealed class FileIndexer : IIndexControl
         return Read(database => database.Search(normalizedTerms, limit)) ?? new Dictionary<long, double>();
     }
 
+    public IReadOnlyCollection<string> SimilarWords(string normalizedWord, int mistakes)
+    {
+        ArgumentNullException.ThrowIfNull(normalizedWord);
+        return Read(database => database.SimilarWords(normalizedWord, mistakes, _options.LookForWords)) ?? [];
+    }
+
     public string? GetText(long fileId) => Read(database => database.GetText(fileId));
 
     public Task StartAsync(CancellationToken cancellationToken = default)

@@ -44,6 +44,12 @@ public sealed record SearchQuery(
     /// <summary>Bytes, also included. 0 asks for what is empty.</summary>
     public long? MaxSize { get; init; }
 
+    /// <summary>
+    /// What the time is called in names, normalized, when it was said with a word: "sommer" and "summer" for "sommerferien".
+    /// A folder called "Sommerferie 2026" is from that summer, whenever something was last put in it.
+    /// </summary>
+    public IReadOnlyList<string> PeriodNames { get; init; } = [];
+
     /// <summary>"Hvor ligger mine opskrifter" is about many files in one place, so the folder is a better answer than one of them.</summary>
     public bool AsksWhereAll { get; init; }
 

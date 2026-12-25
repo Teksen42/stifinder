@@ -15,6 +15,7 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
     private readonly Lock _gate = new();
     private readonly List<FileEntry> _entries = [];
     private readonly Dictionary<long, EvalFile> _files = [];
+    private readonly SortedSet<string> _words = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FileEntry> _byPath = new(StringComparer.OrdinalIgnoreCase);
 
     public WorldIndex(IReadOnlyCollection<EvalFile> files)
@@ -88,6 +89,22 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
         return ranks.ToDictionary(rank => rank.Id, rank => best == worst ? 1 : (worst - rank.Rank) / (worst - best));
     }
 
+    public IReadOnlyCollection<string> SimilarWords(string normalizedWord, int mistakes)
+    {
+        if (!CloseWords.CanBeMisspelled(normalizedWord))
+        {
+            return [];
+        }
+
+        var close = new CloseWords(normalizedWord, mistakes);
+        foreach (var word in _words)
+        {
+            close.Try(word);
+        }
+
+        return close.Found;
+    }
+
     public void Dispose() => _database.Dispose();
 
     private static string Quote(string term) =>
@@ -117,6 +134,7 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
         if (hasText)
         {
             Execute("INSERT INTO indhold(rowid, tekst) VALUES ($id, $text)", ("$id", entry.Id), ("$text", TextNormalizer.Normalize(file.Text!)));
+            _words.UnionWith(TextNormalizer.Words(file.Text!));
         }
     }
 
