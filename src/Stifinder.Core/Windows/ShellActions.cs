@@ -64,7 +64,7 @@ public sealed class ShellActions : IShellActions
         }
         catch (Win32Exception e)
         {
-            throw new IOException($"\"{Path.GetFileName(full)}\" kunne ikke åbnes: {e.Message}", e);
+            throw new IOException($"\"{Path.GetFileName(full)}\" kunne ikke åbnes. Prøv igen om lidt.", e);
         }
     }
 
@@ -85,7 +85,7 @@ public sealed class ShellActions : IShellActions
             info.Arguments = $"/select,\"{full}\"";
         }
 
-        Start(info, "Windows Stifinder");
+        Start(info, "Windows' Stifinder");
     }
 
     public void OpenTerminal(string folder)
@@ -125,7 +125,7 @@ public sealed class ShellActions : IShellActions
         }
         catch (Win32Exception e)
         {
-            throw new IOException($"{name} kunne ikke startes: {e.Message}", e);
+            throw new IOException($"{name} kunne ikke startes. Prøv igen om lidt.", e);
         }
     }
 

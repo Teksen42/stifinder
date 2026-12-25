@@ -29,33 +29,41 @@
         <GradientStop Offset="0" Color="#241D222A" />
         <GradientStop Offset="1" Color="#3D1D222A" />
     </LinearGradientBrush>
+    <!-- A field that has no text of its own to show where it is. The lower edge stands out at least 3 to 1. -->
+    <LinearGradientBrush x:Key="InputEdge" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Offset="0" Color="#3D1D222A" />
+        <GradientStop Offset="1" Color="#841D222A" />
+    </LinearGradientBrush>
+    <!-- All text is at least 4.5 to 1 against everything it lies on, also a chosen row. ContrastTests measures it. -->
     <SolidColorBrush x:Key="Ink" Color="#1D222A" />
     <SolidColorBrush x:Key="Ink2" Color="#4D535D" />
     <SolidColorBrush x:Key="Ink3" Color="#60656F" />
-    <SolidColorBrush x:Key="Accent" Color="#AB4B16" />
+    <SolidColorBrush x:Key="Accent" Color="#A84915" />
     <LinearGradientBrush x:Key="AccentEdge" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Offset="0" Color="#CCAB4B16" />
-        <GradientStop Offset="0.4" Color="#59AB4B16" />
-        <GradientStop Offset="1" Color="#33AB4B16" />
+        <GradientStop Offset="0" Color="#CCA84915" />
+        <GradientStop Offset="0.4" Color="#59A84915" />
+        <GradientStop Offset="1" Color="#33A84915" />
     </LinearGradientBrush>
     <SolidColorBrush x:Key="AccentHover" Color="#94400F" />
     <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF" />
-    <SolidColorBrush x:Key="AccentSoft" Color="#1AAB4B16" />
+    <SolidColorBrush x:Key="AccentSoft" Color="#1AA84915" />
     <SolidColorBrush x:Key="Hover" Color="#0D1D222A" />
     <SolidColorBrush x:Key="Pressed" Color="#1A1D222A" />
     <SolidColorBrush x:Key="Selected" Color="#171D222A" />
     <SolidColorBrush x:Key="SelectedSoft" Color="#0D1D222A" />
+    <!-- The edge of a chosen line in a menu. Only high contrast needs one. -->
+    <SolidColorBrush x:Key="PickedEdge" Color="Transparent" />
     <SolidColorBrush x:Key="Line" Color="#171D222A" />
     <SolidColorBrush x:Key="Danger" Color="#B63132" />
     <SolidColorBrush x:Key="Contour" Color="#1A1D222A" />
-    <SolidColorBrush x:Key="Thumb" Color="#4D1D222A" />
-    <SolidColorBrush x:Key="ThumbHover" Color="#8C1D222A" />
+    <SolidColorBrush x:Key="Thumb" Color="#801D222A" />
+    <SolidColorBrush x:Key="ThumbHover" Color="#A61D222A" />
     <SolidColorBrush x:Key="CloseHover" Color="#C42B1C" />
     <!-- Keywords in code in the preview. Its own choice is the accent, which here is the colour of text in quotes. -->
     <SolidColorBrush x:Key="Stifinder.Preview.Keyword" Color="#6440B8" />
     <!-- The light that follows the cursor: inside a card, and along its edge. -->
     <Color x:Key="GlowColor">#8CFFFFFF</Color>
-    <Color x:Key="EdgeGlowColor">#CCAB4B16</Color>
+    <Color x:Key="EdgeGlowColor">#CCA84915</Color>
     <Color x:Key="ShadowColor">#000000</Color>
     <sys:Double x:Key="ShadowOpacity">0.16</sys:Double>
 </ResourceDictionary>

@@ -27,7 +27,7 @@ internal static class IndexCommand
         """,
         [
             new("--mappe", "sti", "Lav et prøveindeks over denne mappe. Kan skrives flere gange.", Repeats: true),
-            new("--uden-ocr", null, "Læs ikke tekst i billeder og skannede PDF'er."),
+            new("--uden-ocr", null, "Læs ikke tekst i billeder og scannede PDF'er."),
             new("--vent", null, "Vent, til al tekst er læst."),
         ],
         MinValues: 0,
@@ -84,7 +84,7 @@ internal static class IndexCommand
         if (!IsScanned(index.Progress, began))
         {
             // Only one program at a time may write to the index. The other one gets to read what is saved.
-            context.Io.Error.WriteLine("Der er ikke scannet, for vinduet eller et andet Stifinder-program passer allerede indekset. Tallene er fra det gemte indeks.");
+            context.Io.Error.WriteLine("Filerne er ikke gennemgået nu, for vinduet eller et andet Stifinder-program passer allerede indekset. Tallene er fra det gemte indeks.");
             return ExitCode.Failed;
         }
 

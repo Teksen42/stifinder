@@ -64,10 +64,10 @@ public sealed class TidyViewModelTests
     {
         var tidy = await Planned(Move("a.pdf", "Studie"), Recycle("x.exe"), Recycle("y.exe"));
         tidy.Groups[^1].IsSelected = true;
-        Assert.Equal("Flyt 1 fil og smid 2 i papirkurven", tidy.ButtonText);
+        Assert.Equal("Flyt 1 fil og læg 2 i papirkurven", tidy.ButtonText);
 
         tidy.Groups[0].IsSelected = false;
-        Assert.Equal("Smid 2 filer i papirkurven", tidy.ButtonText);
+        Assert.Equal("Læg 2 filer i papirkurven", tidy.ButtonText);
     });
 
     [Fact]
@@ -161,7 +161,7 @@ public sealed class TidyViewModelTests
 
         Assert.True(tidy.CanUndo);
         Assert.Equal("1 fil er flyttet", tidy.OutcomeText);
-        Assert.Contains("Disken er væk.", _host.Messages.Single(), StringComparison.Ordinal);
+        Assert.Equal("Det gik ikke at fortryde. Ingen filer er slettet. Prøv igen om lidt.", _host.Messages.Single());
     });
 
     [Fact]
@@ -172,7 +172,7 @@ public sealed class TidyViewModelTests
 
         await tidy.ExecuteCommand.ExecuteAsync(null);
 
-        Assert.Equal("1 fil er flyttet, 1 blev liggende", tidy.OutcomeText);
+        Assert.Equal("1 fil er flyttet, 1 kom ikke med", tidy.OutcomeText);
         Assert.Equal("a.pdf: Filen er åben i et andet program.", tidy.Failures.Single());
     });
 
@@ -252,9 +252,9 @@ public sealed class TidyViewModelTests
         Assert.True(tidy.HasInterrupted);
         Assert.Equal(["en", "to"], tidy.Interrupted.Select(note => note.JournalId));
         Assert.Equal(
-            $"Oprydningen i {Root} blev afbrudt. Stifinder kan ikke stå inde for 1 fil. Kig i mappen og i undermapperne, eller tryk Fortryd for at få resten lagt tilbage.",
+            $"Oprydningen i {Root} blev afbrudt, og Stifinder ved ikke, hvor 1 fil ligger. Kig i mappen, i dens undermapper og i papirkurven. Fortryd lægger resten tilbage.",
             tidy.Interrupted[0].Text);
-        Assert.Contains("stå inde for 2 filer.", tidy.Interrupted[1].Text, StringComparison.Ordinal);
+        Assert.Contains("ved ikke, hvor 2 filer ligger.", tidy.Interrupted[1].Text, StringComparison.Ordinal);
         Assert.Empty(_host.Visited);
         Assert.Empty(_host.Messages);
     });
@@ -266,12 +266,12 @@ public sealed class TidyViewModelTests
         var tidy = Create();
         await tidy.OpenAsync(null);
         Assert.Contains("2 filer", tidy.Interrupted.Single().Text, StringComparison.Ordinal);
-        Assert.Equal("4 filer flyttet, 2 usikre", tidy.History[0].WhatText);
+        Assert.Equal("4 filer flyttet, 2 er måske ikke flyttet", tidy.History[0].WhatText);
 
         _tidy.Change("en", 1);
         await tidy.OpenAsync(null);
-        Assert.Contains("1 fil.", tidy.Interrupted.Single().Text, StringComparison.Ordinal);
-        Assert.Equal("4 filer flyttet, 1 usikker", tidy.History[0].WhatText);
+        Assert.Contains("hvor 1 fil ligger", tidy.Interrupted.Single().Text, StringComparison.Ordinal);
+        Assert.Equal("4 filer flyttet, 1 er måske ikke flyttet", tidy.History[0].WhatText);
 
         _tidy.Change("en", 0);
         await tidy.OpenAsync(null);

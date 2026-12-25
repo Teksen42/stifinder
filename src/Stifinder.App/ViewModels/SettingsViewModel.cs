@@ -105,7 +105,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public string SentOnEnterText => "Dit spørgsmål, og navn, mappe, type og dato på de filer, der ligner mest."
         + (AiMaySeeExcerpts ? " Også korte uddrag af teksten i dem." : "");
 
-    public string NeverSentText => (AiMaySeeExcerpts ? "Hele filer." : "Teksten inde i filerne.") + " CPR-numre fjernes, før noget sendes.";
+    public string NeverSentText => (AiMaySeeExcerpts ? "Hele filer." : "Teksten inde i filerne.") + " Tal, der ligner CPR-numre, fjernes, før noget sendes.";
 
     // Index
 
@@ -177,7 +177,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrWhiteSpace(key))
         {
-            ShowKeyMessage("Indsæt nøglen først.", isBad: true);
+            ShowKeyMessage("Sæt nøglen ind først.", isBad: true);
             return;
         }
 
@@ -185,7 +185,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             _services.Keys.Save(key.Trim());
             LoadKey();
-            ShowKeyMessage("Nøglen er gemt og krypteret.", isBad: false);
+            ShowKeyMessage("Nøglen er gemt. Kun din egen bruger på computeren kan læse den.", isBad: false);
         }
         catch (FormatException e)
         {
@@ -195,7 +195,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             Log.ErrorKind("Gem nøgle", e);
-            ShowKeyMessage("Nøglen kunne ikke gemmes.", isBad: true);
+            ShowKeyMessage("Nøglen kunne ikke gemmes. Prøv igen om lidt.", isBad: true);
         }
     }
 
@@ -261,7 +261,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
     }
 
-    partial void OnShellMenuInstalledChanged(bool value) => Change("Højrekliksmenuen", () =>
+    partial void OnShellMenuInstalledChanged(bool value) => Change("Højreklikmenuen", () =>
     {
         if (value)
         {
@@ -301,7 +301,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             Log.ErrorKind("Prøv nøgle", e);
-            ShowKeyMessage("Kunne ikke få svar fra Claude.", isBad: true);
+            ShowKeyMessage("Claude svarede ikke. Se, om der er internet, og prøv igen.", isBad: true);
         }
         finally
         {
@@ -354,7 +354,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             Log.Error("Læs alt igen", e);
-            _host.Tell("Indekset kunne ikke bygges igen.");
+            _host.Tell("Filerne kunne ikke læses igen. De er ikke rørt. Prøv igen om lidt.");
         }
         finally
         {
@@ -400,7 +400,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Log.Error("Gem indstillinger", e);
-            _host.Tell("Indstillingen kunne ikke gemmes.");
+            _host.Tell("Indstillingen kunne ikke gemmes. Prøv igen om lidt.");
         }
     }
 
@@ -419,7 +419,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             Log.Error(what, e);
-            _host.Tell($"{what} kunne ikke ændres.");
+            _host.Tell($"{what} kunne ikke ændres. Prøv igen om lidt.");
             Load();
             return false;
         }
@@ -452,7 +452,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void UpdateClaude()
     {
         SendsToClaude = AiEnabled && HasKey;
-        NothingSentText = AiEnabled ? "Der er ingen nøgle. Der sendes ingenting." : "Claude er slået fra. Der sendes ingenting.";
+        NothingSentText = AiEnabled ? "Der er ingen nøgle, så der sendes ingenting." : "Claude er slået fra, så der sendes ingenting.";
     }
 
     private void ShowKeyMessage(string message, bool isBad)

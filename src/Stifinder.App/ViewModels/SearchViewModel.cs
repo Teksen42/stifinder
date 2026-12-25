@@ -91,6 +91,9 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     /// <summary>True when Enter would send the question to Claude, so the window can say so.</summary>
     public bool CanAskClaude => _assistant.IsReady && !IsThinking && !HasBest && _shownFor.Length > 0 && _answeredFor != _shownFor;
 
+    /// <summary>What a screen reader says about the field.</summary>
+    public string SpokenHelp => "Skriv, hvad du leder efter. Pil ned går til resultaterne." + (_assistant.IsReady ? " Enter spørger Claude." : "");
+
     [ObservableProperty]
     public partial SearchHitViewModel? Selected { get; set; }
 
@@ -322,7 +325,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             Log.Error("Spørgsmål", e);
             if (!token.IsCancellationRequested)
             {
-                Notice = "Claude kunne ikke svare. Her er det, Stifinder selv fandt.";
+                Notice = "Claude kunne ikke svare. Her er det, din egen computer fandt.";
                 IsUnsure = FitsBadly;
             }
         }
@@ -374,6 +377,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         FitsBadly = result.NothingFits && best is null && !IsEmptyHanded;
         IsUnsure &= FitsBadly;
         OnPropertyChanged(nameof(CanAskClaude));
+        OnPropertyChanged(nameof(SpokenHelp));
         HitsChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -394,6 +398,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         ShowAiHint = false;
         _shownFor = "";
         OnPropertyChanged(nameof(CanAskClaude));
+        OnPropertyChanged(nameof(SpokenHelp));
     }
 
     private void CancelAsking()

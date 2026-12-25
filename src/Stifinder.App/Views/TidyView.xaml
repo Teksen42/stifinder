@@ -38,13 +38,13 @@
                     <TextBlock Grid.Column="3" Style="{StaticResource Caption}" Text="{Binding CountText}" Margin="10,2,0,0" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="4" Style="{StaticResource Caption}" Text="Slået fra, til du selv vælger dem" Margin="10,2,0,0" VerticalAlignment="Center"
                                Visibility="{Binding IsRecycle, Converter={x:Static c:ShowWhen.Instance}}" />
-                    <ToggleButton Grid.Column="5" Style="{StaticResource IconButton}" Width="30" Height="30" MinHeight="30" FontSize="11" IsChecked="{Binding IsOpen}" Content="&#xE70D;"
-                                  AutomationProperties.Name="Vis eller skjul filerne" RenderTransformOrigin="0.5,0.5" />
+                    <ToggleButton Grid.Column="5" Style="{StaticResource IconButton}" Width="32" Height="32" FontSize="11" IsChecked="{Binding IsOpen}" Content="&#xE70D;"
+                                  AutomationProperties.Name="{Binding Name, StringFormat='Vis filerne i {0}'}" RenderTransformOrigin="0.5,0.5" />
                 </Grid>
             </Border>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:TidyItemViewModel}">
-            <CheckBox IsChecked="{Binding IsSelected}" Margin="24,0,20,0" Height="36" AutomationProperties.Name="{Binding Name}">
+            <CheckBox IsChecked="{Binding IsSelected}" Margin="24,0,20,0" Height="36" AutomationProperties.Name="{Binding}">
                 <Grid Margin="4,0,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -73,13 +73,13 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Style="{StaticResource Heading}" Text="{Binding FolderText, StringFormat='Ryd op i {0}'}" />
-                <TextBlock Style="{StaticResource Soft}" Margin="0,4,24,0" TextWrapping="Wrap" TextTrimming="None" Text="{Binding Summary}"
+                <TextBlock Style="{StaticResource Soft}" Margin="0,4,24,0" TextWrapping="Wrap" TextTrimming="None" Text="{Binding Summary}" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding Summary}"
                            Visibility="{Binding Summary, Converter={x:Static c:ShowWhen.Instance}}" />
-                <TextBlock Style="{StaticResource Soft}" Margin="0,4,24,0" TextWrapping="Wrap" TextTrimming="None" Text="{Binding Notice}"
+                <TextBlock Style="{StaticResource Soft}" Margin="0,4,24,0" TextWrapping="Wrap" TextTrimming="None" Text="{Binding Notice}" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding Notice}"
                            Visibility="{Binding Notice, Converter={x:Static c:ShowWhen.Instance}}" />
             </StackPanel>
             <CheckBox Grid.Column="1" Style="{StaticResource Switch}" Content="Med Claude" IsChecked="{Binding UseClaude}" IsEnabled="{Binding CanUseClaude}" VerticalAlignment="Top" Margin="0,3,0,0"
-                      ToolTip="Claude ser filernes navne, ikke hvad der står i dem" ToolTipService.ShowOnDisabled="True"
+                      ToolTip="Claude ser filernes navn, type, størrelse og dato, ikke hvad der står i dem" ToolTipService.ShowOnDisabled="True"
                       Visibility="{Binding HasOutcome, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
         </Grid>
 
@@ -88,7 +88,7 @@
 
         <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,60" Visibility="{Binding IsPlanning, Converter={x:Static c:ShowWhen.Instance}}" t:Enter.IsOn="True">
             <c:Trail Width="150" Height="26" IsWandering="{Binding IsPlanning}" />
-            <TextBlock Style="{StaticResource Soft}" Text="Kigger filerne igennem" Margin="0,14,0,0" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+            <TextBlock Style="{StaticResource Soft}" Text="Kigger filerne igennem" Margin="0,14,0,0" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding IsPlanning}" />
         </StackPanel>
 
         <!-- No plan on screen: the outcome, a refusal, the choice of folder, and what was done before -->
@@ -111,7 +111,7 @@
                         <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
                                      Visibility="{Binding HasOutcome, Converter={x:Static c:ShowWhen.Instance}}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding OutcomeText}" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding OutcomeText}" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding OutcomeText}" />
                                 <ItemsControl ItemsSource="{Binding Failures}" Focusable="False" Margin="0,8,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -129,20 +129,20 @@
                         <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
                                      Visibility="{Binding Refusal, Converter={x:Static c:ShowWhen.Instance}}">
                             <StackPanel>
-                                <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" TextTrimming="None" Text="{Binding Refusal}" AutomationProperties.LiveSetting="Polite" />
+                                <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" TextTrimming="None" Text="{Binding Refusal}" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding Refusal}" />
                                 <Button Style="{StaticResource GlassButton}" Content="Vis mappen" Command="{Binding ShowFolderCommand}" HorizontalAlignment="Left" Margin="0,14,0,0" />
                             </StackPanel>
                         </c:GlassCard>
 
                         <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
                                      Visibility="{Binding IsAlreadyTidy, Converter={x:Static c:ShowWhen.Instance}}">
-                            <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" Text="Her er der allerede ryddet op" />
+                            <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" Text="Her er der allerede ryddet op" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding IsAlreadyTidy}" />
                         </c:GlassCard>
 
                         <StackPanel Visibility="{Binding HasFolder, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}">
                             <Rectangle Height="26" Visibility="{Binding HasOutcome, Converter={x:Static c:ShowWhen.Instance}}" />
                             <TextBlock Style="{StaticResource Heading}" Text="Hvilken mappe skal der ryddes op i?" Margin="0,6,0,0" TextWrapping="Wrap" />
-                            <TextBlock Style="{StaticResource Soft}" Margin="0,4,0,20" TextWrapping="Wrap" TextTrimming="None" Text="Du får et forslag at se først, og alt kan fortrydes bagefter." />
+                            <TextBlock Style="{StaticResource Soft}" Margin="0,4,0,20" TextWrapping="Wrap" TextTrimming="None" Text="Du får et forslag at se først, og flyttede filer kan lægges tilbage bagefter." />
                             <ItemsControl ItemsSource="{Binding DataContext.Home.Folders, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False" AutomationProperties.Name="Mapper">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
@@ -181,7 +181,7 @@
                                             </StackPanel>
                                             <TextBlock Grid.Column="1" Style="{StaticResource Caption}" Text="{Binding WhenText}" VerticalAlignment="Center" Margin="12,0" />
                                             <Grid Grid.Column="2" Width="82">
-                                                <Button Style="{StaticResource GlassButton}" Content="Fortryd" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                <Button Style="{StaticResource GlassButton}" Content="Fortryd" AutomationProperties.Name="{Binding FolderText, StringFormat='Fortryd oprydningen i {0}'}" HorizontalAlignment="Right" VerticalAlignment="Center"
                                                         Command="{Binding DataContext.UndoEarlierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
                                                         Visibility="{Binding IsUndone, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
                                                 <TextBlock Style="{StaticResource Caption}" Text="Fortrudt" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
@@ -204,11 +204,11 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Ink3}" Text="Intet flyttes, før du trykker, og det kan fortrydes." VerticalAlignment="Center"
+                <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Ink3}" Text="Intet sker, før du trykker. Flyttede filer kan lægges tilbage bagefter." VerticalAlignment="Center"
                            Visibility="{Binding IsWorking, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Visibility="{Binding IsWorking, Converter={x:Static c:ShowWhen.Instance}}">
                     <c:Trail Width="180" Height="22" Waves="3" Value="{Binding Progress}" />
-                    <TextBlock Style="{StaticResource Soft}" Margin="14,0,0,0" Text="Flytter filerne" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Style="{StaticResource Soft}" Margin="14,0,0,0" Text="Flytter filerne" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding IsWorking}" />
                 </StackPanel>
                 <Button Grid.Column="1" Style="{StaticResource AccentButton}" Content="{Binding ButtonText}" Command="{Binding ExecuteCommand}" />
             </Grid>

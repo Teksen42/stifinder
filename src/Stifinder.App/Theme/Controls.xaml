@@ -59,6 +59,16 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- Around a button that is filled with the accent colour itself: a gap, or the ring would only make the button look larger. -->
+    <Style x:Key="FocusRingApart">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="-4" RadiusX="11" RadiusY="11" Stroke="{DynamicResource Accent}" StrokeThickness="2" SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style x:Key="FocusRingInside">
         <Setter Property="Control.Template">
             <Setter.Value>
@@ -152,6 +162,7 @@
 
     <Style x:Key="AccentButton" TargetType="ButtonBase" BasedOn="{StaticResource QuietButton}">
         <Setter Property="Foreground" Value="{DynamicResource AccentInk}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRingApart}" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="16,0" />
         <Setter Property="MinHeight" Value="34" />
@@ -267,7 +278,15 @@
     </Style>
 
     <!-- Text fields -->
+    <!-- WPF's own menu for a text field is in English on a Danish computer. -->
+    <ContextMenu x:Key="TextMenu">
+        <MenuItem Header="Klip" Command="ApplicationCommands.Cut" InputGestureText="Ctrl+X" />
+        <MenuItem Header="Kopiér" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C" />
+        <MenuItem Header="Sæt ind" Command="ApplicationCommands.Paste" InputGestureText="Ctrl+V" />
+        <MenuItem Header="Markér alt" Command="ApplicationCommands.SelectAll" InputGestureText="Ctrl+A" />
+    </ContextMenu>
     <Style x:Key="PlainTextBox" TargetType="TextBoxBase">
+        <Setter Property="ContextMenu" Value="{StaticResource TextMenu}" />
         <Setter Property="FontFamily" Value="{StaticResource TextFont}" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Foreground" Value="{DynamicResource Ink}" />
@@ -303,7 +322,7 @@
     </Style>
     <ControlTemplate x:Key="FieldTemplate" TargetType="Control">
         <Grid>
-            <Border x:Name="Root" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource FieldEdge}" BorderThickness="1" CornerRadius="8">
+            <Border x:Name="Root" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource InputEdge}" BorderThickness="1" CornerRadius="8">
                 <ScrollViewer x:Name="PART_ContentHost" Focusable="False" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"
                               Template="{StaticResource BareScrollViewer}" />
             </Border>
@@ -315,6 +334,7 @@
         </ControlTemplate.Triggers>
     </ControlTemplate>
     <Style TargetType="PasswordBox" BasedOn="{StaticResource FieldBox}">
+        <Setter Property="ContextMenu" Value="{StaticResource TextMenu}" />
         <Setter Property="CaretBrush" Value="{DynamicResource Accent}" />
         <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
         <Setter Property="Template" Value="{StaticResource FieldTemplate}" />
@@ -546,12 +566,13 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ComboBoxItem">
-                    <Border x:Name="Root" CornerRadius="6" Padding="10,7" Margin="4,1" Background="Transparent">
+                    <Border x:Name="Root" CornerRadius="6" Padding="9,6" Margin="4,1" Background="Transparent" BorderThickness="1">
                         <ContentPresenter />
                     </Border>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource Hover}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource PickedEdge}" />
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource Accent}" />
@@ -574,7 +595,7 @@
                         <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
                             <ToggleButton.Template>
                                 <ControlTemplate TargetType="ToggleButton">
-                                    <Border x:Name="Root" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource FieldEdge}" BorderThickness="1" CornerRadius="8">
+                                    <Border x:Name="Root" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource InputEdge}" BorderThickness="1" CornerRadius="8">
                                         <TextBlock Style="{DynamicResource Glyph}" FontSize="11" Text="&#xE70D;" HorizontalAlignment="Right" Margin="0,0,12,0" />
                                     </Border>
                                     <ControlTemplate.Triggers>
@@ -611,7 +632,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ContextMenu">
-                    <Grid Margin="14,6,14,18" t:Enter.IsOn="True">
+                    <Grid Margin="14,6,14,18" t:Enter.IsOn="True" LayoutTransform="{DynamicResource TextScale}">
                         <Border CornerRadius="12" Background="{DynamicResource PopFill}">
                             <Border.Effect>
                                 <DropShadowEffect BlurRadius="18" ShadowDepth="5" Direction="270" Color="{DynamicResource ShadowColor}" Opacity="{DynamicResource ShadowOpacity}" />
@@ -643,7 +664,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
-                    <Border x:Name="Root" CornerRadius="7" Background="Transparent" Margin="5,0" Padding="10,0" MinHeight="32" MinWidth="230">
+                    <Border x:Name="Root" CornerRadius="7" Background="Transparent" BorderThickness="1" Margin="5,0" Padding="9,0" MinHeight="32" MinWidth="230">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="28" />
@@ -660,6 +681,7 @@
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Root" Property="Background" Value="{DynamicResource Selected}" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource PickedEdge}" />
                         </Trigger>
                         <Trigger Property="IsChecked" Value="True">
                             <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
@@ -683,7 +705,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="ToolTip">
-                    <Border CornerRadius="7" Background="{DynamicResource PopFill}" BorderBrush="{DynamicResource PopEdge}" BorderThickness="1" Padding="9,5">
+                    <Border CornerRadius="7" Background="{DynamicResource PopFill}" BorderBrush="{DynamicResource PopEdge}" BorderThickness="1" Padding="9,5" LayoutTransform="{DynamicResource TextScale}">
                         <ContentPresenter>
                             <ContentPresenter.Resources>
                                 <Style TargetType="TextBlock">

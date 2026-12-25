@@ -184,7 +184,7 @@ public sealed class DesktopFilesTests : IDisposable
     [InlineData(0x80270022, "Windows giver ikke lov til at ændre \"a.txt\". Den er beskyttet, eller noget i den er åbent i et andet program.")]
     [InlineData(0x80270032, "Der er ikke plads på drevet.")]
     [InlineData(0x8027001E, "Stien til \"a.txt\" er for lang for Windows.")]
-    [InlineData(0x80270020, "\"a.txt\": noget andet")] // Ends in 32 like "open", and is about something else.
+    [InlineData(0x80270020, "Windows meldte en fejl ved \"a.txt\". Se, om alt ligger, som det skal, og prøv igen.")] // Ends in 32 like "open", and is about something else.
     public void The_numbers_of_windows_own_copying_are_understood(uint code, string expected)
     {
         var error = new IOException("noget andet", unchecked((int)code));

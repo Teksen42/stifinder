@@ -205,7 +205,7 @@ public sealed class FolderViewModelTests
         using var setup = new DemoSetup();
         var folder = setup.Main.Folder;
         await folder.OpenAsync(DemoSetup.User + @"\Findes ikke");
-        Assert.Equal("Mappen findes ikke længere.", folder.Error);
+        Assert.Equal("Mappen findes ikke længere. Den er måske flyttet eller har fået et andet navn.", folder.Error);
         Assert.Empty(folder.Items);
 
         setup.World.CreateFolder(DemoSetup.User, "Findes ikke");

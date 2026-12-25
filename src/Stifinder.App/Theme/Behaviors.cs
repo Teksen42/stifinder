@@ -1,5 +1,9 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Stifinder.App.Theme;
 
@@ -40,6 +44,47 @@ internal static class Slide
         else
         {
             move.X = x;
+        }
+    }
+}
+
+/// <summary>
+/// Lets a screen reader say what has changed. WPF keeps AutomationProperties.LiveSetting to itself until somebody raises
+/// the event, so an element with a LiveSetting also has Spoken.On, bound to what the text comes from.
+/// </summary>
+internal static class Spoken
+{
+    public static readonly DependencyProperty OnProperty = DependencyProperty.RegisterAttached(
+        "On", typeof(object), typeof(Spoken), new PropertyMetadata(null, OnChanged));
+
+    public static object? GetOn(DependencyObject element) => element.GetValue(OnProperty);
+
+    public static void SetOn(DependencyObject element, object? value) => element.SetValue(OnProperty, value);
+
+    /// <summary>Says a text at once, such as the hit the arrows stand on while the keyboard is still in the search field.</summary>
+    public static void Say(UIElement from, string text)
+    {
+        if (AutomationPeer.ListenerExists(AutomationEvents.Notification))
+        {
+            UIElementAutomationPeer.CreatePeerForElement(from)?.RaiseNotificationEvent(
+                AutomationNotificationKind.ActionCompleted, AutomationNotificationProcessing.MostRecent, text, "Stifinder");
+        }
+    }
+
+    private static void OnChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBlock text && AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        {
+            // Later, when the text itself has changed too and the element is shown.
+            text.Dispatcher.InvokeAsync(
+                () =>
+                {
+                    if (text.IsVisible && text.Text.Length > 0)
+                    {
+                        UIElementAutomationPeer.CreatePeerForElement(text)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+                    }
+                },
+                DispatcherPriority.Background);
         }
     }
 }

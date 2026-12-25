@@ -17,10 +17,22 @@ internal sealed partial record FolderSort(SortColumn Column, bool Descending) : 
 {
     public static FolderSort Default { get; } = new(SortColumn.Name, false);
 
+    // What a screen reader says about each heading. The arrow shows the same.
+
+    public string NameStatus => StatusOf(SortColumn.Name);
+
+    public string ModifiedStatus => StatusOf(SortColumn.Modified);
+
+    public string TypeStatus => StatusOf(SortColumn.Type);
+
+    public string SizeStatus => StatusOf(SortColumn.Size);
+
     /// <summary>The next sorting after a click on a header. Time and size start with the newest and the largest.</summary>
     public FolderSort Click(SortColumn column) => column == Column
         ? this with { Descending = !Descending }
         : new(column, Descending: column is SortColumn.Modified or SortColumn.Size);
+
+    private string StatusOf(SortColumn column) => column != Column ? "" : Descending ? "Sorteret faldende" : "Sorteret stigende";
 
     public int Compare(FolderItem? x, FolderItem? y)
     {

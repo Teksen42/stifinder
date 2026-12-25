@@ -163,7 +163,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
         var files = Selection.Where(item => !item.IsFolder).ToList();
         if (files.Count > 10)
         {
-            _host.Tell($"{Danish.Files(files.Count)} er for mange at åbne på én gang.");
+            _host.Tell($"{Danish.Files(files.Count)} er for mange at åbne på én gang. Vælg færre.");
             return;
         }
 
@@ -377,9 +377,9 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
         StatusText = "";
         Error = e switch
         {
-            DirectoryNotFoundException => "Mappen findes ikke længere.",
-            UnauthorizedAccessException => "Du har ikke adgang til mappen.",
-            _ => "Mappen kunne ikke åbnes.",
+            DirectoryNotFoundException => "Mappen findes ikke længere. Den er måske flyttet eller har fået et andet navn.",
+            UnauthorizedAccessException => "Windows giver dig ikke adgang til mappen.",
+            _ => "Mappen kunne ikke åbnes lige nu. Filerne i den er ikke rørt.",
         };
     }
 

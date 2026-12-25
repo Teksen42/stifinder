@@ -22,7 +22,7 @@ internal static class Browser
         }
         catch (Win32Exception e)
         {
-            throw new IOException("Browseren kunne ikke åbnes.", e);
+            throw new IOException("Browseren kunne ikke åbnes. Prøv igen om lidt.", e);
         }
     }
 }

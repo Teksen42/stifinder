@@ -12,6 +12,7 @@
     <SolidColorBrush x:Key="CardEdge" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="FieldFill" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
     <SolidColorBrush x:Key="FieldEdge" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
+    <SolidColorBrush x:Key="InputEdge" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Ink" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Ink2" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Ink3" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
@@ -19,11 +20,13 @@
     <SolidColorBrush x:Key="AccentEdge" Color="{DynamicResource {x:Static SystemColors.HotTrackColorKey}}" />
     <SolidColorBrush x:Key="AccentHover" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="AccentInk" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
-    <SolidColorBrush x:Key="AccentSoft" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
-    <SolidColorBrush x:Key="Hover" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
-    <SolidColorBrush x:Key="Pressed" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
-    <SolidColorBrush x:Key="Selected" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
-    <SolidColorBrush x:Key="SelectedSoft" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
+    <!-- What is chosen or pointed at gets a thin layer of the colour Windows marks things with. The text on it stays easy to read. -->
+    <SolidColorBrush x:Key="AccentSoft" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" Opacity="0.25" />
+    <SolidColorBrush x:Key="Hover" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" Opacity="0.15" />
+    <SolidColorBrush x:Key="Pressed" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" Opacity="0.35" />
+    <SolidColorBrush x:Key="Selected" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" Opacity="0.25" />
+    <SolidColorBrush x:Key="SelectedSoft" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" Opacity="0.15" />
+    <SolidColorBrush x:Key="PickedEdge" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Line" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Danger" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="Contour" Color="{DynamicResource {x:Static SystemColors.WindowColorKey}}" />
