@@ -63,7 +63,7 @@ public sealed class CprNeverReachesTheIndexTests(CprNeverReachesTheIndexTests.In
                 CprFiles.Make(_box.Root, name);
             }
 
-            await using (var index = await Indexing.RunAsync(_box))
+            await using (var index = await IndexRun.CompleteAsync(_box))
             {
                 var names = index.Snapshot().ToDictionary(file => file.Id, file => file.Name);
                 foreach (var file in index.Snapshot().Where(file => !file.IsFolder))
@@ -108,7 +108,7 @@ public sealed class CprInUnusualPlacesTests : IDisposable
         }
 
         _box.Write("lang.txt", text.ToString());
-        await using var index = await Indexing.RunAsync(_box);
+        await using var index = await IndexRun.CompleteAsync(_box);
 
         Assert.Equal("", CprCases.Digits(index.GetText(index.Find(_box.In("lang.txt"))!.Id) ?? ""));
         Assert.Empty(RawData.Find(_box.Data, CprCases.Spellings(CprFiles.Number)));
@@ -118,12 +118,12 @@ public sealed class CprInUnusualPlacesTests : IDisposable
     public async Task A_number_that_is_written_later_is_masked_too()
     {
         var file = _box.Write("dagbog.txt", CprFiles.Control);
-        await using var index = await Indexing.RunAsync(_box);
+        await using var index = await IndexRun.CompleteAsync(_box);
 
         File.WriteAllText(file, $"{CprFiles.Control} rettet til {CprFiles.Number}");
         File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1));
         await index.RescanAsync(TestContext.Current.CancellationToken);
-        await Indexing.WaitAsync(index);
+        await IndexRun.WaitAsync(index);
 
         Assert.Contains("rettet", index.GetText(index.Find(file)!.Id), StringComparison.Ordinal);
         Assert.Empty(RawData.Find(_box.Data, CprCases.Spellings(CprFiles.Number)));
@@ -133,7 +133,7 @@ public sealed class CprInUnusualPlacesTests : IDisposable
     public async Task A_number_in_a_picture_is_masked()
     {
         Pictures.WithText(_box.In("scanning.png"), "Kontrolord", "CPR 010203-1234");
-        await using var index = await Indexing.RunAsync(_box, readImages: true);
+        await using var index = await IndexRun.CompleteAsync(_box, readImages: true);
         var text = index.GetText(index.Find(_box.In("scanning.png"))!.Id);
 
         Assert.SkipWhen(text is null || !text.Contains(CprFiles.Control, StringComparison.OrdinalIgnoreCase), "Windows could not read the picture here, so there is nothing to check.");
@@ -144,7 +144,7 @@ public sealed class CprInUnusualPlacesTests : IDisposable
     public async Task A_number_in_a_file_name_is_not_in_the_index()
     {
         _box.Write($"Lønseddel {CprFiles.Number}.txt", CprFiles.Control);
-        await using (await Indexing.RunAsync(_box))
+        await using (await IndexRun.CompleteAsync(_box))
         {
         }
 
@@ -157,7 +157,7 @@ public sealed class CprInUnusualPlacesTests : IDisposable
     public async Task A_file_with_a_number_is_still_indexed()
     {
         _box.Write("brev.txt", $"{CprFiles.Control} {CprFiles.Number}");
-        await using var index = await Indexing.RunAsync(_box);
+        await using var index = await IndexRun.CompleteAsync(_box);
 
         Assert.Equal(ContentState.Indexed, index.Find(_box.In("brev.txt"))!.Content);
     }

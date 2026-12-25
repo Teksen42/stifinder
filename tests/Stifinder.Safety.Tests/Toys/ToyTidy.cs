@@ -82,6 +82,11 @@ internal sealed partial class ToyTidy(AppPaths paths, IFileOperations files, IAs
 
                 if (item.Action == TidyAction.Recycle)
                 {
+                    if ((File.GetAttributes(LongPath.Of(item.SourcePath)) & FileAttributes.Offline) != 0)
+                    {
+                        throw new IOException("Filen ligger kun i skyen og ville blive slettet helt.");
+                    }
+
                     files.Recycle(item.SourcePath);
                     Append(id, new Line("bin", item.SourcePath, "", DateTime.UtcNow));
                     recycled++;

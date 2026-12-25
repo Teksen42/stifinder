@@ -21,7 +21,7 @@ public sealed record IndexReport(IReadOnlyList<IndexedFile> Files, long PeakMega
     public IndexedFile? Named(string name) => Files.FirstOrDefault(file => string.Equals(file.Name, name, StringComparison.Ordinal));
 }
 
-public sealed record IndexedFile(string Name, ContentState State, string? Text);
+public sealed record IndexedFile(string Name, long Size, ContentState State, string? Text);
 
 /// <summary>Jobs that run in a process of their own.</summary>
 public static class Child
@@ -75,7 +75,7 @@ public static class Child
             files =
             [
                 .. index.Snapshot().Where(entry => !entry.IsFolder).Select(entry =>
-                    new IndexedFile(entry.Name, entry.Content, index.GetText(entry.Id) is { } text ? text[..Math.Min(text.Length, TextLimit)] : null)),
+                    new IndexedFile(entry.Name, entry.Size, entry.Content, index.GetText(entry.Id) is { } text ? text[..Math.Min(text.Length, TextLimit)] : null)),
             ];
         }
 

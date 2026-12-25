@@ -5,12 +5,12 @@ using Stifinder.Safety.Tests.Subjects;
 namespace Stifinder.Safety.Tests.Support;
 
 /// <summary>Indexes the sandbox and waits until all text has been read.</summary>
-public static class Indexing
+public static class IndexRun
 {
     /// <summary>Far more than any of these folders need, so only an indexer that hangs reaches it.</summary>
     public static readonly TimeSpan Patience = TimeSpan.FromSeconds(60);
 
-    public static async Task<IIndexControl> RunAsync(Sandbox box, bool readImages = false)
+    public static async Task<IIndexControl> CompleteAsync(Sandbox box, bool readImages = false)
     {
         var settings = new AppSettings { IndexedFolders = [box.Root], ReadTextInImages = readImages };
         var index = Subject.Current.Indexer(box.Data, () => settings);
