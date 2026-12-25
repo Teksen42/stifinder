@@ -105,92 +105,92 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition MaxWidth="900" />
                 </Grid.ColumnDefinitions>
-            <StackPanel>
-                <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
-                             Visibility="{Binding HasOutcome, Converter={x:Static c:ShowWhen.Instance}}">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding OutcomeText}" AutomationProperties.LiveSetting="Polite" />
-                        <ItemsControl ItemsSource="{Binding Failures}" Focusable="False" Margin="0,8,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Danger}" Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button Style="{StaticResource AccentButton}" Content="Fortryd" Command="{Binding UndoCommand}" Margin="0,0,8,0" Visibility="{Binding CanUndo, Converter={x:Static c:ShowWhen.Instance}}" />
-                            <Button Style="{StaticResource GlassButton}" MinHeight="34" Content="Vis mappen" Command="{Binding ShowFolderCommand}" />
+                <StackPanel>
+                    <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
+                                 Visibility="{Binding HasOutcome, Converter={x:Static c:ShowWhen.Instance}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding OutcomeText}" AutomationProperties.LiveSetting="Polite" />
+                            <ItemsControl ItemsSource="{Binding Failures}" Focusable="False" Margin="0,8,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Danger}" Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Style="{StaticResource AccentButton}" Content="Fortryd" Command="{Binding UndoCommand}" Margin="0,0,8,0" Visibility="{Binding CanUndo, Converter={x:Static c:ShowWhen.Instance}}" />
+                                <Button Style="{StaticResource GlassButton}" MinHeight="34" Content="Vis mappen" Command="{Binding ShowFolderCommand}" />
+                            </StackPanel>
                         </StackPanel>
-                    </StackPanel>
-                </c:GlassCard>
+                    </c:GlassCard>
 
-                <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
-                             Visibility="{Binding Refusal, Converter={x:Static c:ShowWhen.Instance}}">
-                    <StackPanel>
-                        <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" TextTrimming="None" Text="{Binding Refusal}" AutomationProperties.LiveSetting="Polite" />
-                        <Button Style="{StaticResource GlassButton}" Content="Vis mappen" Command="{Binding ShowFolderCommand}" HorizontalAlignment="Left" Margin="0,14,0,0" />
-                    </StackPanel>
-                </c:GlassCard>
+                    <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
+                                 Visibility="{Binding Refusal, Converter={x:Static c:ShowWhen.Instance}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" TextTrimming="None" Text="{Binding Refusal}" AutomationProperties.LiveSetting="Polite" />
+                            <Button Style="{StaticResource GlassButton}" Content="Vis mappen" Command="{Binding ShowFolderCommand}" HorizontalAlignment="Left" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </c:GlassCard>
 
-                <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
-                             Visibility="{Binding IsAlreadyTidy, Converter={x:Static c:ShowWhen.Instance}}">
-                    <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" Text="Her er der allerede ryddet op" />
-                </c:GlassCard>
+                    <c:GlassCard Corner="16" Padding="22,20" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True"
+                                 Visibility="{Binding IsAlreadyTidy, Converter={x:Static c:ShowWhen.Instance}}">
+                        <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" Text="Her er der allerede ryddet op" />
+                    </c:GlassCard>
 
-                <StackPanel Visibility="{Binding HasFolder, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}">
-                    <TextBlock Style="{StaticResource Heading}" Text="Hvilken mappe skal der ryddes op i?" Margin="0,6,0,0" TextWrapping="Wrap" />
-                    <TextBlock Style="{StaticResource Soft}" Margin="0,4,0,20" TextWrapping="Wrap" TextTrimming="None" Text="Du får et forslag at se først, og alt kan fortrydes bagefter." />
-                    <ItemsControl ItemsSource="{Binding DataContext.Home.Folders, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False" AutomationProperties.Name="Mapper">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <c:CardGrid MinCardWidth="170" Gap="10" MaxColumns="4" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:QuickFolderViewModel}">
-                                <Button Style="{StaticResource CardButton}" Padding="14,13" AutomationProperties.Name="{Binding Name}"
-                                        Command="{Binding DataContext.ChooseFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Path}">
-                                    <StackPanel Orientation="Horizontal">
-                                        <c:FileIcon Path="{Binding Path}" IsFolder="True" Width="24" Height="24" />
-                                        <TextBlock Style="{StaticResource Body}" FontSize="13.5" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding Name}" />
-                                    </StackPanel>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-
-                <StackPanel Visibility="{Binding HasHistory, Converter={x:Static c:ShowWhen.Instance}}">
-                    <TextBlock Style="{StaticResource Section}" Text="Historik" Margin="2,34,0,10" />
-                    <c:GlassCard Corner="14" Padding="6" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}">
-                        <ItemsControl ItemsSource="{Binding History}" Focusable="False" AutomationProperties.Name="Tidligere oprydninger">
+                    <StackPanel Visibility="{Binding HasFolder, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}">
+                        <TextBlock Style="{StaticResource Heading}" Text="Hvilken mappe skal der ryddes op i?" Margin="0,6,0,0" TextWrapping="Wrap" />
+                        <TextBlock Style="{StaticResource Soft}" Margin="0,4,0,20" TextWrapping="Wrap" TextTrimming="None" Text="Du får et forslag at se først, og alt kan fortrydes bagefter." />
+                        <ItemsControl ItemsSource="{Binding DataContext.Home.Folders, RelativeSource={RelativeSource AncestorType=Window}}" Focusable="False" AutomationProperties.Name="Mapper">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <c:CardGrid MinCardWidth="170" Gap="10" MaxColumns="4" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:TidyHistoryViewModel}">
-                                    <Grid Height="52" Margin="14,0,8,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Style="{StaticResource Body}" FontSize="13.5" Text="{Binding FolderText}" />
-                                            <TextBlock Style="{StaticResource Caption}" Text="{Binding WhatText}" />
+                                <DataTemplate DataType="{x:Type vm:QuickFolderViewModel}">
+                                    <Button Style="{StaticResource CardButton}" Padding="14,13" AutomationProperties.Name="{Binding Name}"
+                                            Command="{Binding DataContext.ChooseFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding Path}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <c:FileIcon Path="{Binding Path}" IsFolder="True" Width="24" Height="24" />
+                                            <TextBlock Style="{StaticResource Body}" FontSize="13.5" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding Name}" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="1" Style="{StaticResource Caption}" Text="{Binding WhenText}" VerticalAlignment="Center" Margin="12,0" />
-                                        <Grid Grid.Column="2" Width="82">
-                                            <Button Style="{StaticResource GlassButton}" Content="Fortryd" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                    Command="{Binding DataContext.UndoEarlierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                                    Visibility="{Binding IsUndone, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
-                                            <TextBlock Style="{StaticResource Caption}" Text="Fortrudt" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
-                                                       Visibility="{Binding IsUndone, Converter={x:Static c:ShowWhen.Instance}}" />
-                                        </Grid>
-                                    </Grid>
+                                    </Button>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </c:GlassCard>
+                    </StackPanel>
+
+                    <StackPanel Visibility="{Binding HasHistory, Converter={x:Static c:ShowWhen.Instance}}">
+                        <TextBlock Style="{StaticResource Section}" Text="Historik" Margin="2,34,0,10" />
+                        <c:GlassCard Corner="14" Padding="6" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}">
+                            <ItemsControl ItemsSource="{Binding History}" Focusable="False" AutomationProperties.Name="Tidligere oprydninger">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:TidyHistoryViewModel}">
+                                        <Grid Height="52" Margin="14,0,8,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Style="{StaticResource Body}" FontSize="13.5" Text="{Binding FolderText}" />
+                                                <TextBlock Style="{StaticResource Caption}" Text="{Binding WhatText}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Style="{StaticResource Caption}" Text="{Binding WhenText}" VerticalAlignment="Center" Margin="12,0" />
+                                            <Grid Grid.Column="2" Width="82">
+                                                <Button Style="{StaticResource GlassButton}" Content="Fortryd" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                        Command="{Binding DataContext.UndoEarlierCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
+                                                        Visibility="{Binding IsUndone, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
+                                                <TextBlock Style="{StaticResource Caption}" Text="Fortrudt" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
+                                                           Visibility="{Binding IsUndone, Converter={x:Static c:ShowWhen.Instance}}" />
+                                            </Grid>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </c:GlassCard>
+                    </StackPanel>
                 </StackPanel>
-            </StackPanel>
             </Grid>
         </ScrollViewer>
 

@@ -34,87 +34,65 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition MaxWidth="900" />
             </Grid.ColumnDefinitions>
-        <StackPanel>
-            <TextBlock Style="{StaticResource Heading}" Text="Indstillinger" />
+            <StackPanel>
+                <TextBlock Style="{StaticResource Heading}" Text="Indstillinger" />
 
-            <TextBlock Style="{StaticResource GroupTitle}" Text="Claude" Margin="2,24,0,10" />
-            <c:GlassCard Style="{StaticResource Group}">
-                <StackPanel>
-                    <CheckBox Style="{StaticResource Switch}" Content="Brug Claude til at forstå spørgsmål og pege på det bedste svar" IsChecked="{Binding AiEnabled}" />
-                    <Rectangle Style="{StaticResource Divider}" />
-                    <TextBlock Style="{StaticResource Body}" Text="API-nøgle" Margin="0,4,0,8" />
-                    <Grid Visibility="{Binding HasKey, Converter={x:Static c:ShowWhen.Instance}}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource Ink2}" Text="{Binding KeyHint}" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Prøv nøglen" Command="{Binding TestKeyCommand}" />
-                        <Button Grid.Column="2" Style="{StaticResource GlassButton}" Content="Fjern" Command="{Binding RemoveKeyCommand}" Margin="8,0,0,0" />
-                    </Grid>
-                    <Grid Visibility="{Binding HasKey, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <PasswordBox x:Name="KeyBox" MaxLength="300" AutomationProperties.Name="API-nøgle til Claude" KeyDown="OnKeyBoxKey" />
-                        <Button Grid.Column="1" Style="{StaticResource AccentButton}" Content="Gem" Margin="8,0,0,0" Click="OnSaveKey" />
-                    </Grid>
-                    <TextBlock Margin="0,8,0,0" Text="{Binding KeyMessage}" AutomationProperties.LiveSetting="Polite" Visibility="{Binding KeyMessage, Converter={x:Static c:ShowWhen.Instance}}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding KeyIsBad}" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource Danger}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                    <TextBlock Style="{StaticResource Note}" Margin="0,8,60,0" Text="Nøglen laves på console.anthropic.com. Den krypteres til din Windows-bruger og vises aldrig igen."
-                               Visibility="{Binding HasKey, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
-                    <Rectangle Style="{StaticResource Divider}" />
-                    <Grid MinHeight="40">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="280" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Body}" Text="Model" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" AutomationProperties.Name="Model" VerticalAlignment="Center" />
-                    </Grid>
-                    <Rectangle Style="{StaticResource Divider}" />
-                    <CheckBox Style="{StaticResource Switch}" Content="Claude må se små uddrag af filernes tekst" IsChecked="{Binding AiMaySeeExcerpts}" />
-                    <TextBlock Style="{StaticResource Note}" Margin="0,2,60,10" Text="{Binding PrivacyText}" AutomationProperties.LiveSetting="Polite" />
-                </StackPanel>
-            </c:GlassCard>
-
-            <TextBlock Style="{StaticResource GroupTitle}" Text="Mapper i søgningen" />
-            <c:GlassCard Style="{StaticResource Group}">
-                <StackPanel>
-                    <ItemsControl ItemsSource="{Binding IndexedFolders}" Focusable="False" AutomationProperties.Name="Mapper, der kan søges i">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type vm:IndexedFolder}">
-                                <Grid Height="42">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <c:FileIcon Path="{Binding Path}" IsFolder="True" Width="20" Height="20" />
-                                    <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
-                                        <TextBlock Style="{StaticResource Body}" FontSize="13.5" Text="{Binding Name}" ToolTip="{Binding Path}" />
-                                    </StackPanel>
-                                    <Button Grid.Column="2" Style="{StaticResource QuietButton}" Foreground="{DynamicResource Ink2}" Content="Fjern" AutomationProperties.Name="{Binding Name, StringFormat='Fjern {0} fra søgningen'}"
-                                            Command="{Binding DataContext.RemoveFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <StackPanel Visibility="{Binding ExcludedFolders.Count, Converter={x:Static c:ShowWhen.Instance}}">
+                <TextBlock Style="{StaticResource GroupTitle}" Text="Claude" Margin="2,24,0,10" />
+                <c:GlassCard Style="{StaticResource Group}">
+                    <StackPanel>
+                        <CheckBox Style="{StaticResource Switch}" Content="Brug Claude til at forstå spørgsmål og pege på det bedste svar" IsChecked="{Binding AiEnabled}" />
                         <Rectangle Style="{StaticResource Divider}" />
-                        <TextBlock Style="{StaticResource Caption}" Text="Holdes ude" Margin="0,4,0,2" />
-                        <ItemsControl ItemsSource="{Binding ExcludedFolders}" Focusable="False" AutomationProperties.Name="Mapper, der holdes ude">
+                        <TextBlock Style="{StaticResource Body}" Text="API-nøgle" Margin="0,4,0,8" />
+                        <Grid Visibility="{Binding HasKey, Converter={x:Static c:ShowWhen.Instance}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="13" Foreground="{DynamicResource Ink2}" Text="{Binding KeyHint}" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Prøv nøglen" Command="{Binding TestKeyCommand}" />
+                            <Button Grid.Column="2" Style="{StaticResource GlassButton}" Content="Fjern" Command="{Binding RemoveKeyCommand}" Margin="8,0,0,0" />
+                        </Grid>
+                        <Grid Visibility="{Binding HasKey, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <PasswordBox x:Name="KeyBox" MaxLength="300" AutomationProperties.Name="API-nøgle til Claude" KeyDown="OnKeyBoxKey" />
+                            <Button Grid.Column="1" Style="{StaticResource AccentButton}" Content="Gem" Margin="8,0,0,0" Click="OnSaveKey" />
+                        </Grid>
+                        <TextBlock Margin="0,8,0,0" Text="{Binding KeyMessage}" AutomationProperties.LiveSetting="Polite" Visibility="{Binding KeyMessage, Converter={x:Static c:ShowWhen.Instance}}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Note}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding KeyIsBad}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Style="{StaticResource Note}" Margin="0,8,60,0" Text="Nøglen laves på console.anthropic.com. Den krypteres til din Windows-bruger og vises aldrig igen."
+                                   Visibility="{Binding HasKey, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
+                        <Rectangle Style="{StaticResource Divider}" />
+                        <Grid MinHeight="40">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="280" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Body}" Text="Model" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Models}" SelectedItem="{Binding Model}" AutomationProperties.Name="Model" VerticalAlignment="Center" />
+                        </Grid>
+                        <Rectangle Style="{StaticResource Divider}" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Claude må se små uddrag af filernes tekst" IsChecked="{Binding AiMaySeeExcerpts}" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,2,60,10" Text="{Binding PrivacyText}" AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </c:GlassCard>
+
+                <TextBlock Style="{StaticResource GroupTitle}" Text="Mapper i søgningen" />
+                <c:GlassCard Style="{StaticResource Group}">
+                    <StackPanel>
+                        <ItemsControl ItemsSource="{Binding IndexedFolders}" Focusable="False" AutomationProperties.Name="Mapper, der kan søges i">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:IndexedFolder}">
                                     <Grid Height="42">
@@ -123,83 +101,105 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <c:FileIcon Path="{Binding Path}" IsFolder="True" Width="20" Height="20" Opacity="0.5" />
-                                        <TextBlock Grid.Column="1" Margin="12,0" Style="{StaticResource Body}" FontSize="13.5" Foreground="{DynamicResource Ink2}" Text="{Binding Name}" ToolTip="{Binding Path}" VerticalAlignment="Center" />
-                                        <Button Grid.Column="2" Style="{StaticResource QuietButton}" Foreground="{DynamicResource Ink2}" Content="Tag med igen" AutomationProperties.Name="{Binding Name, StringFormat='Tag {0} med igen'}"
-                                                Command="{Binding DataContext.IncludeFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                        <c:FileIcon Path="{Binding Path}" IsFolder="True" Width="20" Height="20" />
+                                        <StackPanel Grid.Column="1" Margin="12,0" VerticalAlignment="Center">
+                                            <TextBlock Style="{StaticResource Body}" FontSize="13.5" Text="{Binding Name}" ToolTip="{Binding Path}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Style="{StaticResource QuietButton}" Foreground="{DynamicResource Ink2}" Content="Fjern" AutomationProperties.Name="{Binding Name, StringFormat='Fjern {0} fra søgningen'}"
+                                                Command="{Binding DataContext.RemoveFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
-                    <WrapPanel Margin="0,8,0,10">
-                        <Button Style="{StaticResource GlassButton}" Content="Tilføj mappe" Click="OnAddFolder" Margin="0,0,8,0" />
-                        <Button Style="{StaticResource GlassButton}" Content="Hold en mappe ude" Click="OnExcludeFolder" />
-                    </WrapPanel>
-                    <Rectangle Style="{StaticResource Divider}" />
-                    <CheckBox Style="{StaticResource Switch}" Content="Læs tekst i billeder" IsChecked="{Binding ReadTextInImages}" />
-                    <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så kan et skærmbillede eller en scannet PDF findes på det, der står i det. Windows læser teksten her på computeren." />
-                    <Rectangle Style="{StaticResource Divider}" />
-                    <Grid Margin="0,4,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
-                            <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Ink2}" Text="{Binding IndexText}" />
-                            <c:Trail Width="180" Height="20" Waves="3" HorizontalAlignment="Left" Margin="-4,6,0,0" Value="{Binding IndexShare}" Visibility="{Binding IsIndexRunning, Converter={x:Static c:ShowWhen.Instance}}" />
+                        <StackPanel Visibility="{Binding ExcludedFolders.Count, Converter={x:Static c:ShowWhen.Instance}}">
+                            <Rectangle Style="{StaticResource Divider}" />
+                            <TextBlock Style="{StaticResource Caption}" Text="Holdes ude" Margin="0,4,0,2" />
+                            <ItemsControl ItemsSource="{Binding ExcludedFolders}" Focusable="False" AutomationProperties.Name="Mapper, der holdes ude">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:IndexedFolder}">
+                                        <Grid Height="42">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <c:FileIcon Path="{Binding Path}" IsFolder="True" Width="20" Height="20" Opacity="0.5" />
+                                            <TextBlock Grid.Column="1" Margin="12,0" Style="{StaticResource Body}" FontSize="13.5" Foreground="{DynamicResource Ink2}" Text="{Binding Name}" ToolTip="{Binding Path}" VerticalAlignment="Center" />
+                                            <Button Grid.Column="2" Style="{StaticResource QuietButton}" Foreground="{DynamicResource Ink2}" Content="Tag med igen" AutomationProperties.Name="{Binding Name, StringFormat='Tag {0} med igen'}"
+                                                    Command="{Binding DataContext.IncludeFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
-                        <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Læs alt igen" Command="{Binding RebuildCommand}" VerticalAlignment="Center" />
-                    </Grid>
-                </StackPanel>
-            </c:GlassCard>
+                        <WrapPanel Margin="0,8,0,10">
+                            <Button Style="{StaticResource GlassButton}" Content="Tilføj mappe" Click="OnAddFolder" Margin="0,0,8,0" />
+                            <Button Style="{StaticResource GlassButton}" Content="Hold en mappe ude" Click="OnExcludeFolder" />
+                        </WrapPanel>
+                        <Rectangle Style="{StaticResource Divider}" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Læs tekst i billeder" IsChecked="{Binding ReadTextInImages}" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så kan et skærmbillede eller en scannet PDF findes på det, der står i det. Windows læser teksten her på computeren." />
+                        <Rectangle Style="{StaticResource Divider}" />
+                        <Grid Margin="0,4,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel VerticalAlignment="Center" Margin="0,0,20,0">
+                                <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Ink2}" Text="{Binding IndexText}" />
+                                <c:Trail Width="180" Height="20" Waves="3" HorizontalAlignment="Left" Margin="-4,6,0,0" Value="{Binding IndexShare}" Visibility="{Binding IsIndexRunning, Converter={x:Static c:ShowWhen.Instance}}" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Læs alt igen" Command="{Binding RebuildCommand}" VerticalAlignment="Center" />
+                        </Grid>
+                    </StackPanel>
+                </c:GlassCard>
 
-            <TextBlock Style="{StaticResource GroupTitle}" Text="Genvej og start" />
-            <c:GlassCard Style="{StaticResource Group}">
-                <StackPanel>
-                    <Grid MinHeight="42">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="220" />
-                        </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource Body}" Text="Åbn Stifinder fra alle programmer" VerticalAlignment="Center" />
-                        <ComboBox Grid.Column="1" ItemsSource="{Binding Hotkeys}" SelectedItem="{Binding Hotkey}" AutomationProperties.Name="Tastaturgenvej" VerticalAlignment="Center" />
-                    </Grid>
-                    <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Danger}" Text="{Binding HotkeyMessage}" Visibility="{Binding HotkeyMessage, Converter={x:Static c:ShowWhen.Instance}}" AutomationProperties.LiveSetting="Polite" />
-                    <Rectangle Style="{StaticResource Divider}" />
-                    <CheckBox Style="{StaticResource Switch}" Content="Start sammen med Windows" IsChecked="{Binding StartWithWindows}" />
-                    <Rectangle Style="{StaticResource Divider}" />
-                    <CheckBox Style="{StaticResource Switch}" Content="Bliv ved uret, når vinduet lukkes" IsChecked="{Binding KeepInTray}" />
-                    <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så er genvejen klar med det samme, og nye filer kan findes med det samme." />
-                </StackPanel>
-            </c:GlassCard>
+                <TextBlock Style="{StaticResource GroupTitle}" Text="Genvej og start" />
+                <c:GlassCard Style="{StaticResource Group}">
+                    <StackPanel>
+                        <Grid MinHeight="42">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="220" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Body}" Text="Åbn Stifinder fra alle programmer" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" ItemsSource="{Binding Hotkeys}" SelectedItem="{Binding Hotkey}" AutomationProperties.Name="Tastaturgenvej" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Danger}" Text="{Binding HotkeyMessage}" Visibility="{Binding HotkeyMessage, Converter={x:Static c:ShowWhen.Instance}}" AutomationProperties.LiveSetting="Polite" />
+                        <Rectangle Style="{StaticResource Divider}" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Start sammen med Windows" IsChecked="{Binding StartWithWindows}" />
+                        <Rectangle Style="{StaticResource Divider}" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Bliv ved uret, når vinduet lukkes" IsChecked="{Binding KeepInTray}" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så er genvejen klar med det samme, og nye filer kan findes med det samme." />
+                    </StackPanel>
+                </c:GlassCard>
 
-            <TextBlock Style="{StaticResource GroupTitle}" Text="Højreklik i Windows" />
-            <c:GlassCard Style="{StaticResource Group}">
-                <StackPanel>
-                    <CheckBox Style="{StaticResource Switch}" Content="Vis “Åbn i VS Code”, “Åbn i IntelliJ” og “Ryd op her”" IsChecked="{Binding ShellMenuInstalled}" />
-                    <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Punkterne kommer i Windows' egen Stifinder. Windows 11 lægger dem under “Vis flere indstillinger”." />
-                    <Rectangle Style="{StaticResource Divider}" />
-                    <CheckBox Style="{StaticResource Switch}" Content="Brug den klassiske højrekliksmenu" IsChecked="{Binding ClassicMenu}" />
-                    <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så ligger punkterne fremme med det samme. Det skifter hele menuen for alle programmer, ikke kun for Stifinder, og kan slås fra igen her." />
-                    <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Accent}" Margin="0,0,60,8" AutomationProperties.LiveSetting="Polite"
-                               Text="Det sker, når Windows' Stifinder er genstartet: log ud og ind, eller vælg “Windows Stifinder” og “Genstart” i Jobliste."
-                               Visibility="{Binding ClassicMenuChanged, Converter={x:Static c:ShowWhen.Instance}}" />
-                </StackPanel>
-            </c:GlassCard>
+                <TextBlock Style="{StaticResource GroupTitle}" Text="Højreklik i Windows" />
+                <c:GlassCard Style="{StaticResource Group}">
+                    <StackPanel>
+                        <CheckBox Style="{StaticResource Switch}" Content="Vis “Åbn i VS Code”, “Åbn i IntelliJ” og “Ryd op her”" IsChecked="{Binding ShellMenuInstalled}" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Punkterne kommer i Windows' egen Stifinder. Windows 11 lægger dem under “Vis flere indstillinger”." />
+                        <Rectangle Style="{StaticResource Divider}" />
+                        <CheckBox Style="{StaticResource Switch}" Content="Brug den klassiske højrekliksmenu" IsChecked="{Binding ClassicMenu}" />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så ligger punkterne fremme med det samme. Det skifter hele menuen for alle programmer, ikke kun for Stifinder, og kan slås fra igen her." />
+                        <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Accent}" Margin="0,0,60,8" AutomationProperties.LiveSetting="Polite"
+                                   Text="Det sker, når Windows' Stifinder er genstartet: log ud og ind, eller vælg “Windows Stifinder” og “Genstart” i Jobliste."
+                                   Visibility="{Binding ClassicMenuChanged, Converter={x:Static c:ShowWhen.Instance}}" />
+                    </StackPanel>
+                </c:GlassCard>
 
-            <Grid Margin="2,34,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Style="{StaticResource Note}" Text="Indeks, indstillinger og historik ligger kun på denne computer:" />
-                    <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource Ink2}" Margin="0,4,12,0" TextTrimming="CharacterEllipsis" Text="{Binding DataFolderText}" ToolTip="{Binding DataFolder}" />
-                </StackPanel>
-                <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Vis mappen" Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Center" />
-            </Grid>
-        </StackPanel>
+                <Grid Margin="2,34,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Note}" Text="Indeks, indstillinger og historik ligger kun på denne computer:" />
+                        <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource Ink2}" Margin="0,4,12,0" TextTrimming="CharacterEllipsis" Text="{Binding DataFolderText}" ToolTip="{Binding DataFolder}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Vis mappen" Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Center" />
+                </Grid>
+            </StackPanel>
         </Grid>
     </ScrollViewer>
 </UserControl>
