@@ -8,9 +8,11 @@ Billederne er taget i programmets demo. Filerne og svaret fra Claude er opdigted
 
 Du skal have Windows 11 og .NET 10 SDK, for programmet bliver bygget på din egen computer.
 
-1. Hent projektet til din computer.
-2. Dobbeltklik på `Installer.cmd` i projektets mappe.
-3. Vælg, om du vil have en genvej på skrivebordet.
+1. Gå til [projektet på GitHub](https://github.com/Teksen42/stifinder), tryk på **Code**, og vælg **Download ZIP**.
+2. Højreklik på ZIP-filen, og vælg **Pak alle ud**. Installationen virker ikke inde fra selve ZIP-filen.
+3. Dobbeltklik på `Installer.cmd` i den nye mappe. Windows kan spørge, om du vil køre den, fordi den er hentet fra
+   internettet.
+4. Vælg, om du vil have en genvej på skrivebordet.
 
 Programmet bliver kun installeret for dig, og det kræver ikke administrator. Vil du se, hvad der vil ske, før det sker,
 så kør dette i en terminal i projektets mappe:
@@ -51,7 +53,7 @@ Projekterne på forsiden har en knap til hver. Ellers højreklikker du på en ma
 ![Menuen, når du højreklikker på en mappe](billeder/menu.png)
 
 I Windows' egen Stifinder ligger punkterne under **Vis flere indstillinger**. De kan ligge fremme med det samme, hvis du
-slår **Brug den klassiske højrekliksmenu** til i Indstillinger. Det ændrer menuen for alle programmer og kan slås fra igen.
+slår **Brug den klassiske højreklikmenu** til i Indstillinger. Det ændrer menuen for alle programmer og kan slås fra igen.
 
 ## Ryd op
 
@@ -62,7 +64,10 @@ knappen, når planen er god.
 
 - Intet flyttes, før du trykker.
 - Intet slettes for altid, og ingen fil bliver overskrevet.
-- **Fortryd** lægger filerne tilbage. Mangler der noget, siger den hvad og hvorfor.
+- **Fortryd** lægger de flyttede filer tilbage. Mangler der noget, siger den hvad og hvorfor.
+- Det, du selv har valgt at lægge i papirkurven, henter Fortryd ikke. Åbn papirkurven, højreklik på filen, og vælg
+  **Gendan**.
+- Filer, der er ændret inden for det seneste døgn, bliver liggende.
 
 Prøv det første gang på en kopi af en lille mappe, og tryk Fortryd bagefter, så du har set, at det virker hos dig. Er
 papirkurven næsten fuld, så tøm den først. Ellers siger Stifinder nej, fordi Windows kunne slette noget for altid.
@@ -78,9 +83,10 @@ i filen.
 Brugen betales over din egen nøgle, og en claude.ai-plan er ikke det samme som en nøgle. Haiku 5.5 er valgt fra start, fordi
 den er hurtigst og billigst. Du kan vælge Sonnet eller Opus i stedet.
 
-Når du trykker Enter, sendes dit spørgsmål og navn, mappe, type, størrelse og dato for de filer, der passer bedst.
-Tekst fra filerne sendes kun, hvis du selv slår det til. Tal, der ligner CPR-numre, bliver skjult først. Filtret
-kan tage fejl, så hold mapper ude, hvis de aldrig må nævnes for andre.
+Når du trykker Enter, sendes dit spørgsmål og navn, mappe, type og dato for de filer, der passer bedst. Rydder du op
+med Claude, sendes mappens navn, navnene på mapperne i den, og filernes navn, type, størrelse og dato. Tekst fra
+filerne sendes kun, når du søger, og kun hvis du selv slår det til. Tal, der ligner CPR-numre, bliver skjult først.
+Filtret kan tage fejl, så hold mapper ude, hvis de aldrig må nævnes for andre.
 
 ## Det gemmer den om dig
 

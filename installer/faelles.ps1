@@ -169,6 +169,10 @@ function Publish-Projekt([string]$Dotnet, [string]$Projektfil, [string]$Mappe, [
     if ($LASTEXITCODE -ne 0) {
         $log = Join-Path $env:TEMP 'stifinder-installation.log'
         [IO.File]::WriteAllLines($log, [string[]]$udskrift)
+        if ($udskrift -match 'error NU1301') {
+            throw "Computeren kunne ikke få fat i nuget.org, hvor de dele, Stifinder bygges af, bliver hentet første gang. Se efter, om du er på nettet, og prøv igen. Hele forklaringen ligger i $log"
+        }
+
         $udskrift | Where-Object { $_ -match 'error' } | Select-Object -Unique -First 8 | ForEach-Object { Write-Host "    $_" }
         throw "Det kunne ikke bygges. Hele forklaringen ligger i $log"
     }
@@ -177,6 +181,7 @@ function Publish-Projekt([string]$Dotnet, [string]$Projektfil, [string]$Mappe, [
 function Write-Fejl($Fejl) {
     Write-Host ''
     Write-Host '  Det lykkedes ikke.' -ForegroundColor Red
-    Write-Host "  $($Fejl.Exception.Message)" -ForegroundColor Red
+    # The inner one. Around it PowerShell says which .NET method was called, in English.
+    Write-Host "  $($Fejl.Exception.GetBaseException().Message)" -ForegroundColor Red
     if ($env:STIFINDER_FEJLSOEG) { Write-Host $Fejl.ScriptStackTrace }
 }

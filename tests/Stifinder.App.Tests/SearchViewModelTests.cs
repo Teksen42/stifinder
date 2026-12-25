@@ -153,6 +153,23 @@ public sealed class SearchViewModelTests
         Assert.Null(search.Best);
     });
 
+    /// <summary>Without a key the question never reached him, so he cannot be the one to blame.</summary>
+    [Fact]
+    public void An_error_without_claude_does_not_blame_claude() => UiThread.Run(async () =>
+    {
+        _assistant.IsReady = false;
+        _search.Local["a"] = [1];
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        answer.SetException(new InvalidOperationException("boom"));
+        await search.EnterAsync();
+
+        Assert.StartsWith("Søgningen gik galt", search.Notice, StringComparison.Ordinal);
+        Assert.Equal([1], Ids(search));
+    });
+
     [Fact]
     public void Typing_on_cancels_the_question_to_claude() => UiThread.Run(async () =>
     {
