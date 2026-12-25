@@ -24,7 +24,10 @@ param(
 $ud = Join-Path (Get-Byggemappe) 'udgivelse'
 $navn = "Stifinder-$Version-win-x64"
 $mappe = Join-Path $ud $navn
+$programmer = 'Stifinder.App', 'Stifinder.Cli'
 Clear-Mappe $ud
+
+function Get-Projektfil([string] $Projekt) { return Join-Path $Rod "src\$Projekt\$Projekt.csproj" }
 
 function Assert-Ok([string] $Hvad) {
     if ($LASTEXITCODE -ne 0) { Write-Fejl "$Hvad gik ikke (svarkode $LASTEXITCODE)."; exit 1 }
@@ -33,8 +36,8 @@ function Assert-Ok([string] $Hvad) {
 # Vinduet og kommandolinjen deler de samme biblioteker, så de ligger i én mappe.
 # ContinuousIntegrationBuild og PathMap tager stierne til kildekoden og byggemappen (og dermed brugernavnet) ud af filerne.
 $skjulSti = "-p:PathMap=$((Get-Byggemappe).TrimEnd('\'))\=/_byg/"
-foreach ($projekt in 'Stifinder.App', 'Stifinder.Cli') {
-    & dotnet publish (Join-Path $Rod "src\$projekt\$projekt.csproj") -c Release -r win-x64 --self-contained false `
+foreach ($projekt in $programmer) {
+    & dotnet publish (Get-Projektfil $projekt) -c Release -r win-x64 --self-contained false `
         -p:PublishReadyToRun=true "-p:Version=$Version" -p:ContinuousIntegrationBuild=true $skjulSti `
         -o $mappe $Byggevalg | Out-Host
     Assert-Ok "Udgivelsen af $projekt"
@@ -45,17 +48,22 @@ $zip = Join-Path $ud "$navn.zip"
 & "$env:SystemRoot\System32\tar.exe" -a -c -f $zip -C $ud $navn
 Assert-Ok 'Zip-filen'
 
+# Styklisten skal kun have det med, der ligger i zip-filen, og ikke testenes pakker. Derfor en løsning med de to programmer.
+$kunUdgivet = Join-Path $ud 'udgivet.slnx'
+Set-Tekst $kunUdgivet (@('<Solution>') + @($programmer | ForEach-Object { "  <Project Path=`"$(Get-Projektfil $_)`" />" }) + @('</Solution>'))
+
 Push-Location $PSScriptRoot
 try {
     & dotnet tool restore | Out-Null
     Assert-Ok 'At hente værktøjerne'
-    & dotnet dotnet-CycloneDX ..\Stifinder.slnx --exclude-test-projects --disable-package-restore --output-format Json `
+    & dotnet dotnet-CycloneDX $kunUdgivet --disable-package-restore --output-format Json `
         --set-name Stifinder --set-version $Version --output $ud --filename "$navn.sbom.json" | Out-Host
     Assert-Ok 'Styklisten'
 }
 finally {
     Pop-Location
 }
+Remove-Item -LiteralPath $kunUdgivet
 
 # Samme form som sha256sum bruger, så filen kan tjekkes med "sha256sum --check SHA256SUMS.txt".
 $filer = @("$navn.zip", "$navn.sbom.json")
