@@ -40,7 +40,8 @@ internal sealed class ReadOnlyTools(Task ready, IFileIndex index, ISmartSearch s
     private const int MostProjects = 50;
     private const string StillBuilding = "The index is still being built, so some files may be missing.";
     private const string Hidden =
-        "A Danish personal number in a name or a path is replaced by " + CprMasker.Replacement + ". Such a path is not the real one and cannot be opened as written.";
+        "A Danish personal number in a name or a path is replaced by " + CprMasker.Replacement + ", and invisible characters are removed. " +
+        "A path that was changed this way is not the real one and cannot be opened as written.";
 
     // Relaxed, so æ, ø and å take one character and not six. Null is written, because the schema says that every field is there.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -107,8 +108,9 @@ internal sealed class ReadOnlyTools(Task ready, IFileIndex index, ISmartSearch s
 
     private static string Masked(string text, ref bool hidden)
     {
-        var masked = CprMasker.Mask(text);
-        hidden |= !ReferenceEquals(masked, text);
+        // The strict mask, as for everything else that leaves the computer. It also takes out characters nobody can see.
+        var masked = CprMasker.MaskForSending(text);
+        hidden |= !string.Equals(masked, text, StringComparison.Ordinal);
         return masked;
     }
 

@@ -81,6 +81,7 @@ public sealed class McpCommandTests : IAsyncDisposable
             FakeServices.File(1, @"C:\Users\Åse\Lønseddel 010203-1234.pdf"),
             FakeServices.File(2, @"C:\Users\Åse\0102031234\kontrakt.pdf"),
             FakeServices.File(3, @"C:\Users\Åse\budget.xlsx"),
+            FakeServices.File(4, "C:\\Users\\Åse\\0102\u200B03-12\u200B34.pdf"), // pulled apart by characters nobody sees
         ]);
         _services.Projects = [new(@"C:\Kode\010203-1234", "010203-1234", ProjectKind.DotNet, CliRun.Now.UtcDateTime)];
         await using var client = await ConnectAsync();
@@ -91,7 +92,7 @@ public sealed class McpCommandTests : IAsyncDisposable
         Assert.DoesNotContain("1234", files.GetRawText(), StringComparison.Ordinal);
         Assert.DoesNotContain("1234", projects.GetRawText(), StringComparison.Ordinal);
         Assert.Equal(
-            ["Lønseddel [CPR].pdf", "kontrakt.pdf", "budget.xlsx"],
+            ["Lønseddel [CPR].pdf", "kontrakt.pdf", "budget.xlsx", "[CPR].pdf"],
             files.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("name").GetString()));
         Assert.Equal(@"C:\Users\Åse\[CPR]\kontrakt.pdf", files.GetProperty("files")[1].GetProperty("path").GetString());
         Assert.Contains("[CPR]", files.GetProperty("note").GetString(), StringComparison.Ordinal);
