@@ -30,6 +30,7 @@ public sealed class ShellTests
         var received = new TaskCompletionSource<IReadOnlyList<string>>();
 
         // The mutex belongs to the thread that took it, so all of it happens on one thread of its own.
+        var listening = false;
         using var ready = new ManualResetEventSlim();
         using var done = new ManualResetEventSlim();
         var first = new Thread(() =>
@@ -37,6 +38,7 @@ public sealed class ShellTests
             using var instance = SingleInstance.TryBecomeFirst(name)!;
             instance.Received += (_, arguments) => received.TrySetResult(arguments);
             instance.Listen();
+            listening = Directory.GetFiles(@"\\.\pipe\").Any(pipe => pipe.EndsWith(SingleInstance.PipeName(name), StringComparison.Ordinal)); // only looks: File.Exists would connect
             ready.Set();
             done.Wait();
         });
@@ -44,6 +46,7 @@ public sealed class ShellTests
         ready.Wait(TestContext.Current.CancellationToken);
         try
         {
+            Assert.True(listening); // at once, so a busy computer cannot lose what a second start asks for
             Assert.Null(SingleInstance.TryBecomeFirst(name));
             Assert.True(SingleInstance.HandOver(name, ["--vis", @"C:\Æbler og pærer\ø.txt"]));
             Assert.Equal(["--vis", @"C:\Æbler og pærer\ø.txt"], await received.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
@@ -53,6 +56,26 @@ public sealed class ShellTests
             done.Set();
             first.Join();
         }
+    }
+
+    [Fact]
+    public void A_message_that_is_not_a_list_of_texts_is_read_as_no_arguments()
+    {
+        Assert.Equal(["--vis", "C:\\a"], SingleInstance.Arguments("[\"--vis\",\"C:\\\\a\"]"u8));
+        Assert.Empty(SingleInstance.Arguments("[\"--vis\",null]"u8)); // would otherwise fail on the window's own thread
+        Assert.Empty(SingleInstance.Arguments("null"u8));
+        Assert.Throws<System.Text.Json.JsonException>(() => SingleInstance.Arguments("{\"a\":1}"u8));
+        Assert.Throws<System.Text.Json.JsonException>(() => SingleInstance.Arguments(""u8));
+    }
+
+    [Fact]
+    public void The_log_hides_personal_numbers_in_the_paths_an_error_quotes()
+    {
+        var line = Log.Line(new DateTime(2026, 12, 25, 10, 0, 0), "Mappe", new FileNotFoundException(@"Could not find file 'C:\Mine filer\Lønseddel 010203-1234.pdf'."));
+
+        Assert.StartsWith("2026-12-25 10:00:00 Mappe: System.IO.FileNotFoundException", line, StringComparison.Ordinal);
+        Assert.Contains("Lønseddel [CPR].pdf", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("1234", line, StringComparison.Ordinal);
     }
 
     [Fact]

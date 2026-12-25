@@ -7,6 +7,7 @@
     <IsPackable>false</IsPackable>
     <!-- WPF0001: Application.ThemeMode is marked experimental. -->
     <NoWarn>$(NoWarn);CA1707;CA1861;CA1859;CA2007;WPF0001</NoWarn>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>

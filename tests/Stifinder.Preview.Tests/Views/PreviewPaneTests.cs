@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -10,7 +11,7 @@ using Stifinder.Preview.Views;
 
 namespace Stifinder.Preview.Tests.Views;
 
-public sealed class PreviewPaneTests : IDisposable
+public sealed partial class PreviewPaneTests : IDisposable
 {
     private readonly TempFolder _folder = new();
 
@@ -217,9 +218,14 @@ public sealed class PreviewPaneTests : IDisposable
         }, files: files);
     });
 
+    [LibraryImport("winmm.dll", EntryPoint = "waveOutGetNumDevs")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial uint WaveOutGetNumDevs();
+
     [Fact]
     public Task Playing_stops_and_lets_go_when_another_file_is_chosen() => Ui.RunAsync(async () =>
     {
+        Assert.SkipWhen(WaveOutGetNumDevs() == 0, "Der er ingen lydudgang på computeren, så Windows afspiller ikke noget.");
         var sound = SampleFiles.Sound(_folder.Combine("a.wav"), 30);
         await Ui.WithPaneAsync(sound, async pane =>
         {

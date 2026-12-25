@@ -12,6 +12,9 @@ internal static class RtfText
         "listoverridetable rsidtbl generator xmlnstbl filetbl revtbl fldinst bkmkstart bkmkend shpinst nonshppict mmathPr")
         .Split(' ').ToFrozenSet(StringComparer.Ordinal);
 
+    /// <summary>Real files stay below a hundred. Every open group is remembered until it is closed.</summary>
+    private const int DeepestGroup = 10_000;
+
     public static void Read(ReadOnlySpan<byte> rtf, TextBuffer into)
     {
         if (!rtf.StartsWith("{\\rtf"u8))
@@ -31,6 +34,11 @@ internal static class RtfText
             switch (c)
             {
                 case (byte)'{':
+                    if (groups.Count >= DeepestGroup)
+                    {
+                        throw new TooMuchException(); // made to fill the memory. What was read is kept.
+                    }
+
                     groups.Push((hidden, fallback));
                     skip = 0;
                     break;

@@ -15,8 +15,9 @@ internal static class McpCommand
         Claude Code kan så finde filer (find_files) og kodeprojekter (list_projects). Den får navn, sti, dato og en kort
         grund. Den får ikke noget af det, der står i filerne, og serveren kan ikke åbne, flytte eller ændre noget.
 
-        Vær opmærksom på, at filernes navne og stier bliver sendt til Claude, når Claude Code søger. Søgningen selv
-        sker på computeren og bruger ikke din nøgle.
+        Vær opmærksom på, at filernes navne og stier bliver sendt til Claude, når Claude Code søger. Står der et
+        CPR-nummer i et navn eller en sti, bliver det skjult først. Søgningen selv sker på computeren og bruger ikke
+        din nøgle.
 
         Eksempel, der sætter det op:
           claude mcp add stifinder -- "C:\sti\til\stifinder-cli.exe" mcp

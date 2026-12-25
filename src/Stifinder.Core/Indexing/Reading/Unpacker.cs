@@ -4,11 +4,23 @@ using System.Xml;
 namespace Stifinder.Core.Indexing;
 
 /// <summary>Thrown when a file unpacks to more than we want to read. The text found so far is kept.</summary>
-internal sealed class TooMuchException : IOException;
+internal class TooMuchException : IOException;
+
+/// <summary>Thrown when one part of a file is larger than we want to read. The other parts can still be read.</summary>
+internal sealed class PartTooLargeException : TooMuchException;
 
 /// <summary>The parts of an Office file. Counts what is unpacked, so a tiny file cannot fill the memory.</summary>
 internal sealed class Unpacker(Stream stream, long maxBytes, CancellationToken cancellationToken) : IDisposable
 {
+    /// <summary>
+    /// The most that is read of one XML part. One name or attribute has to be held in memory as a whole, however long it
+    /// is, so this is also the largest thing a hostile file can make the reader hold.
+    /// </summary>
+    public const long LargestXmlPart = 16 * 1024 * 1024;
+
+    /// <summary>Real documents stay below twenty. Every open element costs memory until it is closed.</summary>
+    public const int DeepestXml = 256;
+
     private readonly ZipArchive _zip = new(stream, ZipArchiveMode.Read, leaveOpen: true);
     private long _unpacked;
 
@@ -16,9 +28,10 @@ internal sealed class Unpacker(Stream stream, long maxBytes, CancellationToken c
 
     public ZipArchiveEntry? Find(string name) => _zip.GetEntry(name);
 
-    public Stream Open(ZipArchiveEntry part) => new CountingStream(this, part.Open());
+    public Stream Open(ZipArchiveEntry part, long maxBytes = long.MaxValue) => new CountingStream(this, part.Open(), maxBytes);
 
-    public XmlReader OpenXml(ZipArchiveEntry part) => XmlReader.Create(Open(part), new XmlReaderSettings
+    /// <summary>Use <see cref="Next"/> and not Read on the reader, so the depth is watched too.</summary>
+    public XmlReader OpenXml(ZipArchiveEntry part) => XmlReader.Create(Open(part, LargestXmlPart), new XmlReaderSettings
     {
         DtdProcessing = DtdProcessing.Prohibit,
         XmlResolver = null,
@@ -42,10 +55,23 @@ internal sealed class Unpacker(Stream stream, long maxBytes, CancellationToken c
         return memory.ToArray();
     }
 
+    /// <summary>Moves to the next node. False at the end of the part.</summary>
+    public static bool Next(XmlReader xml)
+    {
+        if (!xml.Read())
+        {
+            return false;
+        }
+
+        return xml.Depth > DeepestXml ? throw new TooMuchException() : true;
+    }
+
     public void Dispose() => _zip.Dispose();
 
-    private sealed class CountingStream(Unpacker owner, Stream inner) : Stream
+    private sealed class CountingStream(Unpacker owner, Stream inner, long maxBytes) : Stream
     {
+        private long _read;
+
         public override bool CanRead => true;
 
         public override bool CanSeek => false;
@@ -67,7 +93,10 @@ internal sealed class Unpacker(Stream stream, long maxBytes, CancellationToken c
             owner.CheckStop();
             var read = inner.Read(buffer);
             owner._unpacked += read;
-            return owner._unpacked > owner.MaxBytes ? throw new TooMuchException() : read;
+            _read += read;
+            return owner._unpacked > owner.MaxBytes ? throw new TooMuchException()
+                : _read > maxBytes ? throw new PartTooLargeException()
+                : read;
         }
 
         public override void Flush()

@@ -232,6 +232,9 @@ public class CprMaskerTests
         CprMasker.Mask(string.Concat(Enumerable.Repeat("cpr ", 250_000)));
         CprMasker.MaskForSending(string.Concat(Enumerable.Repeat("01-02-2003 ", 10_000))); // Questions, names and excerpts are short.
         CprMasker.MaskForSending("010203" + new string('\u00AD', 1_000_000));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"Tog {clock.Elapsed}");
+
+        // About 2 seconds alone. The limit is wide because other tests run at the same time: reading the text over again for
+        // every digit, which is what this is here to catch, would take hours.
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"Tog {clock.Elapsed}");
     }
 }

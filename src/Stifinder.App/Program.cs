@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Stifinder.App.Shell;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Core.Windows;
 
@@ -13,6 +14,12 @@ internal static class Program
 #if DEBUG
         args = Debugging.Outside.TakeArguments(Debugging.Pictures.TakeArguments(args));
 #endif
+        if (ReadingWorker.IsAskedFor(args))
+        {
+            // Started by the program itself to read files. Before everything else, and without a window.
+            return ReadingWorker.Run();
+        }
+
         if (StartArgumentsParser.ParseInstallerCommand(args) is { } command)
         {
             return InstallerCommands.Run(command, new ShellMenu(new Editors()), new Autostart(), Environment.ProcessPath!);

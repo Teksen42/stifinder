@@ -15,6 +15,9 @@ internal sealed class OfficePackage
     private const long MostPerPart = 48 * 1024 * 1024;
     private const int MostParts = 20_000;
 
+    /// <summary>Real documents stay below thirty, also with text boxes inside tables inside text boxes.</summary>
+    private const int DeepestXml = 256;
+
     private readonly ZipPackage _zip;
     private readonly CancellationToken _cancellationToken;
 
@@ -85,7 +88,7 @@ internal sealed class OfficePackage
             IgnoreProcessingInstructions = true,
             CloseInput = true,
         };
-        return XmlReader.Create(_zip.OpenItem(item, MostPerPart), settings);
+        return new ShallowXmlReader(XmlReader.Create(_zip.OpenItem(item, MostPerPart), settings), DeepestXml);
     }
 
     /// <summary><see cref="XmlReader.Read"/> that can be stopped.</summary>

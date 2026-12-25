@@ -82,7 +82,7 @@ internal static class Composition
         store.Saved += (_, saved) => current = saved;
         AppSettings Settings() => current;
 
-        var index = new FileIndexer(paths, Settings);
+        var index = new FileIndexer(paths, Settings, ReadingWorker.ProgramForThisProcess());
         var keys = new KeyStore(paths);
         var assistant = new ClaudeAssistant(keys, Settings);
         var editors = new Editors();

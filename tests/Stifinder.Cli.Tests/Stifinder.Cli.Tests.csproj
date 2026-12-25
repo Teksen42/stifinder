@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="..\Stifinder.Core.Tests\TempFolder.cs" Link="TempFolder.cs" />
+    <Compile Include="..\Stifinder.Core.Tests\Indexing\TestFiles.cs" Link="TestFiles.cs" />
   </ItemGroup>
 
   <ItemGroup>

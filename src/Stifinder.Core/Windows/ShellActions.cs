@@ -11,6 +11,10 @@ internal interface IShellDialogs
     void OpenWith(string path);
 
     void ShowProperties(string path, IntPtr owner);
+
+    /// <summary>Asks whether a program that looks like a document should be run. See <see cref="DisguisedProgram"/>.</summary>
+    /// <param name="name">The name without its tricks.</param>
+    bool ConfirmRunning(string name);
 }
 
 /// <summary>What the user can do with a file or folder through Windows.</summary>
@@ -40,6 +44,12 @@ public sealed class ShellActions : IShellActions
     public void Open(string path)
     {
         var full = Existing(path);
+        var name = Path.GetFileName(full);
+        if (DisguisedProgram.Is(name) && !_dialogs.ConfirmRunning(DisguisedProgram.PlainName(name)))
+        {
+            return;
+        }
+
         try
         {
             _starter.Start(new(full) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(full) ?? "" });
@@ -156,6 +166,21 @@ internal sealed partial class ShellDialogs : IShellDialogs
             throw new IOException($"Egenskaber for \"{Path.GetFileName(path)}\" kunne ikke vises.");
         }
     }
+
+    public bool ConfirmRunning(string name)
+    {
+        const uint yesNo = 0x4, warning = 0x30, noIsDefault = 0x100, inFront = 0x10000, aboveTheRest = 0x2000;
+        const int yes = 6;
+        var text =
+            $"\"{name}\" ser ud som et dokument, men er et program eller en genvej.\n\n" +
+            "Sådan et navn bliver brugt til at få folk til at køre et program uden at opdage det. " +
+            "Er du ikke sikker på, hvor filen kommer fra, så svar nej.\n\nVil du køre den alligevel?";
+        return MessageBoxW(IntPtr.Zero, text, "Stifinder", yesNo | warning | noIsDefault | inFront | aboveTheRest) == yes;
+    }
+
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static partial int MessageBoxW(IntPtr owner, string text, string caption, uint type);
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
