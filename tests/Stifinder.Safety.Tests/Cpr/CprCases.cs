@@ -32,6 +32,7 @@ public static class CprCases
         ["blød bindestreg efter bindestreg"] = new("nr ", "010203-\u00AD1234", " ok"),
         ["bred bindestreg"] = new("nr ", "010203\uFF0D1234", " ok"),
         ["lille bindestreg"] = new("nr ", "010203\uFE631234", " ok"),
+        ["et tegn ingen kunne læse"] = new("nr ", "010203\uFFFD1234", " ok"),
 
         // Space around the dash.
         ["mellemrum om bindestregen"] = new("nr ", "010203 - 1234", " ok"),

@@ -125,7 +125,7 @@ internal static class ToyMasker
         {
             var next = c switch
             {
-                '\u00AD' => Gap.Dash,
+                '\u00AD' or '\uFFFD' => Gap.Dash,
                 '.' => Gap.Dot,
                 '/' => Gap.Slash,
                 _ when Dashes.Contains(c, StringComparison.Ordinal) => Gap.Dash,
