@@ -4,6 +4,8 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 
+. (Join-Path $PSScriptRoot 'filliste.ps1')
+
 $StandardMappe = Join-Path $env:LOCALAPPDATA 'Programs\Stifinder'
 
 # The same names as in src/Stifinder.Core/Windows/ShellMenu.cs and Autostart.cs. A test compares them.
@@ -124,11 +126,17 @@ function Get-MenuNoegler {
     }
 }
 
-# A folder is only ever removed when it is recognizably ours: the program is in it, or it is empty.
-function Test-VoresMappe([string]$Mappe) {
-    if (-not (Test-Path -LiteralPath $Mappe)) { return $true }
-    if (Test-Path -LiteralPath (Join-Path $Mappe 'Stifinder.exe')) { return $true }
-    return @(Get-ChildItem -LiteralPath $Mappe -Force).Count -eq 0
+# The folder as a whole path, or a refusal when it cannot hold the program.
+function Get-Maalmappe([string]$Oenske, [string]$Standard) {
+    $mappe = [IO.Path]::GetFullPath($(if ($Oenske) { $Oenske } else { $Standard }))
+    if ($mappe -eq [IO.Path]::GetPathRoot($mappe)) { throw "$mappe er et helt drev. Vælg en mappe til Stifinder." }
+
+    # OneDrive marks its folders like links, and it may take the files off the computer again.
+    foreach ($sky in $env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial | Where-Object { $_ }) {
+        if ("$mappe\".StartsWith($sky.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw "$mappe ligger i OneDrive. Et program skal ligge på selve computeren, så vælg en anden mappe." }
+    }
+
+    return $mappe.TrimEnd('\')
 }
 
 function Find-Dotnet {

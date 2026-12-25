@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Tidy;
 
@@ -42,6 +43,9 @@ public sealed class TidyService : ITidyService, IDisposable
         _guard = new TidyGuard(places);
     }
 
+    /// <summary>How the journal is opened. The tests look at what reaches the disk.</summary>
+    internal Func<string, FileMode, FileAccess, FileStream> OpenJournal { get; init; } = JournalFile.Open;
+
     private sealed record Suggested(long Size, DateTime ModifiedUtc, LooseFile? Original);
 
     private DateTime NowUtc => _time.GetUtcNow().UtcDateTime;
@@ -69,7 +73,7 @@ public sealed class TidyService : ITidyService, IDisposable
         .. JournalFile.ReadAll(_paths.JournalFolder)
             .Select(journal =>
             {
-                var happened = journal.Entries.Where(entry => entry.Happened || entry.Closed).ToList();
+                var happened = journal.Entries.Where(entry => entry.Closed || entry.Fate != Fate.NotMoved).ToList();
                 var recycled = happened.Count(entry => entry.IsRecycle);
                 return new TidyHistoryItem(journal.Id, journal.Root, journal.TimeUtc, happened.Count - recycled, recycled, journal.Undone);
             })
@@ -78,7 +82,8 @@ public sealed class TidyService : ITidyService, IDisposable
 
     /// <summary>
     /// <see cref="UndoOutcome.Failures"/> also holds what the user should know about files that did come back: that one
-    /// got a new name, or that one is in the Recycle Bin.
+    /// got a new name, or that one is in the Recycle Bin. When a file is missing the tidy-up does not count as undone,
+    /// and it can be undone again when the file is back.
     /// </summary>
     public Task<UndoOutcome> UndoAsync(string journalId, CancellationToken cancellationToken = default)
     {
@@ -120,7 +125,7 @@ public sealed class TidyService : ITidyService, IDisposable
 
         if (content.IsEmpty)
         {
-            return new TidyPlan(root, [], false, null, "Mappen er tom.", null);
+            return new TidyPlan(root, [], false, "Mappen er tom.", null, null);
         }
 
         var bin = await ForTheBinAsync(content.Files, cancellationToken).ConfigureAwait(false);
@@ -280,7 +285,9 @@ public sealed class TidyService : ITidyService, IDisposable
             }
 
             root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-            return _guard.Refuse(root) ?? (Directory.Exists(root) ? null : "Mappen findes ikke.");
+            return FolderNames.HasBrokenCharacter(root)
+                ? "Der er et tegn i mappens navn, som er gået i stykker. Så ville oprydningen ikke kunne fortrydes. Giv mappen et andet navn først."
+                : _guard.Refuse(root) ?? (Directory.Exists(root) ? null : "Mappen findes ikke.");
         }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)
         {
@@ -298,7 +305,7 @@ public sealed class TidyService : ITidyService, IDisposable
         JournalFile journal;
         try
         {
-            journal = JournalFile.Create(_paths.JournalFolder, root, NowUtc);
+            journal = JournalFile.Create(_paths.JournalFolder, root, NowUtc, OpenJournal);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -322,6 +329,7 @@ public sealed class TidyService : ITidyService, IDisposable
                 progress?.Report(run.Handled);
             }
 
+            journal.TryFlush();
             run.RemoveUnusedFolders();
             return new TidyOutcome(journal.Id, run.Moved, run.Recycled, run.Failures);
         }
@@ -367,7 +375,7 @@ public sealed class TidyService : ITidyService, IDisposable
             catch (Exception e) when (e is not OutOfMemoryException)
             {
                 // One file must not stop the rest, whatever Windows or OneDrive comes up with.
-                Failures.Add(new TidyFailure(item.SourcePath, TidyMessages.Explain(e, "Filen kunne ikke flyttes og er blevet liggende.")));
+                Failures.Add(new TidyFailure(item.SourcePath, TidyMessages.Explain(e, item.SourcePath, "Filen kunne ikke flyttes.")));
             }
         }
 
@@ -398,12 +406,17 @@ public sealed class TidyService : ITidyService, IDisposable
             file = new FileInfo(path);
             if (!file.Exists)
             {
-                return "Filen er der ikke længere.";
+                return TidyMessages.Gone;
             }
 
             if (file.LinkTarget is not null)
             {
                 return "Filen er en henvisning til et andet sted, så den er ikke rørt.";
+            }
+
+            if (FolderNames.HasBrokenCharacter(file.Name))
+            {
+                return "Der er et tegn i filens navn, som er gået i stykker. Så ville flytningen ikke kunne fortrydes, og derfor er filen blevet liggende.";
             }
 
             return service._suggested.TryGetValue(path, out var then) && (then.Size != file.Length || then.ModifiedUtc != file.LastWriteTimeUtc)
@@ -439,7 +452,7 @@ public sealed class TidyService : ITidyService, IDisposable
             for (var attempt = 1; ; attempt++)
             {
                 var destination = FolderNames.FreePath(target, file.Name);
-                journal.Write(new JournalLine(JournalFile.Move, Handled, file.FullName, destination, file.Length), toDisk: true);
+                journal.Write(Line(JournalFile.Move, file, destination), toDisk: true);
                 try
                 {
                     service._files.Move(file.FullName, destination);
@@ -448,10 +461,13 @@ public sealed class TidyService : ITidyService, IDisposable
                 {
                     continue; // Somebody took the name in the meantime. The next line in the journal replaces this one.
                 }
-                catch (Exception)
+                catch (Exception e) when (e is not OutOfMemoryException)
                 {
-                    journal.TryWrite(new JournalLine(JournalFile.Failed, Handled));
-                    throw;
+                    return Failed(
+                        file,
+                        e,
+                        "Filen kunne ikke flyttes og er blevet liggende.",
+                        $"Filen er der ikke længere, men Windows bekræftede ikke, at den blev flyttet. Kig efter den i {item.TargetFolder}.");
                 }
 
                 journal.TryWrite(new JournalLine(JournalFile.Done, Handled));
@@ -472,21 +488,46 @@ public sealed class TidyService : ITidyService, IDisposable
                 return $"{original.Name} er ændret eller væk, så det her kan være den eneste kopi. Den er blevet liggende.";
             }
 
-            journal.Write(new JournalLine(JournalFile.Recycle, Handled, file.FullName, Size: file.Length), toDisk: true);
+            journal.Write(Line(JournalFile.Recycle, file, null), toDisk: true);
             try
             {
                 service._files.Recycle(file.FullName);
             }
-            catch (Exception e)
+            catch (Exception e) when (e is not OutOfMemoryException)
             {
-                journal.TryWrite(new JournalLine(JournalFile.Failed, Handled));
-                return TidyMessages.Explain(e, "Filen kunne ikke lægges i Papirkurven og er blevet liggende.");
+                return Failed(
+                    file,
+                    e,
+                    "Filen kunne ikke lægges i Papirkurven og er blevet liggende.",
+                    "Filen er der ikke længere, men Windows bekræftede ikke, at den kom i Papirkurven. Kig efter den der.");
             }
 
             journal.TryWrite(new JournalLine(JournalFile.Done, Handled));
             Recycled++;
             return null;
         }
+
+        private JournalLine Line(string type, FileInfo file, string? destination) =>
+            new(type, Handled, file.FullName, destination, file.Length, ModifiedUtc: file.LastWriteTimeUtc, CreatedUtc: file.CreationTimeUtc);
+
+        /// <summary>
+        /// When the file is gone the journal has to stay in doubt, and the undo finds out. Even a file with the right name
+        /// in the right folder does not count here: another Stifinder can have moved it, and it is in that one's journal.
+        /// </summary>
+        private string Failed(FileInfo file, Exception exception, string left, string gone)
+        {
+            if (!WasNeverTouched(exception, file.FullName))
+            {
+                return gone;
+            }
+
+            journal.TryWrite(new JournalLine(JournalFile.Failed, Handled));
+            return File.Exists(file.FullName) ? TidyMessages.Explain(exception, file.FullName, left) : TidyMessages.Gone;
+        }
+
+        /// <summary>True when the file is still there, or when somebody else took it first: another Stifinder can be tidying the same folder.</summary>
+        private static bool WasNeverTouched(Exception exception, string path) =>
+            File.Exists(path) || exception is FileNotFoundException || FileErrors.IsTaken(exception);
 
         private static bool IsUnchanged(LooseFile file) =>
             new FileInfo(file.Path) is { Exists: true } now && now.Length == file.Size && now.LastWriteTimeUtc == file.ModifiedUtc;
@@ -515,8 +556,9 @@ public sealed class TidyService : ITidyService, IDisposable
         var open = false;
         try
         {
-            using var log = JournalFile.Append(_paths.JournalFolder, journal.Id);
-            foreach (var entry in journal.Entries.Where(entry => !entry.Closed && entry.Happened).Reverse())
+            using var log = JournalFile.Append(_paths.JournalFolder, journal.Id, OpenJournal);
+            var waiting = journal.Entries.Where(entry => !entry.Closed).Select(entry => (Entry: entry, entry.Fate)).Where(item => item.Fate != Fate.NotMoved);
+            foreach (var (entry, fate) in waiting.Reverse())
             {
                 if (cancellationToken.IsCancellationRequested)
                 {
@@ -526,13 +568,20 @@ public sealed class TidyService : ITidyService, IDisposable
 
                 if (entry.IsRecycle)
                 {
-                    messages.Add(new TidyFailure(entry.From, TidyMessages.InTheBin));
+                    messages.Add(new TidyFailure(entry.From, fate == Fate.Moved ? TidyMessages.InTheBin : TidyMessages.MaybeInTheBin));
+                    continue;
+                }
+
+                if (fate == Fate.Unknown)
+                {
+                    open = true;
+                    messages.Add(new TidyFailure(entry.To, TidyMessages.MaybeMoved(FolderOf(entry))));
                     continue;
                 }
 
                 try
                 {
-                    var (isDone, isBack, message) = PutBack(entry, journal.Root, realRoot);
+                    var (isDone, isBack, message) = PutBack(entry, journal.Root, realRoot, log);
                     restored += isBack ? 1 : 0;
                     open |= !isDone;
                     if (isDone)
@@ -548,20 +597,20 @@ public sealed class TidyService : ITidyService, IDisposable
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     open = true;
-                    messages.Add(new TidyFailure(entry.To, TidyMessages.Explain(e, "Filen kunne ikke flyttes tilbage.")));
+                    messages.Add(new TidyFailure(entry.To, TidyMessages.Explain(e, entry.To, "Filen kunne ikke flyttes tilbage.")));
+                }
+            }
+
+            foreach (var folder in journal.Folders.Where(FolderNames.IsUsable).Select(name => Path.Combine(journal.Root, name)))
+            {
+                if (LooseFiles.IsDirectlyIn(folder, realRoot))
+                {
+                    RemoveIfEmpty(folder);
                 }
             }
 
             if (!open)
             {
-                foreach (var folder in journal.Folders.Where(FolderNames.IsUsable).Select(name => Path.Combine(journal.Root, name)))
-                {
-                    if (LooseFiles.IsDirectlyIn(folder, realRoot))
-                    {
-                        RemoveIfEmpty(folder);
-                    }
-                }
-
                 log.Write(new JournalLine(JournalFile.Undone), toDisk: true);
             }
         }
@@ -573,8 +622,10 @@ public sealed class TidyService : ITidyService, IDisposable
         return new UndoOutcome(restored, messages);
     }
 
+    private static string FolderOf(JournalEntry entry) => Path.GetFileName(Path.GetDirectoryName(entry.To)) ?? "";
+
     /// <summary>Done means that there is nothing more to try for this file.</summary>
-    private (bool IsDone, bool IsBack, TidyFailure? Message) PutBack(JournalEntry entry, string root, string realRoot)
+    private (bool IsDone, bool IsBack, TidyFailure? Message) PutBack(JournalEntry entry, string root, string realRoot, JournalFile log)
     {
         // The journal is a file like any other, so its paths are checked like any other claim.
         var folder = Path.GetDirectoryName(Path.GetFullPath(entry.To)) ?? "";
@@ -590,7 +641,8 @@ public sealed class TidyService : ITidyService, IDisposable
 
         if (!File.Exists(entry.To))
         {
-            return (true, false, new TidyFailure(entry.To, "Filen ligger ikke længere, hvor oprydningen lagde den, så den er ikke flyttet tilbage."));
+            // The folder can have got another name, or the files can have been tidied once more. Both can be put right.
+            return (false, false, new TidyFailure(entry.To, TidyMessages.Missing(FolderOf(entry), Directory.Exists(folder))));
         }
 
         if (!LooseFiles.IsDirectlyIn(folder, realRoot))
@@ -600,6 +652,11 @@ public sealed class TidyService : ITidyService, IDisposable
 
         var name = Path.GetFileName(entry.From);
         var destination = FolderNames.FreePath(root, name);
+        if (!TidyGuard.IsSame(destination, entry.From))
+        {
+            log.Write(new JournalLine(JournalFile.Back, entry.Number, To: destination), toDisk: true);
+        }
+
         _files.Move(entry.To, destination);
         return (true, true, TidyGuard.IsSame(destination, entry.From)
             ? null

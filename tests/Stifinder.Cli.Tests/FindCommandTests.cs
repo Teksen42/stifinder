@@ -62,6 +62,22 @@ public sealed class FindCommandTests : IDisposable
         Assert.DoesNotContain("andet.txt", run.Out, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(0.2, true)]
+    [InlineData(0.9, false)]
+    public async Task Says_so_when_nothing_fits_well(double fit, bool unsure)
+    {
+        _services.Answer = (_, index) => [.. index.Snapshot().Select(file => FakeServices.Hit(file, 0.5, "Grund", null) with { Fit = fit })];
+
+        var text = await CliRun.Of(_services, "find", "medarbejderhåndbogen");
+        var json = await CliRun.Of(_services, "find", "medarbejderhåndbogen", "--json");
+
+        Assert.Equal(unsure, text.Out.StartsWith("Jeg fandt ikke noget, der passer godt. Det her ligner mest:", StringComparison.Ordinal));
+        using var read = JsonDocument.Parse(json.Out);
+        Assert.Equal(unsure, read.RootElement.GetProperty("nothingFits").GetBoolean());
+        Assert.Contains("1. ", text.Out, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Text_from_the_file_is_only_shown_when_asked_for()
     {

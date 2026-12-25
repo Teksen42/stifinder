@@ -23,6 +23,16 @@ internal static class DanishWords
         ven vinter vurdering værelse værksted web weekend år årsag øl økonomi ønske
         """;
 
+    /// <summary>Kinds of papers. As the last half of a compound they leave the subject to the first half.</summary>
+    private const string Papers = """
+        aftale analyse anmeldelse ansøgning ark arkiv artikel attest bekræftelse beregning beskrivelse besked bevilling bevis bilag blad blanket bog brev certifikat data diagram dokument erklæring fil
+        formular forslag guide håndbog indkaldelse info instruks invitation journal kalender klage kontrakt kort kvittering licens liste manual materiale meddelelse nota note noter notat nummer opgave opgørelse oplysning
+        oversigt papir plan politik program protokol rapport referat regel regler reglement regning regnskab seddel skema skrivelse svar tabel tekst tilbud tilladelse udkast udskrift udtog vejledning vurdering
+        """;
+
+    /// <summary>Words of two letters that begin compounds: "elregning", "tvlicens".</summary>
+    private static readonly HashSet<string> Shortest = ["el", "su", "tv", "it", "cv", "eu"];
+
     private static readonly SearchValues<char> Vowels = SearchValues.Create("aeiouy");
 
     /// <summary>Little words that begin a verb or noun without making it a compound: for-sikring, ud-talelse.</summary>
@@ -36,10 +46,14 @@ internal static class DanishWords
         [.. "e en et er ens ets ers erne ernes ene enes es s n ns ne r rs rne rnes t ts ere eren erens erer eres eret erede ede ed".Split(' ')];
 
     private static readonly HashSet<string> Known = BuildKnown();
+    private static readonly HashSet<string> PaperWords = new(TextNormalizer.Words(Papers), StringComparer.Ordinal);
 
     public static bool IsKnown(string word) => Known.Contains(word);
 
     public static IReadOnlyCollection<string> AllKnown => Known;
+
+    /// <summary>True for a word such as "aftale" or "rapport", which says what kind of paper it is and not what it is about.</summary>
+    public static bool SaysOnlyWhatPaper(string word) => PaperWords.Contains(word);
 
     /// <summary>
     /// The word without its ending, or nothing when there is none to take. A known word is left alone,
@@ -126,6 +140,11 @@ internal static class DanishWords
     /// </summary>
     public static (string Modifier, string Head)? SplitCompound(string word)
     {
+        if (word.Length >= 6 && Shortest.Contains(word[..2]) && KnownBase(word[2..]) is { Length: >= 4 } rest)
+        {
+            return (word[..2], rest);
+        }
+
         for (var at = 3; at <= word.Length - 3; at++)
         {
             var left = word[..at];
@@ -278,6 +297,7 @@ internal static class DanishWords
     private static HashSet<string> BuildKnown()
     {
         var words = new HashSet<string>(TextNormalizer.Words(Nouns), StringComparer.Ordinal);
+        words.UnionWith(TextNormalizer.Words(Papers));
         words.UnionWith(Synonyms.All.Where(word => !word.Contains(' ', StringComparison.Ordinal)));
         return words;
     }

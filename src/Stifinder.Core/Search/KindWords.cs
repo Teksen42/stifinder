@@ -59,6 +59,9 @@ internal static class KindWords
 
     public static bool IsDocumentWord(string word) => Documents.Contains(word);
 
+    /// <summary>The last half of a compound that says nothing: "skattepapirer" are papers on tax.</summary>
+    public static bool IsPaperWord(string word) => word is "papir" or "dokument" or "fil" or "filer";
+
     public static string[]? Language(string word) => Languages.GetValueOrDefault(word);
 
     public static KindWord? Find(string word)

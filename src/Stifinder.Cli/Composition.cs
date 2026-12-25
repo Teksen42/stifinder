@@ -19,8 +19,10 @@ internal sealed class Composition(string? dataFolder) : ICliServices
 
     public IIndexControl CreateIndex(Func<AppSettings> settings) => new FileIndexer(Paths, settings);
 
-    // The key belongs to the user and not to --data, so it is always read from Stifinder's own folder.
-    public IAssistant CreateAssistant(Func<AppSettings> settings) => new ClaudeAssistant(new KeyStore(AppPaths.Default()), settings);
+    // The key belongs to the user and not to --data, so it is always read from Stifinder's own folder. This is only called
+    // with --ai, and whoever writes that has chosen Claude, so a key in the environment counts here and not in the window.
+    public IAssistant CreateAssistant(Func<AppSettings> settings) =>
+        new ClaudeAssistant(new KeyStore(AppPaths.Default()), settings, keyFromEnvironmentToo: true);
 
     // The clock has to reach both, or the measuring counts "sidste uge" from the wrong day.
     public ISmartSearch CreateSearch(IFileIndex index, IAssistant assistant, Func<AppSettings> settings, TimeProvider clock) =>
@@ -31,6 +33,7 @@ internal sealed class Composition(string? dataFolder) : ICliServices
 
     public IProjects CreateProjects(IFileIndex index) => new Projects(index);
 
-    // ClaudeAssistant does not tell what it has used.
-    public AssistantUsage? UsageOf(IAssistant assistant) => null;
+    // Prices change, and the assistant does not know them.
+    public AssistantUsage? UsageOf(IAssistant assistant) =>
+        assistant is ClaudeAssistant { Usage: var usage } ? new(usage.Requests, usage.InputTokens, usage.OutputTokens, PriceUsd: null) : null;
 }

@@ -11,7 +11,10 @@ internal enum FileOperation
 /// <param name="Paths">Full paths.</param>
 /// <param name="TargetFolder">Where to copy or move to. Null when recycling.</param>
 /// <param name="Owner">The window Windows' own dialogs belong to.</param>
-/// <param name="Silent">No dialogs at all: the first problem stops everything.</param>
+/// <param name="Silent">
+/// No progress and no error windows: the first problem stops everything. Windows still asks when a name is taken, so only
+/// recycling, where that cannot happen, may be silent in the program.
+/// </param>
 /// <param name="KeepBoth">Gives the copy a new name when the name is taken, instead of asking.</param>
 internal sealed record FileOperationRequest(
     FileOperation Operation,
@@ -23,7 +26,8 @@ internal sealed record FileOperationRequest(
 
 /// <param name="Cancelled">The user stopped it, or skipped some of it, in Windows' own dialogs.</param>
 /// <param name="Recycled">The paths Windows has confirmed are in the Recycle Bin.</param>
-internal sealed record FileOperationResult(bool Cancelled, IReadOnlyList<string> Recycled);
+/// <param name="Reason">Why Windows did not recycle something, when it said so in a way we understand.</param>
+internal sealed record FileOperationResult(bool Cancelled, IReadOnlyList<string> Recycled, IOException? Reason = null);
 
 /// <summary>Windows' own copying, moving and recycling. A seam, so the rules around it can be tested without it.</summary>
 internal interface IFileOperationEngine

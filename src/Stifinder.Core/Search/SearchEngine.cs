@@ -20,10 +20,10 @@ public sealed class SearchEngine(IFileIndex index, TimeProvider? time = null)
     private volatile NameIndex? _names;
 
     /// <summary>
-    /// Works through all names now, so the first search is as fast as the next ones. Call it from a background thread
-    /// when the index has been loaded. It costs nothing when it has been done already.
+    /// Works through all names now, and makes the reading of questions ready, so the first search is as fast as the next
+    /// ones. Call it from a background thread when the index has been loaded. It costs nothing when it has been done already.
     /// </summary>
-    public void Prepare() => Names();
+    public void Prepare() => Parallel.Invoke(QueryParser.Prepare, () => Names());
 
     public SearchResult Search(SearchQuery query, int limit = 200, CancellationToken cancellationToken = default)
     {

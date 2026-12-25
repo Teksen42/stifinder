@@ -4,7 +4,14 @@ namespace Stifinder.Core.Model;
 public sealed record SearchTerm(string Text, double Weight = 1.0);
 
 /// <summary>One thing the user asked for, with the ways it can be written. A file matches the group when any alternative matches.</summary>
-public sealed record TermGroup(string Label, IReadOnlyList<SearchTerm> Alternatives);
+public sealed record TermGroup(string Label, IReadOnlyList<SearchTerm> Alternatives)
+{
+    /// <summary>
+    /// The word came after "fra": a folder, a project or whoever sent the file. It helps to find the file, but the file
+    /// itself need not mention it.
+    /// </summary>
+    public bool IsOrigin { get; init; }
+}
 
 public enum SortOrder
 {
@@ -40,9 +47,34 @@ public sealed record SearchHit(
     IReadOnlyList<TextSpan> NameHighlights,
     string? Snippet,
     IReadOnlyList<TextSpan> SnippetHighlights,
-    string Reason);
+    string Reason)
+{
+    /// <summary>
+    /// How much of the question this file answers, from 0 to 1, or null when it was not measured. Each word counts by how
+    /// rare it is: in full when it is in the name as it was written, about half when it is only in the text or in the
+    /// folder, a third or less when there is only a related word or a loose part ("håndbog" for "medarbejderhåndbog"), and
+    /// nothing when it is missing. A word that means the same, also in English, is as good as the word itself. Missing
+    /// words pull the rest down with them. Unlike <see cref="Score"/>, which only puts files in order, it can be compared
+    /// between questions.
+    /// </summary>
+    public double? Fit { get; init; }
+}
 
-public sealed record SearchResult(SearchQuery Query, IReadOnlyList<SearchHit> Hits, int TotalMatches, TimeSpan Elapsed);
+public sealed record SearchResult(SearchQuery Query, IReadOnlyList<SearchHit> Hits, int TotalMatches, TimeSpan Elapsed)
+{
+    /// <summary>Below this a file is only the nearest there is.</summary>
+    public const double LowestFit = 0.4;
+
+    /// <summary>The <see cref="SearchHit.Fit"/> of the first file. 0 when there are none, null when nothing was asked or it was not measured.</summary>
+    public double? BestFit =>
+        Hits.Count > 0 ? Hits[0].Fit : Query.IsEmpty && Query.Sort == SortOrder.Relevance ? null : 0;
+
+    /// <summary>
+    /// True when the best there is does not answer the question, so it is only honest to say that nothing fits well.
+    /// When Claude has picked the first file, it may know better than this.
+    /// </summary>
+    public bool NothingFits => BestFit < LowestFit;
+}
 
 /// <summary>The answer to a question in plain language: local hits first, and Claude's pick on top when it was used.</summary>
 public sealed record SmartAnswer(

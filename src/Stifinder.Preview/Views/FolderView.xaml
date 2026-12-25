@@ -1,0 +1,27 @@
+<UserControl x:Class="Stifinder.Preview.Views.FolderView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="420" Margin="20,18" VerticalAlignment="Center">
+            <Image x:Name="Icon" Width="88" Height="88" HorizontalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
+            <TextBlock x:Name="Figures" Margin="0,12,0,0" HorizontalAlignment="Center" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock x:Name="More" Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextAlignment="Center" TextWrapping="Wrap" />
+            <StackPanel x:Name="NewestPart" Margin="0,18,0,0">
+                <TextBlock Margin="0,0,0,4" FontWeight="SemiBold" Style="{DynamicResource PreviewCaption}" Text="Senest ændret" />
+                <ItemsControl x:Name="Newest" Focusable="False">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                                <DockPanel Margin="0,7">
+                                    <TextBlock Margin="12,0,0,0" DockPanel.Dock="Right" Style="{DynamicResource PreviewCaption}" Text="{Binding Value, Mode=OneTime}" />
+                                    <TextBlock FontSize="12.5" Text="{Binding Label, Mode=OneTime}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label, Mode=OneTime}" />
+                                </DockPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

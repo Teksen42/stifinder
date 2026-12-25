@@ -1,4 +1,5 @@
 using Stifinder.Core.Model;
+using Stifinder.Core.Tidy;
 
 namespace Stifinder.Core.Tests.Tidy;
 
@@ -281,6 +282,37 @@ public sealed class TidyPlanTests : IDisposable
         Assert.Empty(plan.ToBin());
         Assert.Equal("Dokumenter", plan.Moves()["sky (1).pdf"]);
         Assert.Contains("OneDrive", plan.Items.First(item => item.SourcePath == first).Reason, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Files that may be opened without harm, so only the rule itself keeps them from being read. The first knew it when
+    /// the folder was read, and OneDrive let go of the second after that.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_file_that_is_only_in_onedrive_is_never_opened_to_compare_it(bool knownFromTheStart, bool marked)
+    {
+        var (one, two) = (_h.Add("sky.pdf", content: "ens"), _h.Add("sky (1).pdf", content: "ens"));
+        if (marked)
+        {
+            File.SetAttributes(one, FileAttributes.Offline);
+            File.SetAttributes(two, FileAttributes.Offline);
+        }
+
+        LooseFile Describe(string path) => new(path, Path.GetFileName(path), FileKind.Pdf, 3, TidyHarness.Now, knownFromTheStart, true, true);
+
+        Assert.Empty(await Duplicates.FindAsync([Describe(one), Describe(two)], TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task But_two_that_are_here_are_compared()
+    {
+        var (one, two) = (_h.Add("her.pdf", content: "ens"), _h.Add("her (1).pdf", content: "ens"));
+
+        LooseFile Describe(string path) => new(path, Path.GetFileName(path), FileKind.Pdf, 3, TidyHarness.Now, false, true, true);
+
+        Assert.Equal("her (1).pdf", Assert.Single(await Duplicates.FindAsync([Describe(one), Describe(two)], TestContext.Current.CancellationToken)).Copy.Name);
     }
 
     [Fact]

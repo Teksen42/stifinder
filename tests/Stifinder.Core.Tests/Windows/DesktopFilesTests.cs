@@ -10,7 +10,7 @@ public sealed class DesktopFilesTests : IDisposable
     private readonly Dictionary<string, string> _unsafe = new(StringComparer.OrdinalIgnoreCase);
     private readonly DesktopFiles _files;
 
-    public DesktopFilesTests() => _files = new DesktopFiles(_engine, path => _unsafe.GetValueOrDefault(path));
+    public DesktopFilesTests() => _files = new DesktopFiles(_engine, paths => paths.Select(path => _unsafe.GetValueOrDefault(path)).FirstOrDefault(reason => reason is not null));
 
     public void Dispose() => _temp.Dispose();
 
@@ -164,6 +164,34 @@ public sealed class DesktopFilesTests : IDisposable
         Assert.Equal("\"åben.txt\" er åben i et andet program. Luk den, og prøv igen.", locked.Message);
     }
 
+    /// <summary>The tidying reads the number to say why a file was left, so it must be Windows' own and not a general one.</summary>
+    [Fact]
+    public void An_error_keeps_the_number_windows_gave()
+    {
+        var file = _temp.Write("a.txt");
+        _temp.Write("optaget.txt");
+        Directory.CreateDirectory(_temp.Combine("mål"));
+
+        Assert.Equal(unchecked((int)0x800700B7), Assert.ThrowsAny<IOException>(() => _files.Move(file, _temp.Combine("optaget.txt"))).HResult);
+        Assert.Equal(unchecked((int)0x80070002), Assert.ThrowsAny<IOException>(() => _files.Move(_temp.Combine("væk.txt"), _temp.Combine("b.txt"))).HResult);
+        using var open = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.Equal(unchecked((int)0x80070020), Assert.ThrowsAny<IOException>(() => _files.Move(file, _temp.Combine(@"mål\a.txt"))).HResult);
+        Assert.Equal(unchecked((int)0x80070020), Assert.ThrowsAny<IOException>(() => _files.Rename(file, "b.txt")).HResult);
+    }
+
+    [Theory]
+    [InlineData(0x80270027, "\"a.txt\" er åben i et andet program. Luk den, og prøv igen.")]
+    [InlineData(0x80270022, "Windows giver ikke lov til at ændre \"a.txt\". Den er beskyttet, eller noget i den er åbent i et andet program.")]
+    [InlineData(0x80270032, "Der er ikke plads på drevet.")]
+    [InlineData(0x8027001E, "Stien til \"a.txt\" er for lang for Windows.")]
+    [InlineData(0x80270020, "\"a.txt\": noget andet")] // Ends in 32 like "open", and is about something else.
+    public void The_numbers_of_windows_own_copying_are_understood(uint code, string expected)
+    {
+        var error = new IOException("noget andet", unchecked((int)code));
+
+        Assert.Equal(expected, FileErrors.Explain(error, @"C:\findes ikke\a.txt").Message);
+    }
+
     // Create folder
 
     [Fact]
@@ -287,6 +315,17 @@ public sealed class DesktopFilesTests : IDisposable
 
         Assert.Equal("\"a.txt\" kunne ikke lægges i papirkurven, så den er ikke rørt.", Message(() => _files.Recycle(file)));
         Assert.True(File.Exists(file));
+    }
+
+    [Fact]
+    public void Recycle_gives_windows_reason_when_there_is_one()
+    {
+        var file = _temp.Write("a.txt");
+        _engine.Leaves = true;
+        _engine.Reason = FileErrors.Explain(new IOException("", unchecked((int)0x80070020)), file);
+
+        Assert.Equal("\"a.txt\" er åben i et andet program. Luk den, og prøv igen.", Message(() => _files.Recycle(file)));
+        Assert.Equal("\"a.txt\" er åben i et andet program. Luk den, og prøv igen.", Message(() => _files.RecycleAll([file], 0)));
     }
 
     /// <summary>Should never happen. If it does, the user must hear it and not be told that all is well.</summary>
@@ -436,6 +475,8 @@ public sealed class DesktopFilesTests : IDisposable
 
         public bool Cancelled { get; set; }
 
+        public IOException? Reason { get; set; }
+
         public FileOperationResult Run(FileOperationRequest request)
         {
             Requests.Add(request);
@@ -447,7 +488,7 @@ public sealed class DesktopFilesTests : IDisposable
                 }
             }
 
-            return new(Cancelled, Leaves || Unconfirmed ? [] : request.Paths);
+            return new(Cancelled, Leaves || Unconfirmed ? [] : request.Paths, Reason);
         }
     }
 }
