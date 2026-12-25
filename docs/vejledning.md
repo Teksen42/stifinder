@@ -54,7 +54,8 @@ mapper, der ligner mest, også når filen er flyttet.
 
 ## Åbn i VS Code, IntelliJ eller Claude Code
 
-Projekterne på forsiden har en knap til hver. Ellers højreklikker du på en mappe. Du ser kun dem, du har installeret.
+Projekterne på forsiden har en knap til hver. I listen kommer ikonerne frem, når du peger på en mappe. Ellers højreklikker
+du på mappen. Du ser kun dem, du har installeret.
 
 Claude Code er der to gange: Det orange ikon åbner appen, og det sorte åbner den i terminalen. Appen spørger selv, om den
 må bruge mappen, før den går i gang.
