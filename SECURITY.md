@@ -15,7 +15,7 @@ Kun den nyeste. En rettelse kommer som en ny version.
 
 ## Hvad programmet lover
 
-Løfterne står i [docs/design.md](docs/design.md): intet slettes endeligt, intet flyttes uden et ja, CPR-numre gemmes ikke i indekset,
+Løfterne står i [docs/design.md](docs/design.md): intet slettes endeligt, intet flyttes uden et ja, CPR-numre i filernes tekst gemmes ikke i indekset (filnavne gemmes, som de er),
 og filernes indhold bliver på computeren. Kan du få programmet til at bryde et af dem, er det en sikkerhedsfejl, også når det ikke ligner et angreb.
 
 [docs/trusselsmodel.md](docs/trusselsmodel.md) siger, hvad der er gjort noget ved, og hvad programmet **ikke** beskytter mod.
