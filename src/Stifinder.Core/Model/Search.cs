@@ -11,6 +11,9 @@ public sealed record TermGroup(string Label, IReadOnlyList<SearchTerm> Alternati
     /// itself need not mention it.
     /// </summary>
     public bool IsOrigin { get; init; }
+
+    /// <summary>"Projekt", "repo" or "app" next to the name of one. A folder with a project in it need not say so.</summary>
+    public bool IsProject { get; init; }
 }
 
 public enum SortOrder
@@ -40,6 +43,9 @@ public sealed record SearchQuery(
 
     /// <summary>Bytes, also included. 0 asks for what is empty.</summary>
     public long? MaxSize { get; init; }
+
+    /// <summary>"Hvor ligger mine opskrifter" is about many files in one place, so the folder is a better answer than one of them.</summary>
+    public bool AsksWhereAll { get; init; }
 
     public bool HasFilters =>
         Kinds.Count > 0 || Extensions.Count > 0 || FromUtc is not null || ToUtc is not null || FolderHint is not null || MinSize is not null || MaxSize is not null;

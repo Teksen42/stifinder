@@ -229,7 +229,7 @@ internal static class DanishWords
     }
 
     /// <summary>The first word of a compound in its own form: "eksamens" is eksamen, "skatte" is skat.</summary>
-    private static string? Modifier(string left)
+    public static string? Modifier(string left)
     {
         if (Known.Contains(left))
         {

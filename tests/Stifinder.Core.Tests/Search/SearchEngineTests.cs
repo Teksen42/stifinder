@@ -473,6 +473,57 @@ public class SearchEngineTests
         Assert.Equal(names.Split('|'), Names(Search(files, question)));
     }
 
+    /// <summary>A computer with the folders people ask for: some named after what is in them, some not.</summary>
+    private static FakeFiles Folders()
+    {
+        var files = new FakeFiles()
+            .Add("Studie").Add(@"Studie\\P3").Add(@"Studie\\P3\\P3 rapport.docx").Add(@"Studie\\P3\\Projektplan.xlsx").Add(@"Studie\\Karakterer.pdf")
+            .Add("Løn").Add(@"Løn\\2026-09.pdf", text: "Lønseddel for september").Add(@"Løn\\2026-10.pdf", text: "Lønseddel for oktober")
+            .Add("Spejder").Add(@"Spejder\\Sange.pdf")
+            .Add("Bank og skat").Add(@"Bank og skat\\Årsopgørelse.pdf")
+            .Add("Diverse").Add(@"Diverse\\Lejekontrakt.pdf").Add(@"Diverse\\Husorden.pdf").Add(@"Diverse\\Husleje 2026.pdf").Add(@"Diverse\\Indflytningsrapport.pdf")
+            .Add("Rod").Add(@"Rod\\Lejekontrakt kopi.pdf").Add(@"Rod\\Sang.mp3").Add(@"Rod\\Kort.png").Add(@"Rod\\Liste.txt").Add(@"Rod\\Tegning.pdf")
+            .Add("Opskrifter").Add(@"Opskrifter\\Suppe.docx").Add(@"Opskrifter\\Lasagne.docx").Add("opskrift på boller.pdf", "2026-11-19")
+            .Add("GitHub").Add(@"GitHub\\bogklub-web").Add(@"GitHub\\bogklub-web\\package.json").Add(@"GitHub\\bogklub-web\\README.md", text: "Et projekt om en bogklub")
+            .Add(@"GitHub\\bogklub-web\\src").Add(@"GitHub\\bogklub-web\\src\\App.jsx").Add(@"GitHub\\bogklub-web\\src\\bogklub.png");
+        for (var i = 1; i <= 40; i++)
+        {
+            files.Add($@"Billeder\\IMG_{i:0000}.jpg", "2026-05-01");
+        }
+
+        return files;
+    }
+
+    [Theory]
+    [InlineData("spejdermappen", "Spejder")]
+    [InlineData("åbn min spejder-mappe", "Spejder")]
+    [InlineData("skattemappen", "Bank og skat")]
+    [InlineData("min studiemappe", "Studie")]
+    [InlineData("mappen med mine lønsedler", "Løn")]
+    [InlineData("the folder with my payslips", "Løn")]
+    [InlineData("mappen med papirer om lejligheden", "Diverse")]
+    [InlineData("hvilken mappe ligger lejekontrakten i", "Diverse")]
+    [InlineData("hvor ligger mit bogklub projekt", "bogklub-web")]
+    [InlineData("mit projekt om en bogklub", "bogklub-web")]
+    [InlineData("where is my bogklub repo", "bogklub-web")]
+    [InlineData("bogklub appen", "bogklub-web")]
+    [InlineData("mit p3 projekt", "P3")]
+    [InlineData("hvor er mine opskrifter", "Opskrifter")]
+    public void The_folder_that_is_asked_for(string question, string folder) => Assert.Equal(folder, Names(Search(Folders(), question))[0]);
+
+    [Theory]
+    [InlineData("rapporten fra p3 projektet", "P3 rapport.docx")]
+    [InlineData("projektplan p3", "Projektplan.xlsx")]
+    [InlineData("husorden", "Husorden.pdf")]
+    [InlineData("hvor er min lejekontrakt", "Lejekontrakt.pdf")]
+    [InlineData("karakterer i studiemappen", "Karakterer.pdf")]
+    [InlineData("årsopgørelse fra skattemappen", "Årsopgørelse.pdf")]
+    public void A_file_is_still_a_file(string question, string file) => Assert.Equal(file, Names(Search(Folders(), question))[0]);
+
+    [Fact]
+    public void A_folder_that_is_named_after_something_else_says_why_it_fits() =>
+        Assert.Equal("Filerne i mappen passer", Search(Folders(), "mappen med mine lønsedler").Hits[0].Reason);
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)

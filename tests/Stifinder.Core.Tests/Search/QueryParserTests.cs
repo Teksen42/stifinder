@@ -540,6 +540,60 @@ public class QueryParserTests
         Assert.Equal([FileKind.Pdf], query.Kinds);
     }
 
+    [Theory]
+    [InlineData("spejdermappen", "spejder")]
+    [InlineData("min skattemappe", "skatte")]
+    [InlineData("mappen med mine billeder", "billeder")]
+    public void A_folder_may_be_named_in_one_word(string question, string label)
+    {
+        var query = Parse(question);
+
+        Assert.Equal([label], Labels(query));
+        Assert.Equal([FileKind.Folder], query.Kinds);
+    }
+
+    [Theory]
+    [InlineData("noter i studiemappen", "studie")]
+    [InlineData("noter fra min jobmappe", null)] // "mappe" without -n is not a known place
+    [InlineData("noter i skattemappen", "skat")]
+    [InlineData("noter i musik mappen", "Musik")]
+    public void A_place_may_be_named_in_one_word(string question, string? folder)
+    {
+        var query = Parse(question);
+
+        Assert.Equal(folder, query.FolderHint);
+        Assert.Contains("noter", Labels(query));
+    }
+
+    [Theory]
+    [InlineData("mit bogklub projekt")]
+    [InlineData("the bogklub repo")]
+    [InlineData("bogklub appen")]
+    public void Project_is_what_it_is_and_not_what_it_is_called(string question)
+    {
+        var query = Parse(question);
+
+        Assert.Equal(2, query.Groups.Count);
+        Assert.Single(query.Groups, group => group.IsProject && group.Alternatives.All(term => term.Weight < Demand));
+    }
+
+    [Theory]
+    [InlineData("projekt")]
+    [InlineData("mit projekt fra 2025")]
+    [InlineData("app")]
+    public void Project_alone_is_a_word_like_any_other(string question) =>
+        Assert.All(Parse(question).Groups, group => Assert.False(group.IsProject));
+
+    [Theory]
+    [InlineData("hvor ligger mine opskrifter", true)]
+    [InlineData("where are my recipes", true)]
+    [InlineData("hvor har jeg lagt alle opskrifterne", true)]
+    [InlineData("hvor ligger min kontrakt", false)]
+    [InlineData("where is my recipe", false)]
+    [InlineData("mine opskrifter", false)]
+    [InlineData("hvor meget moms", false)]
+    public void Where_many_things_are_may_be_a_folder(string question, bool expected) => Assert.Equal(expected, Parse(question).AsksWhereAll);
+
     [Fact]
     public void Everything_at_once()
     {

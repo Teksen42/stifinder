@@ -14,6 +14,9 @@ internal sealed class Ranking : IDisposable
     private const double FolderFade = 0.9; // for each level further up
     private const double InText = 0.48;
     private const double InTextRange = 0.12; // from the worst to the best hit in the text
+    private const double AnyFolder = 0.6; // may be a project, when that is what was asked for
+    private const double InFiles = 0.8; // for a folder where all files fit
+    private const double FewestInFolder = 0.12; // the share of the files that must fit
     private const double DateFits = 0.45; // the file is from the year or month asked for
     private const double NameDateFits = 0.9; // the name says it in numbers
     private const double OtherYear = 0.3; // the right month, but not the one closest to now
@@ -48,6 +51,7 @@ internal sealed class Ranking : IDisposable
     private readonly List<Evidence> _evidence = [];
     private bool[]? _allowedFolders;
     private bool _wantsCode;
+    private bool _asksForProject;
     private Evidence? _key;
     private long[]? _folderSizes;
 
@@ -147,6 +151,7 @@ internal sealed class Ranking : IDisposable
             return RankByFilters(limit);
         }
 
+        _asksForProject = groups.Exists(group => group.IsProject);
         foreach (var group in groups)
         {
             _cancellationToken.ThrowIfCancellationRequested();
@@ -193,6 +198,16 @@ internal sealed class Ranking : IDisposable
         }
 
         FindPeriod(evidence, typed);
+        if (group.IsProject)
+        {
+            FindProjects(evidence);
+        }
+
+        if (_query.Kinds.Contains(FileKind.Folder))
+        {
+            FindInFolders(evidence);
+        }
+
         SpreadToSubfolders(evidence.Folder);
         evidence.Weight = Rarity(evidence, halves is not null) * evidence.TopWeight;
         return evidence;
@@ -555,6 +570,53 @@ internal sealed class Ranking : IDisposable
             }
 
             corrections.Add(word.ToString());
+        }
+    }
+
+    /// <summary>
+    /// A folder with code in it is what "mit bogklub projekt" is about, and it need not have the word in its name. Any other
+    /// folder may be a project too.
+    /// </summary>
+    private void FindProjects(Evidence evidence)
+    {
+        for (var i = 0; i < _count; i++)
+        {
+            if (_names.Entries[i].IsFolder && _names.FolderAt(_names.Entries[i].Path) is >= 0 and var at)
+            {
+                var value = _names.Folders[at].IsProject ? WordMatch.Inflected : AnyFolder;
+                evidence.Name[i] = Math.Max(evidence.Name[i], (float)(value * evidence.TopWeight));
+            }
+        }
+    }
+
+    /// <summary>
+    /// "Mappen med mine lønsedler" is the folder they lie in, whatever it is called. The more of its files that fit, the
+    /// better. One file in a folder of its own is not much to go by, and a folder with everything has a little of it all.
+    /// </summary>
+    private void FindInFolders(Evidence evidence)
+    {
+        var fits = new double[_names.Folders.Length];
+        for (var i = 0; i < _count; i++)
+        {
+            var match = Math.Max(evidence.Name[i], evidence.Text[i]) / evidence.TopWeight;
+            fits[_names.FolderOf[i]] += !_names.Entries[i].IsFolder && match >= InText ? 1 : 0;
+        }
+
+        for (var i = fits.Length - 1; i > 0; i--)
+        {
+            if (_names.Folders[i].Parent >= 0)
+            {
+                fits[_names.Folders[i].Parent] += fits[i];
+            }
+        }
+
+        for (var i = 0; i < _count; i++)
+        {
+            if (_names.Entries[i].IsFolder && _names.FolderAt(_names.Entries[i].Path) is >= 0 and var at &&
+                fits[at] / (_names.Folders[at].EntryCount + 1) is >= FewestInFolder and var share)
+            {
+                evidence.Text[i] = Math.Max(evidence.Text[i], (float)(InFiles * Math.Sqrt(share) * evidence.TopWeight));
+            }
         }
     }
 
@@ -1039,7 +1101,7 @@ internal sealed class Ranking : IDisposable
         {
             FileKind.Pdf or FileKind.Document => 1,
             FileKind.Spreadsheet or FileKind.Presentation => 0.98,
-            FileKind.Folder => 0.95,
+            FileKind.Folder => _query.AsksWhereAll ? 1.12 : _asksForProject ? 1.03 : 0.95,
             FileKind.Text or FileKind.Image => 0.93,
             FileKind.Video or FileKind.Audio => 0.9,
             FileKind.Archive => 0.85,
@@ -1244,7 +1306,8 @@ internal sealed class Ranking : IDisposable
 
         if (text)
         {
-            parts.Add(parts.Count == 0 ? "Står inde i filen" : "resten står inde i filen");
+            parts.Add(_names.Entries[hit.Entry].IsFolder ? (parts.Count == 0 ? "Filerne i mappen passer" : "filerne i mappen passer")
+                : parts.Count == 0 ? "Står inde i filen" : "resten står inde i filen");
         }
 
         if (folder is not null && parts.Count < 2)

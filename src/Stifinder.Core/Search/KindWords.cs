@@ -53,6 +53,11 @@ internal static class KindWords
         ["latex"] = ["tex"],
     };
 
+    private static readonly HashSet<string> Projects = Set("projekt projektet project projects repo repoet repository app appen applikation applikationen application kodebase codebase");
+
+    /// <summary>True for a word that says that something is a project, when its name is next to it.</summary>
+    public static bool IsProjectWord(string word) => Projects.Contains(word);
+
     public static bool IsFileWord(string word) => FileWords.Contains(word);
 
     public static bool IsCodeWord(string word) => FileWords.Contains(word) || CodeWords.Contains(word);

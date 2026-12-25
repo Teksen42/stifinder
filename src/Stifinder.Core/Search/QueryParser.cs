@@ -15,6 +15,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     // Below SoftWords.Demand: a year or a number says which one of several files, not what the file is.
     private const double PeriodWeight = 0.5;
     private const double NumberWeight = 0.5;
+    private const double ProjectWeight = 0.6;
 
     /// <summary>The half of a compound that only says what kind of paper it is.</summary>
     private const double LoosePart = 0.3;
@@ -77,6 +78,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         {
             MinSize = size.Min,
             MaxSize = size.Max,
+            AsksWhereAll = WhereAll().IsMatch(text),
         };
 
         if (query.IsEmpty && query.Sort == SortOrder.Relevance && tokens.Count > 0)
@@ -157,6 +159,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         List<Token> tokens, string question, MappedText mapped, List<TermGroup> groups, HashSet<FileKind> kinds, HashSet<string> extensions, ref string? folder)
     {
         var wantsFolder = tokens.Any(token => KindWords.Find(token.Text)?.Kind == FileKind.Folder);
+        var hasName = tokens.Any(token => !token.IsExtension && !KindWords.IsProjectWord(token.Text) && IsName(token.Text));
         var documentsOnly = false;
         for (var i = 0; i < tokens.Count && groups.Count < MostGroups; i++)
         {
@@ -221,7 +224,14 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
                     terms = Scale(terms, SoftWords.ActionWeight);
                 }
 
-                groups.Add(new TermGroup(Original(question, mapped, token.Start, token.Length), [.. terms, .. WithNoun(tokens, i)]) { IsOrigin = IsOrigin(tokens, i) });
+                var isProject = hasName && KindWords.IsProjectWord(token.Text);
+                groups.Add(new TermGroup(
+                    Original(question, mapped, token.Start, token.Length),
+                    [.. isProject ? Scale(terms, ProjectWeight) : terms, .. WithNoun(tokens, i)])
+                {
+                    IsOrigin = IsOrigin(tokens, i),
+                    IsProject = isProject,
+                });
             }
         }
 
@@ -230,6 +240,10 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             kinds.UnionWith([FileKind.Document, FileKind.Pdf, FileKind.Text, FileKind.Spreadsheet, FileKind.Presentation]);
         }
     }
+
+    /// <summary>True for a word that can be what something is called, and not a year, a kind of file or a word around the question.</summary>
+    private static bool IsName(string word) =>
+        !FillerWords.Contains(word) && SoftWords.Weight(word) >= 1 && TimeWords.MonthNumber(word) == 0 && !word.All(char.IsAsciiDigit) && KindWords.Find(word) is null;
 
     private static bool SaysOnlyWhatKind(Token token) =>
         token.IsExtension || KindWords.IsFileWord(token.Text) || KindWords.Find(token.Text) is { KeepWord: false };
@@ -481,10 +495,30 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 
             var between = tokens.Count == 0 ? "|" : text[tokens[^1].End..start];
             var near = between.All(c => char.IsWhiteSpace(c) || c == '-') || (between == ". " && char.IsAsciiDigit(tokens[^1].Text[0]));
+            if (!isExtension && FolderIn(word) is { } folder)
+            {
+                tokens.Add(new Token(folder.Name, start, folder.Length, false, near)); // "spejdermappen" is mappen spejder
+                tokens.Add(new Token("mappe", start + folder.Length, length - folder.Length, false, true));
+                continue;
+            }
+
             tokens.Add(new Token(word, start, length, isExtension, near));
         }
 
         return tokens;
+    }
+
+    /// <summary>What a folder is about when it is said in one word, and how many letters that is: "skattemappen" is on skat.</summary>
+    private static (string Name, int Length)? FolderIn(string word)
+    {
+        var at = word.LastIndexOf("mappe", StringComparison.Ordinal);
+        if (at < 3 || word[(at + 5)..] is not ("" or "n" or "r" or "rne") || KindWords.Find(word) is not null)
+        {
+            return null;
+        }
+
+        var first = word[..at];
+        return (DanishWords.Modifier(first) ?? (first.Length > 4 && first.EndsWith('s') ? first[..^1] : first), at);
     }
 
     // ---- Quotes and places ----
@@ -561,6 +595,13 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             var name = before.Groups["f"];
             text = QueryText.Blank(text, before.Index, before.Length);
             return Original(question, mapped, name.Index, name.Length);
+        }
+
+        if (FolderInOne().Match(text) is { Success: true } inOne && FolderIn(inOne.Groups["w"].Value) is { } folder)
+        {
+            text = QueryText.Blank(text, inOne.Index, inOne.Length);
+            var written = Original(question, mapped, inOne.Groups["w"].Index, folder.Length);
+            return TextNormalizer.Normalize(written) == folder.Name ? written : folder.Name;
         }
 
         return null;
@@ -640,6 +681,12 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 
     [GeneratedRegex(@"\b(?:(?:i|fra|paa|in|from|on|under) " + Owner + "(?:(?:mappen|the folder) )?(?<p>downloads|download|overfoersler|skrivebordet|skrivebord|desktop|github|onedrive)(?:[ -](?:mappen|folder|folderen))?|(?:i|in) " + Owner + "(?:(?:mappen|the folder) )?(?<p>dokumenter|documents|billeder|pictures|musik|music|videoer|videos)(?:[ -](?:mappen|folder|folderen))?)" + @"(?![\w-])", RegexOptions.CultureInvariant)]
     private static partial Regex KnownPlace();
+
+    [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside) " + Owner + @"(?<w>\p{L}{3,}mappen)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex FolderInOne();
+
+    [GeneratedRegex(@"^\W*(?:hvor (?:er|ligger|laa|har jeg|gemmer jeg|finder jeg|lagde jeg)(?: jeg)? (?:gemt |lagt |lige |nu )*(?:alle|mine|vores)|where (?:are|did i (?:put|save) (?:all|my)|do i (?:keep|have) (?:all|my)))\b", RegexOptions.CultureInvariant)]
+    private static partial Regex WhereAll();
 
     [GeneratedRegex(@"\G[. ]+(?<w>[\p{L}\p{N}]+)", RegexOptions.CultureInvariant)]
     private static partial Regex NextWord();
