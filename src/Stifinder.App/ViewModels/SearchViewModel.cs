@@ -1,0 +1,393 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Stifinder.App.Navigation;
+using Stifinder.App.Text;
+using Stifinder.Core.Model;
+
+namespace Stifinder.App.ViewModels;
+
+/// <summary>
+/// The search field and its hits. Local hits follow the typing; Enter asks the whole question, and the local hits
+/// stay usable until the answer comes.
+/// </summary>
+internal sealed partial class SearchViewModel : ObservableObject, IDisposable
+{
+    private readonly ISmartSearch _search;
+    private readonly IAssistant _assistant;
+    private readonly IWindowHost _host;
+    private readonly TimeSpan _debounce;
+    private CancellationTokenSource _typing = new();
+    private CancellationTokenSource _asking = new();
+    private string _shownFor = "";
+    private bool _isRestoring;
+
+    public SearchViewModel(ISmartSearch search, IAssistant assistant, IWindowHost host, TimeSpan? debounce = null)
+    {
+        _search = search;
+        _assistant = assistant;
+        _host = host;
+        _debounce = debounce ?? TimeSpan.FromMilliseconds(60);
+    }
+
+    /// <summary>The text in the search field.</summary>
+    [ObservableProperty]
+    public partial string Question { get; set; } = "";
+
+    public ObservableCollection<SearchHitViewModel> Hits { get; } = [];
+
+    /// <summary>Claude's pick, lifted out of the list.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasBest))]
+    public partial SearchHitViewModel? Best { get; private set; }
+
+    public bool HasBest => Best is not null;
+
+    [ObservableProperty]
+    public partial string? Explanation { get; private set; }
+
+    [ObservableProperty]
+    public partial string? Notice { get; private set; }
+
+    /// <summary>What was understood from the question: "kontrakt · Novafikt · PDF".</summary>
+    [ObservableProperty]
+    public partial string? Understood { get; private set; }
+
+    [ObservableProperty]
+    public partial string Summary { get; private set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanAskClaude))]
+    public partial bool IsThinking { get; private set; }
+
+    [ObservableProperty]
+    public partial bool IsEmptyHanded { get; private set; }
+
+    [ObservableProperty]
+    public partial bool ShowAiHint { get; private set; }
+
+    /// <summary>True when Enter would send the question to Claude, so the window can say so.</summary>
+    public bool CanAskClaude => _assistant.IsReady && !IsThinking && !HasBest && _shownFor.Length > 0;
+
+    [ObservableProperty]
+    public partial SearchHitViewModel? Selected { get; set; }
+
+    /// <summary>Completes when the hits for the present text are shown.</summary>
+    public Task Idle { get; private set; } = Task.CompletedTask;
+
+    partial void OnSelectedChanged(SearchHitViewModel? oldValue, SearchHitViewModel? newValue)
+    {
+        if (oldValue is not null)
+        {
+            oldValue.IsChosen = false;
+        }
+
+        if (newValue is not null)
+        {
+            newValue.IsChosen = true;
+        }
+
+        OpenCommand.NotifyCanExecuteChanged();
+        ShowInFolderCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnQuestionChanged(string value)
+    {
+        if (_isRestoring)
+        {
+            return;
+        }
+
+        CancelAsking();
+        Renew(ref _typing);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Clear();
+            Idle = Task.CompletedTask;
+            return;
+        }
+
+        Idle = SearchAfterPauseAsync(value, _typing.Token);
+    }
+
+    /// <summary>Enter in the field: opens the chosen hit, or asks when nothing is chosen.</summary>
+    public Task EnterAsync()
+    {
+        if (Selected is not null)
+        {
+            Open(null);
+            return Task.CompletedTask;
+        }
+
+        return AskAsync();
+    }
+
+    public void MoveDown() => Selected = Selected is null
+        ? Best ?? Hits.FirstOrDefault()
+        : Hits.ElementAtOrDefault(Hits.IndexOf(Selected) + 1) ?? Selected;
+
+    public void MoveUp()
+    {
+        if (Selected is null || ReferenceEquals(Selected, Best))
+        {
+            Selected = null;
+            return;
+        }
+
+        var index = Hits.IndexOf(Selected);
+        Selected = index > 0 ? Hits[index - 1] : Best;
+    }
+
+    /// <summary>Empties the field but keeps the hits, so <see cref="Return"/> finds the same answer.</summary>
+    public void Leave()
+    {
+        CancelAsking();
+        Renew(ref _typing);
+        SetQuietly("");
+    }
+
+    public void Return(string question)
+    {
+        if (question == _shownFor)
+        {
+            SetQuietly(question);
+            return;
+        }
+
+        Question = question;
+    }
+
+    public void Dispose()
+    {
+        _typing.Cancel();
+        _typing.Dispose();
+        _asking.Cancel();
+        _asking.Dispose();
+    }
+
+    private bool HasTarget(SearchHitViewModel? hit) => (hit ?? Selected) is not null;
+
+    [RelayCommand(CanExecute = nameof(HasTarget))]
+    private void Open(SearchHitViewModel? hit) => _host.Open((hit ?? Selected)!.Path);
+
+    [RelayCommand(CanExecute = nameof(HasTarget))]
+    private void ShowInFolder(SearchHitViewModel? hit)
+    {
+        var target = (hit ?? Selected)!;
+        _host.Go(Location.Folder(target.Hit.Entry.Directory, target.Path));
+    }
+
+    [RelayCommand]
+    private void DismissAiHint()
+    {
+        _host.AiHintDismissed = true;
+        ShowAiHint = false;
+    }
+
+    [RelayCommand]
+    private void OpenSettings() => _host.Go(Location.Settings);
+
+    /// <summary>Puts an example in the field and asks it.</summary>
+    [RelayCommand]
+    private Task TryExample(string question)
+    {
+        Question = question;
+        return AskAsync();
+    }
+
+    private async Task SearchAfterPauseAsync(string question, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(_debounce, cancellationToken);
+            await SearchNowAsync(question, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer search has taken over.
+        }
+    }
+
+    private async Task SearchNowAsync(string question, CancellationToken cancellationToken)
+    {
+        SearchResult result;
+        try
+        {
+            result = await Task.Run(() => _search.SearchLocal(question, cancellationToken: cancellationToken), cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Log.Error("Søgning", e);
+            Notice = "Søgningen gik galt. Prøv at skrive det på en anden måde.";
+            return;
+        }
+
+        Best = null;
+        Explanation = null;
+        Notice = null;
+        Show(question, result, best: null);
+    }
+
+    private async Task AskAsync()
+    {
+        var question = Question;
+        if (string.IsNullOrWhiteSpace(question))
+        {
+            return;
+        }
+
+        Renew(ref _asking);
+        var token = _asking.Token;
+        IsThinking = _assistant.IsReady;
+
+        // The local hits are shown first, also when Enter comes before the pause after typing is over.
+        if (_shownFor != question)
+        {
+            Renew(ref _typing);
+            Idle = SearchAtOnceAsync(question, _typing.Token);
+        }
+
+        try
+        {
+            var answer = await Task.Run(() => _search.AskAsync(question, token), token);
+            await Idle;
+            token.ThrowIfCancellationRequested();
+            var best = answer.BestFileId is { } id ? answer.Result.Hits.FirstOrDefault(hit => hit.Entry.Id == id) : null;
+            Show(question, answer.Result, best);
+            Explanation = answer.Explanation;
+            Notice = answer.Notice;
+            ShowAiHint = !answer.UsedAi && !_assistant.IsReady && !_host.AiHintDismissed;
+            Selected ??= Best;
+        }
+        catch (OperationCanceledException)
+        {
+            // The user typed on or left.
+        }
+        catch (Exception e)
+        {
+            Log.Error("Spørgsmål", e);
+            if (!token.IsCancellationRequested)
+            {
+                Notice = "Claude kunne ikke svare. Her er det, Stifinder selv fandt.";
+            }
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                IsThinking = false;
+            }
+        }
+    }
+
+    private async Task SearchAtOnceAsync(string question, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await SearchNowAsync(question, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer search has taken over.
+        }
+    }
+
+    private void Show(string question, SearchResult result, SearchHit? best)
+    {
+        var chosen = Selected;
+        var rest = best is null ? result.Hits : [.. result.Hits.Where(hit => hit.Entry.Id != best.Entry.Id)];
+        var known = best is null ? null : Hits.FirstOrDefault(hit => hit.Id == best.Entry.Id);
+        CollectionSync.Apply(Hits, rest, row => row.Id, hit => hit.Entry.Id, Create, (row, hit) => row.Update(hit));
+        if (best is null)
+        {
+            Best = null;
+        }
+        else
+        {
+            known ??= Create(best);
+            known.Update(best);
+            Best = known;
+        }
+
+        Selected = chosen is not null && (ReferenceEquals(chosen, Best) || Hits.Contains(chosen)) ? chosen : null;
+        _shownFor = question;
+        Understood = Describe(result.Query);
+        Summary = result.TotalMatches > result.Hits.Count
+            ? $"{Danish.Files(result.TotalMatches)}, de {Danish.Number(result.Hits.Count)} bedste vises"
+            : Danish.Files(result.TotalMatches);
+        IsEmptyHanded = result.Hits.Count == 0;
+        OnPropertyChanged(nameof(CanAskClaude));
+    }
+
+    private SearchHitViewModel Create(SearchHit hit) => new(hit, _host.FriendlyPath(hit.Entry.Directory));
+
+    private void Clear()
+    {
+        Hits.Clear();
+        Best = null;
+        Selected = null;
+        Explanation = null;
+        Notice = null;
+        Understood = null;
+        Summary = "";
+        IsEmptyHanded = false;
+        ShowAiHint = false;
+        _shownFor = "";
+        OnPropertyChanged(nameof(CanAskClaude));
+    }
+
+    private void CancelAsking()
+    {
+        Renew(ref _asking);
+        IsThinking = false;
+    }
+
+    private void SetQuietly(string question)
+    {
+        _isRestoring = true;
+        Question = question;
+        _isRestoring = false;
+    }
+
+    private static void Renew(ref CancellationTokenSource source)
+    {
+        // Not disposed here: a search that is still running may hold on to the token.
+        source.Cancel();
+        source = new CancellationTokenSource();
+    }
+
+    private static string? Describe(SearchQuery query)
+    {
+        var parts = query.Groups.Select(group => group.Label).ToList();
+        parts.AddRange(query.Kinds.Select(FileKinds.DanishName));
+        parts.AddRange(query.Extensions.Select(extension => "." + extension));
+        switch (query.FromUtc, query.ToUtc)
+        {
+            case ({ } from, { } to):
+                parts.Add($"{Day(from)} til {Day(to)}");
+                break;
+            case ({ } from, null):
+                parts.Add($"siden {Day(from)}");
+                break;
+            case (null, { } to):
+                parts.Add($"før {Day(to)}");
+                break;
+        }
+
+        if (query.FolderHint is { Length: > 0 } folder)
+        {
+            parts.Add($"i {folder}");
+        }
+
+        if (query.Sort is SortOrder.Newest or SortOrder.Oldest or SortOrder.Largest)
+        {
+            parts.Add(query.Sort switch { SortOrder.Newest => "nyeste først", SortOrder.Oldest => "ældste først", _ => "største først" });
+        }
+
+        return parts.Count == 0 ? null : string.Join("  ·  ", parts);
+
+        static string Day(DateTime utc) => utc.ToLocalTime().ToString("d. MMM", Danish.Culture);
+    }
+}

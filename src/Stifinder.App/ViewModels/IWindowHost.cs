@@ -1,0 +1,21 @@
+using Stifinder.App.Navigation;
+
+namespace Stifinder.App.ViewModels;
+
+/// <summary>What a view may ask of the window around it.</summary>
+internal interface IWindowHost
+{
+    void Go(Location location);
+
+    /// <summary>Opens a folder in the window and a file in its own program.</summary>
+    void Open(string path);
+
+    /// <summary>A short message at the bottom of the window, with one thing to do about it if there is one.</summary>
+    void Tell(string message, string? actionText = null, Action? action = null);
+
+    void OnUiThread(Action action);
+
+    string FriendlyPath(string path);
+
+    bool AiHintDismissed { get; set; }
+}
