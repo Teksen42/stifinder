@@ -21,6 +21,7 @@ public sealed partial class NothingDeletesTests
         new("Stifinder.Core/Settings/SettingsStore.cs", "File.Move(temporary, paths.SettingsFile, overwrite: true)", "The program's own settings: written beside them and then swapped."),
         new("Stifinder.Core/Tidy/TidyService.cs", "Directory.Delete(folder, recursive: false)", "A folder the tidy-up made itself. Windows refuses when there is anything in it."),
         new("Stifinder.App/Composition.cs", "Directory.Delete(root, recursive: true)", "The demo's own settings in %TEMP%\\stifinder-demo. The name is fixed, and links in it are not followed."),
+        new("Stifinder.App/Debugging/Outside.cs", "File.Delete(request)", "Only in debug builds: the test script's own note, bed-om.txt, in the folder STIFINDER_DATA points to. It is gone when it has been answered."),
         new("Stifinder.App/Shell/Log.cs", "File.Move(_file, _file + \".gammel\", overwrite: true)", "The program's own log, when it is full."),
         new("Stifinder.App/Shell/UiState.cs", "File.Move(_file + \".ny\", _file, overwrite: true)", "Where the window was: written beside it and then swapped."),
         new("Stifinder.Core/Indexing/CrashGuard.cs", "File.Delete(_path)", "The note about which file is being read, in the program's own folder."),
