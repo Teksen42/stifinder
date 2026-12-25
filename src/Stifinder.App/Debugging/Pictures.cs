@@ -106,21 +106,24 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Main.Go(Location.Home);
             Window.Light.Place(new Point(size.Width * 0.72, 210));
             return Task.Delay(1200);
-        });
+        }
+        );
         yield return ("mappe", async () =>
         {
             Index.Freeze(3800);
             Main.Go(Location.Folder(DemoWorld.User + @"\Downloads"));
             Window.Light.Place(new Point(600, 300));
             await Main.Folder.Idle;
-        });
+        }
+        );
         yield return ("mappe-valgt", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
             await Main.Folder.Idle;
             await Settle();
             Window.FolderPage.Mark(1, 2);
-        });
+        }
+        );
         yield return ("visning", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
@@ -128,19 +131,22 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await Settle();
             Window.FolderPage.Mark(Main.Folder.Items.IndexOf(Main.Folder.Items.First(item => item.Name == "README.md")));
             await Task.Delay(400);
-        });
+        }
+        );
         yield return ("hurtigt-kig", async () =>
         {
             Main.Preview.ToggleQuick();
             await Task.Delay(400);
-        });
+        }
+        );
         yield return ("mappe-peg", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
             await Main.Folder.Idle;
             await Settle();
             Window.FolderPage.HoverForPicture(2);
-        });
+        }
+        );
         yield return ("omdoeb", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\Projekter"));
@@ -149,13 +155,15 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Window.FolderPage.Mark(1);
             await Settle();
             Main.Folder.RenameCommand.Execute(null);
-        });
+        }
+        );
         yield return ("sti", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\3. semester\Databaser"));
             await Main.Folder.Idle;
             Main.EditPathCommand.Execute(null);
-        });
+        }
+        );
         yield return ("menu", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
@@ -164,12 +172,14 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Window.FolderPage.Mark(0);
             await Settle();
             _menu = Window.FolderPage.MakeMenuForPicture();
-        });
+        }
+        );
         yield return ("tom", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar\docs"));
             await Main.Folder.Idle;
-        });
+        }
+        );
         yield return ("soegning", async () =>
         {
             Main.Go(Location.Home);
@@ -177,20 +187,23 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await Main.Search.Idle;
             Main.Search.MoveDown();
             Main.Search.MoveDown();
-        });
+        }
+        );
         yield return ("taenker", async () =>
         {
             Main.Search.Question = "find min kontrakt fra novafikt";
             await Main.Search.Idle;
             _ = Main.Search.EnterAsync();
             await Task.Delay(300);
-        });
+        }
+        );
         yield return ("svar", async () =>
         {
             Main.Search.Question = "";
             Main.Search.Question = "find min kontrakt fra novafikt";
             await Main.Search.EnterAsync();
-        });
+        }
+        );
         yield return ("passer-ikke", async () =>
         {
             _app.Parts!.Services.Keys.Remove();
@@ -198,67 +211,78 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Main.Search.Question = "";
             Main.Search.Question = "find min kontrakt fra fjordværk";
             await Main.Search.EnterAsync();
-        });
+        }
+        );
         yield return ("passer-ikke-claude", async () =>
         {
             _app.Parts!.Services.Keys.Save("demo-8K2q");
             Main.Search.Question = "";
             Main.Search.Question = "find min kontrakt fra fjordværk";
             await Main.Search.EnterAsync();
-        });
+        }
+        );
         yield return ("ingen", async () =>
         {
             Main.Search.Question = "blæksprutte opskrift";
             await Main.Search.Idle;
-        });
+        }
+        );
         yield return ("uden-noegle", async () =>
         {
             _app.Parts!.Services.Keys.Remove();
             Main.Search.Question = "lønseddel";
             await Main.Search.EnterAsync();
             await Settle();
-        });
+        }
+        );
         yield return ("ryd-op-valg", () =>
         {
             _app.Parts!.Services.Keys.Save("demo-8K2q");
             Main.Go(Location.Tidy());
             return Main.Tidy.Idle;
-        });
+        }
+        );
         yield return ("ryd-op", async () =>
         {
             Main.Go(Location.Tidy(DemoWorld.User + @"\Downloads"));
             Main.Tidy.UseClaude = true;
             await Main.Tidy.Idle;
             Main.Tidy.Groups[0].Items[1].IsSelected = false;
-        });
+        }
+        );
         yield return ("ryd-op-gjort", async () =>
         {
             Main.Go(Location.Tidy(DemoWorld.User + @"\Downloads"));
             await Main.Tidy.Idle;
             await Main.Tidy.ExecuteCommand.ExecuteAsync(null);
-        });
+        }
+        );
         yield return ("ryd-op-nej", async () =>
         {
             Main.Go(Location.Tidy(DemoWorld.User + @"\Documents\GitHub\skakmotor"));
             await Main.Tidy.Idle;
-        });
+        }
+        );
         yield return ("indstillinger", () =>
         {
             Main.Go(Location.Settings);
             return Task.CompletedTask;
-        });
+        }
+        );
         yield return ("indstillinger-ned", async () =>
         {
             await Settle();
             Window.SettingsPage.ScrollForPicture(1);
-        });
+        }
+        );
         yield return ("mange", MeasureManyFilesAsync);
         yield return ("besked", async () =>
         {
             Main.Go(Location.Home);
             await Settle();
             Main.Tell("“boligradar” åbner i VS Code (demo)");
-        });
+        }
+        );
     }
 
     /// <summary>Opens a folder with 12.000 files and writes how long the window was busy at a time.</summary>

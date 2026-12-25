@@ -7,8 +7,8 @@ using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
 using Stifinder.App.Views;
 using Stifinder.Core.Model;
-using Stifinder.Core.Windows;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.App;
 
