@@ -8,10 +8,4 @@ public static class CloudFiles
 
     /// <summary>True when opening the file, or listing the folder, would fetch it from the network.</summary>
     public static bool IsCloudOnly(FileAttributes attributes) => (attributes & (Recall | FileAttributes.Offline)) != 0;
-
-    /// <summary>
-    /// As <see cref="IsCloudOnly"/>, but a file that is only marked as offline does not count. Asked before a file goes to
-    /// the Recycle Bin or to another drive.
-    /// </summary>
-    internal static bool IsOnlineOnly(FileAttributes attributes) => (attributes & Recall) != 0;
 }
