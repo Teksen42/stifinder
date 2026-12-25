@@ -188,7 +188,12 @@ public sealed class FileIndexer : IIndexControl
         var suspects = _catalog.Load(files, _guard.Suspects);
         if (suspects.Count > 0)
         {
-            _log.Write($"Programmet stoppede sidst, mens {suspects.Count} filer blev læst.");
+            _log.Write($"Programmet stoppede sidst, mens {suspects.Count} filer blev læst. Sker det to gange for en fil, bliver den ikke læst igen.");
+            foreach (var suspect in suspects)
+            {
+                _log.Write($"Blev læst, da programmet stoppede (gang nr. {suspect.Crashes}).", file: suspect.Path);
+            }
+
             database.Write(() => suspects.ForEach(database.SaveFile));
         }
 
@@ -345,14 +350,23 @@ public sealed class FileIndexer : IIndexControl
     private void Apply(IReadOnlyList<ScannedItem> found, Func<string, bool> shouldBeFound, IReadOnlyList<(string Old, string New)> renames)
     {
         var changes = _catalog.Reconcile(found, shouldBeFound, renames, _readPictures, Save);
-        Enqueue(changes.Jobs);
-        if (!changes.IsEmpty)
+        if (changes.IsEmpty)
+        {
+            Enqueue(changes.Jobs); // nothing to save first: the rows are as they were
+        }
+        else
         {
             MarkStale();
         }
     }
 
-    /// <summary>Hands the changes to the writer. Called inside the lock of the catalog, so it must not wait.</summary>
+    /// <summary>
+    /// Hands the changes to the writer. Called inside the lock of the catalog, so it must not wait.
+    /// <para>
+    /// The files are only read when their rows have been saved. A file that takes the whole program down is found again
+    /// through its row (see <see cref="CrashGuard"/>), so a file read before its row was saved could do it at every start.
+    /// </para>
+    /// </summary>
     private void Save(CatalogChanges changes)
     {
         if (changes.IsEmpty)
@@ -368,7 +382,11 @@ public sealed class FileIndexer : IIndexControl
                 changes.Saved.ForEach(database.SaveFile);
                 changes.Emptied.ForEach(id => database.SaveText(id, null));
             },
-            _ => _tracker.End()));
+            _ =>
+            {
+                Enqueue(changes.Jobs);
+                _tracker.End();
+            }));
     }
 
     /// <summary>What to look at, from the settings as they are now.</summary>

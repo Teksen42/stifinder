@@ -360,6 +360,46 @@ public sealed class FileIndexerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_file_is_saved_in_the_database_before_it_is_read()
+    {
+        // The file being read is blamed for a crash through its row. PDF files are read before everything else, so in a
+        // large folder one was opened up to a quarter of a second before its row was saved. A PDF that takes the program
+        // down at once was then unknown at the next start, read again, and took the program down at every start.
+        for (var i = 0; i < 2050; i++)
+        {
+            Files.Write($"fil {i}.txt", "tekst");
+        }
+
+        Files.WriteBytes(@"sidst\farlig.pdf", TestFiles.Pdf("Der er tekst nok her til, at siden ikke ligner et billede af papir"));
+        bool? wasSaved = null;
+        _fixture.Options = _fixture.Options with
+        {
+            ReadText = (path, reader, limits, token) =>
+            {
+                if (reader != FileReader.Pdf)
+                {
+                    Thread.Sleep(2); // keeps the others waiting, as real documents do
+                    return FileText.Read(path, reader, limits, token);
+                }
+
+                using var database = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = _fixture.Paths.IndexDatabase, Pooling = false }.ToString());
+                database.Open();
+                using var command = database.CreateCommand();
+                command.CommandText = "SELECT count(*) FROM files WHERE path = $path";
+                command.Parameters.AddWithValue("$path", path);
+                wasSaved = (long)command.ExecuteScalar()! == 1;
+                return FileText.Read(path, reader, limits, token);
+            },
+        };
+        _fixture.Replace(_fixture.Create());
+
+        await _fixture.StartAsync();
+
+        Assert.Equal(ContentState.Indexed, _fixture.Entry(@"sidst\farlig.pdf").Content);
+        Assert.True(wasSaved);
+    }
+
+    [Fact]
     public async Task A_file_the_program_crashes_on_is_left_alone_after_two_tries()
     {
         Files.Write("farlig.txt", "farlig");
