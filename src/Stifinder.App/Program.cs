@@ -47,7 +47,7 @@ internal static class Program
         }
         catch (Exception e)
         {
-            NativeMessage.Show(e is InvalidOperationException or IOException ? e.Message : "Editoren kunne ikke åbnes.");
+            NativeMessage.Show(e is InvalidOperationException or IOException ? e.Message : "Programmet kunne ikke åbnes. Prøv igen om lidt.");
             return 1;
         }
     }

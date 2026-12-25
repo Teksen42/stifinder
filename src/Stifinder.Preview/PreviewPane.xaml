@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:views="clr-namespace:Stifinder.Preview.Views"
              MinWidth="200"
-             AutomationProperties.Name="Visning"
+             AutomationProperties.Name="Forhåndsvisning"
              Focusable="False"
              Foreground="{DynamicResource TextFillColorPrimaryBrush}"
              UseLayoutRounding="True">
@@ -66,7 +66,7 @@
                     <Border x:Name="CutNote" Grid.Row="1" Padding="18,7,18,8" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Visibility="Collapsed">
                         <TextBlock Style="{StaticResource PreviewCaption}" Text="Her vises kun begyndelsen. Åbn filen for at se resten." TextWrapping="Wrap" />
                     </Border>
-                    <ProgressBar x:Name="Busy" Height="2" VerticalAlignment="Top" AutomationProperties.Name="Henter visningen" IsIndeterminate="False" Visibility="Collapsed" />
+                    <ProgressBar x:Name="Busy" Height="2" VerticalAlignment="Top" AutomationProperties.Name="Henter forhåndsvisningen" IsIndeterminate="False" Visibility="Collapsed" />
                 </Grid>
             </Border>
 
@@ -97,6 +97,7 @@
                         Padding="8,4"
                         Background="Transparent"
                         BorderBrush="Transparent"
+                        AutomationProperties.Name="{Binding Text, ElementName=CopyText}"
                         Click="OnCopyPath"
                         ToolTip="Kopiér hele stien til filen">
                     <StackPanel Orientation="Horizontal">

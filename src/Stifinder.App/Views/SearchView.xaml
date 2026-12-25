@@ -79,11 +79,11 @@
             </Grid.ColumnDefinitions>
             <TextBlock Style="{StaticResource Soft}" Text="{Binding Understood}" VerticalAlignment="Center" ToolTip="Sådan blev spørgsmålet forstået" />
             <StackPanel Grid.Column="1" Orientation="Horizontal">
-                <StackPanel Orientation="Horizontal" t:Enter.IsOn="True" Visibility="{Binding IsThinking, Converter={x:Static c:ShowWhen.Instance}}" AutomationProperties.LiveSetting="Polite">
+                <StackPanel Orientation="Horizontal" t:Enter.IsOn="True" Visibility="{Binding IsThinking, Converter={x:Static c:ShowWhen.Instance}}">
                     <c:Trail Width="64" Height="18" IsWandering="{Binding IsThinking}" VerticalAlignment="Center" />
-                    <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Ink}" Text="Claude tænker" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Ink}" Text="Claude tænker" Margin="10,0,0,0" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding IsThinking}" />
                 </StackPanel>
-                <TextBlock Style="{StaticResource Caption}" Text="{Binding Summary}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"
+                <TextBlock Style="{StaticResource Caption}" Text="{Binding Summary}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding Summary}"
                            Visibility="{Binding IsThinking, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
             </StackPanel>
         </Grid>
@@ -115,6 +115,7 @@
                             </DockPanel>
                             <TextBlock Style="{StaticResource Body}" TextWrapping="Wrap" TextTrimming="None" MaxWidth="680" HorizontalAlignment="Left" Margin="0,12,0,0" LineHeight="20"
                                        Text="{Binding DataContext.Explanation, RelativeSource={RelativeSource AncestorType=UserControl}}" AutomationProperties.LiveSetting="Polite"
+                                       t:Spoken.On="{Binding DataContext.Explanation, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                        Visibility="{Binding DataContext.Explanation, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={x:Static c:ShowWhen.Instance}}" />
                             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                                 <Button Style="{StaticResource AccentButton}" Content="Åbn" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
@@ -130,25 +131,25 @@
             </Grid>
             <StackPanel Orientation="Horizontal" Margin="24,0,22,10" t:Enter.IsOn="True" Visibility="{Binding Notice, Converter={x:Static c:ShowWhen.Instance}}">
                 <TextBlock Style="{StaticResource Glyph}" FontSize="13" Text="&#xE946;" />
-                <TextBlock Style="{StaticResource Soft}" Margin="9,0,0,0" Text="{Binding Notice}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Style="{StaticResource Soft}" Margin="9,0,0,0" Text="{Binding Notice}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding Notice}" />
             </StackPanel>
-            <TextBlock Style="{StaticResource Soft}" Margin="24,0,22,8" TextWrapping="Wrap" TextTrimming="None" Text="{Binding LooseExplanation, StringFormat=Claude: {0}}" AutomationProperties.LiveSetting="Polite"
+            <TextBlock Style="{StaticResource Soft}" Margin="24,0,22,8" TextWrapping="Wrap" TextTrimming="None" Text="{Binding LooseExplanation, StringFormat=Claude: {0}}" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding LooseExplanation}"
                        t:Enter.IsOn="True" Visibility="{Binding LooseExplanation, Converter={x:Static c:ShowWhen.Instance}}" />
-            <TextBlock Style="{StaticResource Body}" Margin="24,0,22,10" TextWrapping="Wrap" TextTrimming="None" Text="Jeg fandt ikke noget, der passer godt. Det her ligner mest:" AutomationProperties.LiveSetting="Polite"
+            <TextBlock Style="{StaticResource Body}" Margin="24,0,22,10" TextWrapping="Wrap" TextTrimming="None" Text="Jeg fandt ikke noget, der passer godt. Det her ligner mest:" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding IsUnsure}"
                        t:Enter.IsOn="True" Visibility="{Binding IsUnsure, Converter={x:Static c:ShowWhen.Instance}}" />
         </StackPanel>
 
         <ListBox x:Name="List" Grid.Row="2" Style="{StaticResource PlainList}" ItemsSource="{Binding Hits}" ItemContainerStyle="{StaticResource HitRow}" ItemTemplate="{StaticResource HitTemplate}"
                  Padding="0,0,0,10" Focusable="False" AutomationProperties.Name="Resultater" MouseDoubleClick="OnDoubleClick" PreviewMouseLeftButtonDown="OnPress" ContextMenuOpening="OnMenu" />
         <StackPanel Grid.Row="2" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="24,90,24,0" t:Enter.IsOn="True" Visibility="{Binding IsEmptyHanded, Converter={x:Static c:ShowWhen.Instance}}">
-            <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" Text="Ingen filer passer" HorizontalAlignment="Center" />
+            <TextBlock Style="{StaticResource Body}" FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="SemiBold" Text="Ingen filer passer" HorizontalAlignment="Center" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding IsEmptyHanded}" />
             <TextBlock Style="{StaticResource Soft}" Margin="0,6,0,0" Text="Prøv færre ord, eller skriv hvad filen handler om." HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" />
         </StackPanel>
         <Border Grid.Row="3" Margin="24,0,16,0" Padding="0,8,0,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Line}" t:Enter.IsOn="True" Visibility="{Binding ShowAiHint, Converter={x:Static c:ShowWhen.Instance}}">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" MinHeight="26" FontSize="10" Content="&#xE711;" Command="{Binding DismissAiHintCommand}" AutomationProperties.Name="Vis ikke igen" ToolTip="Vis ikke igen" />
+                <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="32" Height="32" FontSize="10" Content="&#xE711;" Command="{Binding DismissAiHintCommand}" AutomationProperties.Name="Vis ikke igen" ToolTip="Vis ikke igen" />
                 <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource Soft}" Text="Claude kan måske finde den." VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Style="{StaticResource Soft}" Text="Claude kan måske finde den." VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding ShowAiHint}" />
                     <Button Style="{StaticResource LinkButton}" Content="Slå Claude til i Indstillinger" Command="{Binding OpenSettingsCommand}" Margin="4,0,0,0" />
                 </WrapPanel>
             </DockPanel>

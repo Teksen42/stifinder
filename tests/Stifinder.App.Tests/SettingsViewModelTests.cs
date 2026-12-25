@@ -118,7 +118,7 @@ public sealed class SettingsViewModelTests
         // Nobody knows what an unexpected error says, so neither the page nor the log repeats it.
         assistant.TestError = new InvalidOperationException("header x-api-key: " + Key);
         await settings.TestKeyCommand.ExecuteAsync(null);
-        Assert.Equal("Kunne ikke få svar fra Claude.", settings.KeyMessage);
+        Assert.Equal("Claude svarede ikke. Se, om der er internet, og prøv igen.", settings.KeyMessage);
         Assert.False(settings.IsTestingKey);
         var log = setup.Parts.Services.Paths.LogFile;
         Assert.DoesNotContain(Key, File.Exists(log) ? File.ReadAllText(log) : "", StringComparison.Ordinal);
@@ -134,12 +134,12 @@ public sealed class SettingsViewModelTests
 
         settings.AiEnabled = false;
         Assert.False(settings.SendsToClaude);
-        Assert.Equal("Claude er slået fra. Der sendes ingenting.", settings.NothingSentText);
+        Assert.Equal("Claude er slået fra, så der sendes ingenting.", settings.NothingSentText);
 
         settings.AiEnabled = true;
         settings.RemoveKeyCommand.Execute(null);
         Assert.False(settings.SendsToClaude);
-        Assert.Equal("Der er ingen nøgle. Der sendes ingenting.", settings.NothingSentText);
+        Assert.Equal("Der er ingen nøgle, så der sendes ingenting.", settings.NothingSentText);
         return Task.CompletedTask;
     });
 
@@ -152,7 +152,7 @@ public sealed class SettingsViewModelTests
         Assert.True(settings.AiEnabled);
         Assert.False(settings.HasKey);
         Assert.False(settings.SendsToClaude);
-        Assert.Equal("Der er ingen nøgle. Der sendes ingenting.", settings.NothingSentText);
+        Assert.Equal("Der er ingen nøgle, så der sendes ingenting.", settings.NothingSentText);
         return Task.CompletedTask;
     });
 

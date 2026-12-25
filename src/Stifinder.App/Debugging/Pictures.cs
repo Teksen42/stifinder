@@ -1,6 +1,7 @@
 #if DEBUG
 using System.Globalization;
 using System.Windows;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -15,11 +16,12 @@ namespace Stifinder.App.Debugging;
 
 /// <summary>
 /// Takes pictures of the window in the demo, one for each scene, without touching the mouse or the keyboard:
-/// <c>Stifinder.exe --billeder C:\mappe [--scene hjem,mappe] [--tema light] [--str 900x700] [--skala 1.5]</c>.
+/// <c>Stifinder.exe --billeder C:\mappe [--scene hjem,mappe] [--tema light] [--str 900x700] [--skala 1.5] [--tekst 1.5]</c>.
 /// Only in debug builds. A window takes the keyboard focus even outside the screen, so run it on a desktop of its own.
 /// </summary>
-internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme, Size size, double scale)
+internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme, Size size, double scale, double text)
 {
+
     private App _app = null!;
     private System.Windows.Controls.ContextMenu? _menu;
 
@@ -41,12 +43,15 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
 
         var options = arguments.Skip(2).Chunk(2).Where(pair => pair.Length == 2).ToDictionary(pair => pair[0], pair => pair[1]);
         var size = options.GetValueOrDefault("--str", "1240x820").Split('x');
+        var text = double.Parse(options.GetValueOrDefault("--tekst", "1"), CultureInfo.InvariantCulture);
         Requested = new Pictures(
             folder,
             options.TryGetValue("--scene", out var scenes) ? scenes.Split(',') : null,
             Enum.Parse<ThemeKind>(options.GetValueOrDefault("--tema", "Dark"), ignoreCase: true),
             new Size(double.Parse(size[0], CultureInfo.InvariantCulture), double.Parse(size[1], CultureInfo.InvariantCulture)),
-            double.Parse(options.GetValueOrDefault("--skala", "1"), CultureInfo.InvariantCulture));
+            double.Parse(options.GetValueOrDefault("--skala", "1"), CultureInfo.InvariantCulture),
+            text);
+        TextSize.Force(text);
         return ["--demo"];
     }
 
@@ -355,7 +360,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
 
     private void Save(string name)
     {
-        var suffix = $"{(theme == ThemeKind.Dark ? "" : "-" + theme.ToString().ToLowerInvariant())}{(size.Width == 1240 ? "" : $"-{size.Width:0}")}{(scale == 1 ? "" : $"-{scale * 100:0}pct")}";
+        var suffix = $"{(theme == ThemeKind.Dark ? "" : "-" + theme.ToString().ToLowerInvariant())}{(size.Width == 1240 ? "" : $"-{size.Width:0}")}{(scale == 1 ? "" : $"-{scale * 100:0}pct")}{(text == 1 ? "" : $"-tekst{text * 100:0}")}";
         Save(Window, theme, scale, Path.Combine(folder, name + suffix + ".png"), _menu);
         _menu = null;
     }
@@ -373,25 +378,24 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
     /// </summary>
     private static RenderTargetBitmap Draw(FrameworkElement root, ThemeKind theme, double scale, System.Windows.Controls.ContextMenu? menu)
     {
-        var area = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
+        var area = new Rect(LayoutInformation.GetLayoutSlot(root).Size); // bigger text makes the grid itself count in bigger steps
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
             context.DrawRectangle(theme == ThemeKind.Dark ? new SolidColorBrush(Color.FromRgb(0x20, 0x21, 0x24)) : Brushes.WhiteSmoke, null, area);
-            context.DrawImage(DrawElement(root, scale), area);
+            context.DrawImage(DrawVisual(root, area.Width, area.Height, scale), area);
             if (menu is not null)
             {
                 menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 menu.Arrange(new Rect(menu.DesiredSize));
                 menu.UpdateLayout();
-                context.DrawImage(DrawElement(menu, scale), new Rect(380, 150, menu.ActualWidth, menu.ActualHeight));
+                context.DrawImage(DrawVisual(menu, menu.ActualWidth, menu.ActualHeight, scale), new Rect(380, 150, menu.ActualWidth, menu.ActualHeight));
             }
         }
 
         return DrawVisual(visual, area.Width, area.Height, scale);
     }
 
-    private static RenderTargetBitmap DrawElement(FrameworkElement element, double scale) => DrawVisual(element, element.ActualWidth, element.ActualHeight, scale);
 
     private static RenderTargetBitmap DrawVisual(Visual visual, double width, double height, double scale)
     {

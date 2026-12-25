@@ -111,8 +111,8 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             {
                 (0, 0) => "Vælg noget at flytte",
                 (_, 0) => $"Flyt {Danish.Files(move)}",
-                (0, _) => $"Smid {Danish.Files(recycle)} i papirkurven",
-                _ => $"Flyt {Danish.Files(move)} og smid {Danish.Number(recycle)} i papirkurven",
+                (0, _) => $"Læg {Danish.Files(recycle)} i papirkurven",
+                _ => $"Flyt {Danish.Files(move)} og læg {Danish.Number(recycle)} i papirkurven",
             };
         }
     }
@@ -222,7 +222,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             Log.Error("Oprydning", e);
-            _host.Tell("Oprydningen stoppede. " + (e is IOException ? e.Message : "Det, der allerede er flyttet, kan fortrydes under Historik."));
+            _host.Tell("Oprydningen stoppede. Ingen filer er slettet, og det, der nåede at blive flyttet, kan lægges tilbage under Historik.");
             LoadHistory();
         }
         finally
@@ -289,7 +289,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             Log.Error("Fortryd", e);
-            _host.Tell("Kunne ikke fortryde. " + (e is IOException ? e.Message : "Prøv igen."));
+            _host.Tell("Det gik ikke at fortryde. Ingen filer er slettet. Prøv igen om lidt.");
             CanUndo = couldUndo;
             LoadHistory();
         }
@@ -327,7 +327,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             Log.Error("Oprydningsplan", e);
             if (!token.IsCancellationRequested)
             {
-                Refusal = e is IOException or UnauthorizedAccessException ? e.Message : "Kunne ikke lave en plan for mappen.";
+                Refusal = "Der kunne ikke laves et forslag til mappen. Filerne er ikke rørt. Prøv igen om lidt.";
             }
         }
         finally
@@ -405,8 +405,8 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
                 .Select(item => new InterruptedTidyViewModel(
                     item.JournalId,
                     item.Root,
-                    $"Oprydningen i {_host.FriendlyPath(item.Root)} blev afbrudt. Stifinder kan ikke stå inde for {Danish.Files(item.Uncertain)}. "
-                    + "Kig i mappen og i undermapperne, eller tryk Fortryd for at få resten lagt tilbage.")),
+                    $"Oprydningen i {_host.FriendlyPath(item.Root)} blev afbrudt, og Stifinder ved ikke, hvor {Danish.Files(item.Uncertain)} ligger. "
+                    + "Kig i mappen, i dens undermapper og i papirkurven. Fortryd lægger resten tilbage.")),
         ];
         if (!notes.SequenceEqual(Interrupted)) // the same lines must not blink each time the page is opened
         {
@@ -426,6 +426,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     private static string Describe(TidyOutcome outcome)
     {
         var parts = new List<string>();
+        string Some(int count) => parts.Count == 0 ? Danish.Files(count) : Danish.Number(count);
         if (outcome.Moved > 0)
         {
             parts.Add($"{Danish.Count(outcome.Moved, "fil er", "filer er")} flyttet");
@@ -433,12 +434,13 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
 
         if (outcome.Recycled > 0)
         {
-            parts.Add($"{Danish.Number(outcome.Recycled)} ligger i papirkurven");
+            parts.Add($"{Some(outcome.Recycled)} ligger i papirkurven");
         }
 
         if (outcome.Failures.Count > 0)
         {
-            parts.Add($"{Danish.Number(outcome.Failures.Count)} blev liggende");
+            // Not "blev liggende": Windows may have failed to say where one of them is.
+            parts.Add($"{Some(outcome.Failures.Count)} kom ikke med");
         }
 
         return parts.Count == 0 ? "Ingen filer blev flyttet" : string.Join(", ", parts);

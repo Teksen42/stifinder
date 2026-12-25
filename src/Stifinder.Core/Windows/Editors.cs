@@ -63,7 +63,7 @@ public sealed class Editors : IEditors
         }
         catch (Win32Exception e)
         {
-            throw new InvalidOperationException($"{editor.Name} kunne ikke startes: {e.Message}", e);
+            throw new InvalidOperationException($"{editor.Name} kunne ikke startes. Prøv at åbne det fra Start.", e);
         }
     }
 
@@ -118,7 +118,7 @@ public sealed class Editors : IEditors
             _ => null,
         };
         return name is null
-            ? $"Stifinder kender ikke editoren \"{editorId}\"."
+            ? $"Stifinder kender ikke programmet \"{editorId}\"."
             : $"{name} er ikke installeret på denne computer, eller også ligger det et sted, Stifinder ikke kender.";
     }
 }
