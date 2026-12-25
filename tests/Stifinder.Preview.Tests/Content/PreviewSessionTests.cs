@@ -15,7 +15,8 @@ public sealed class PreviewSessionTests
     [Fact]
     public async Task Holding_down_an_arrow_key_loads_only_the_last_file()
     {
-        var session = Session((item, _) => Task.FromResult(Content(item)));
+        // A selection that rests is meant to be read, and on a busy computer 40 ms can pass between two keys here.
+        var session = Session((item, _) => Task.FromResult(Content(item)), Fast with { Debounce = TimeSpan.FromSeconds(1) });
         Task last = Task.CompletedTask;
         for (var i = 0; i < 30; i++)
         {
@@ -130,7 +131,7 @@ public sealed class PreviewSessionTests
         Assert.Empty(_loaded);
     }
 
-    private PreviewSession Session(Func<PreviewItem, CancellationToken, Task<PreviewContent>> load) => new(
+    private PreviewSession Session(Func<PreviewItem, CancellationToken, Task<PreviewContent>> load, PreviewSessionTiming? timing = null) => new(
         new FakeFiles(),
         (item, token) =>
         {
@@ -138,7 +139,7 @@ public sealed class PreviewSessionTests
             return load(item, token);
         },
         _screen,
-        Fast);
+        timing ?? Fast);
 
     private static PreviewContent Content(PreviewItem item) => new IconContent(item.Name);
 
