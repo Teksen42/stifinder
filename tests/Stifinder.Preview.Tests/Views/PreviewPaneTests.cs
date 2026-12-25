@@ -228,16 +228,23 @@ public sealed class PreviewPaneTests : IDisposable
         {
             await Ui.WithPaneAsync(_folder.Write("a.cs", "var a = \"x\";"), async pane =>
             {
+                // The old view is still there while it fades out, and must be gone afterwards.
+                async Task SettleOnOneAsync()
+                {
+                    await Ui.SettleAsync(pane);
+                    await Ui.WaitForAsync(() => Ui.All<CodeText>(pane).Count() == 1);
+                }
+
                 Color ColourOfString() => ((SolidColorBrush)Ui.All<CodeText>(pane).Single().Inlines.Last(run => run is Run { Text: "\"x\"" }).Foreground).Color;
                 var light = ColourOfString();
                 Application.Current.ThemeMode = ThemeMode.Dark;
-                await Ui.SettleAsync(pane);
+                await SettleOnOneAsync();
                 var dark = ColourOfString();
                 Assert.True(dark.R + dark.G + dark.B > light.R + light.G + light.B + 100, $"{light} {dark}");
 
                 Application.Current.Resources[PreviewResources.CodeString] = Brushes.Plum;
                 Application.Current.ThemeMode = ThemeMode.Light;
-                await Ui.SettleAsync(pane);
+                await SettleOnOneAsync();
                 Assert.Equal(Colors.Plum, ColourOfString());
             });
         }
