@@ -29,7 +29,7 @@ hentes af andre, før du selv trykker på "Publish release".
 4. **Vent på "Udgiv"** under fanen Actions. Bliver den rød, så klik på jobbet. Fejlen står nederst.
 
 5. **Læs kladden** under Releases. Skriv øverst med to til fem linjer, hvad brugeren får ud af versionen, og slet linjen i parentes.
-   Listen over ændringer er lavet af dine commits, så fjern dem, ingen har brug for.
+   Listen over ændringer er lavet af dine commits. Slet de linjer, som brugeren ikke har glæde af.
 
 6. **Hent zip-filen fra kladden, og prøv den en gang til.** Det er den fil, andre får, og den er ikke bygget på din maskine.
 
@@ -95,7 +95,8 @@ Kilder: [Code signing options](https://learn.microsoft.com/windows/apps/package-
 Arbejdsgangene har aldrig kørt på GitHub, for der er ikke noget arkiv endnu. Regn med, at der skal rettes noget de første gange.
 
 **Offentligt eller privat?** På en gratis konto kræver CodeQL, gennemgang af nye pakker og attester, at arkivet er offentligt. Er det privat, springer
-arbejdsgangene de dele over og skriver det. Resten virker, men Windows-maskiner tæller dobbelt i de gratis minutter.
+arbejdsgangene de dele over og skriver det. Resten virker, men et privat arkiv har
+et loft over gratis minutter, og reglerne for `main` og tags nedenfor kræver også, at arkivet er offentligt.
 
 Før koden bliver offentlig:
 
