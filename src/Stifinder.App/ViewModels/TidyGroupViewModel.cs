@@ -87,6 +87,8 @@ internal sealed partial class TidyHistoryViewModel(TidyHistoryItem item, string 
 {
     public string JournalId => item.JournalId;
 
+    public string Root => item.Root;
+
     public string FolderText => folderText;
 
     public string WhenText => Danish.When(item.TimeUtc);

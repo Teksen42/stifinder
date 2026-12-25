@@ -144,14 +144,15 @@ public sealed class SettingsViewModelTests
     });
 
     [Fact]
-    public void A_key_from_the_environment_is_not_kept_secret() => UiThread.Run(() =>
+    public void Only_a_key_that_is_saved_here_turns_claude_on() => UiThread.Run(() =>
     {
-        using var setup = new DemoSetup(realKeys: true, new FakeAssistant { IsReady = true });
+        using var setup = new DemoSetup(realKeys: true);
         var settings = setup.Main.Settings;
 
+        Assert.True(settings.AiEnabled);
         Assert.False(settings.HasKey);
-        Assert.True(settings.UsesEnvironmentKey);
-        Assert.True(settings.SendsToClaude);
+        Assert.False(settings.SendsToClaude);
+        Assert.Equal("Der er ingen nøgle. Der sendes ingenting.", settings.NothingSentText);
         return Task.CompletedTask;
     });
 

@@ -112,12 +112,17 @@
                                 <ItemsControl ItemsSource="{Binding Failures}" Focusable="False" Margin="0,8,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Danger}" Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                                            <TextBlock x:Name="Line" Style="{StaticResource Soft}" Text="{Binding}" TextWrapping="Wrap" TextTrimming="None" Margin="0,2" />
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding DataContext.IsWarning, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                                                    <Setter TargetName="Line" Property="Foreground" Value="{DynamicResource Danger}" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
                                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                    <Button Style="{StaticResource AccentButton}" Content="Fortryd" Command="{Binding UndoCommand}" Margin="0,0,8,0" Visibility="{Binding CanUndo, Converter={x:Static c:ShowWhen.Instance}}" />
+                                    <Button Style="{StaticResource AccentButton}" Content="{Binding UndoText}" Command="{Binding UndoCommand}" Margin="0,0,8,0" Visibility="{Binding CanUndo, Converter={x:Static c:ShowWhen.Instance}}" />
                                     <Button Style="{StaticResource GlassButton}" MinHeight="34" Content="Vis mappen" Command="{Binding ShowFolderCommand}" />
                                 </StackPanel>
                             </StackPanel>

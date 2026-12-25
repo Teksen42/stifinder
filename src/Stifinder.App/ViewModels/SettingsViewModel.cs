@@ -66,10 +66,6 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool HasKey { get; private set; }
 
-    /// <summary>True when no key is saved here, but the computer has one in ANTHROPIC_API_KEY that is used instead.</summary>
-    [ObservableProperty]
-    public partial bool UsesEnvironmentKey { get; private set; }
-
     /// <summary>True when a question or a tidy-up can leave the computer.</summary>
     [ObservableProperty]
     public partial bool SendsToClaude { get; private set; }
@@ -455,8 +451,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     private void UpdateClaude()
     {
-        UsesEnvironmentKey = !HasKey && Ask(() => _services.Assistant.IsReady, false);
-        SendsToClaude = AiEnabled && (HasKey || UsesEnvironmentKey);
+        SendsToClaude = AiEnabled && HasKey;
         NothingSentText = AiEnabled ? "Der er ingen nøgle. Der sendes ingenting." : "Claude er slået fra. Der sendes ingenting.";
     }
 

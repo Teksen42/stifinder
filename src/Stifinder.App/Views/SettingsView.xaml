@@ -76,14 +76,6 @@
                             </TextBlock>
                             <TextBlock Style="{StaticResource Note}" Margin="0,8,60,0" Text="Nøglen laves på console.anthropic.com. Den krypteres til din Windows-bruger og vises aldrig igen."
                                        Visibility="{Binding HasKey, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
-                            <Grid Margin="0,8,0,0" Visibility="{Binding UsesEnvironmentKey, Converter={x:Static c:ShowWhen.Instance}}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Style="{StaticResource Note}" VerticalAlignment="Center" Margin="0,0,12,0" Text="Lige nu bruges nøglen fra computerens variabel ANTHROPIC_API_KEY. En nøgle, du gemmer her, bruges i stedet." />
-                                <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Prøv nøglen" Command="{Binding TestKeyCommand}" VerticalAlignment="Center" />
-                            </Grid>
                             <Rectangle Style="{StaticResource Divider}" />
                             <Grid MinHeight="40">
                                 <Grid.ColumnDefinitions>
