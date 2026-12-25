@@ -33,6 +33,11 @@
     <SolidColorBrush x:Key="Ink2" Color="#4D535D" />
     <SolidColorBrush x:Key="Ink3" Color="#60656F" />
     <SolidColorBrush x:Key="Accent" Color="#AB4B16" />
+    <LinearGradientBrush x:Key="AccentEdge" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Offset="0" Color="#CCAB4B16" />
+        <GradientStop Offset="0.4" Color="#59AB4B16" />
+        <GradientStop Offset="1" Color="#33AB4B16" />
+    </LinearGradientBrush>
     <SolidColorBrush x:Key="AccentHover" Color="#94400F" />
     <SolidColorBrush x:Key="AccentInk" Color="#FFFFFF" />
     <SolidColorBrush x:Key="AccentSoft" Color="#1AAB4B16" />

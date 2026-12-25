@@ -6,6 +6,7 @@ using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
 using Stifinder.App.Views;
 using Stifinder.Core.Model;
+using Stifinder.Core.Settings;
 
 namespace Stifinder.App;
 
@@ -21,6 +22,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
     private GlobalHotkey? _hotkey;
     private TrayIcon? _tray;
     private int _errorsInARow;
+    private string _demoHotkey = new AppSettings().Hotkey;
 
     public App(StartArguments arguments, SingleInstance instance)
     {
@@ -37,7 +39,8 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         InitializeComponent();
     }
 
-    public string? ActiveHotkey => _hotkey?.Active;
+    /// <summary>The demo leaves the hotkey to the real program but acts as if it had one.</summary>
+    public string? ActiveHotkey => _arguments.Demo ? _demoHotkey : _hotkey?.Active;
 
     public string ApplicationPath => Environment.ProcessPath!;
 
@@ -47,7 +50,16 @@ internal sealed partial class App : Application, IAppShell, IDisposable
 
     internal AppParts? Parts => _parts;
 
-    public bool TryUseHotkey(string gesture) => _hotkey?.TryUse(gesture) == true;
+    public bool TryUseHotkey(string gesture)
+    {
+        if (_arguments.Demo)
+        {
+            _demoHotkey = gesture;
+            return true;
+        }
+
+        return _hotkey?.TryUse(gesture) == true;
+    }
 
     public void Dispose()
     {
@@ -69,7 +81,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         _hotkey.Pressed += (_, _) => _window?.BringToFront(focusSearch: true);
         if (!_arguments.Demo)
         {
-            // The demo leaves the keyboard and the tray to the real program.
+            // The demo leaves the tray to the real program.
             _hotkey.TryUse(_parts.Services.Settings.Load().Hotkey);
             _tray = new TrayIcon(_messages, "Stifinder");
             _tray.Opened += (_, _) => _window?.BringToFront(focusSearch: false);

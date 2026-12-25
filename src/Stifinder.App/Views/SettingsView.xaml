@@ -30,7 +30,11 @@
         <DataTemplate DataType="{x:Type vm:HotkeyChoice}"><TextBlock Text="{Binding Name}" /></DataTemplate>
     </UserControl.Resources>
     <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
-        <StackPanel Margin="28,22,24,44" MaxWidth="780" HorizontalAlignment="Stretch">
+        <Grid Margin="26,20,24,44">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition MaxWidth="900" />
+            </Grid.ColumnDefinitions>
+        <StackPanel>
             <TextBlock Style="{StaticResource Heading}" Text="Indstillinger" />
 
             <TextBlock Style="{StaticResource GroupTitle}" Text="Claude" Margin="2,24,0,10" />
@@ -191,10 +195,11 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Style="{StaticResource Note}" Text="Indeks, indstillinger og historik ligger kun på denne computer:" />
-                    <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource Ink2}" Margin="0,4,12,0" TextTrimming="CharacterEllipsis" Text="{Binding DataFolder}" ToolTip="{Binding DataFolder}" />
+                    <TextBlock FontFamily="{StaticResource MonoFont}" FontSize="12" Foreground="{DynamicResource Ink2}" Margin="0,4,12,0" TextTrimming="CharacterEllipsis" Text="{Binding DataFolderText}" ToolTip="{Binding DataFolder}" />
                 </StackPanel>
                 <Button Grid.Column="1" Style="{StaticResource GlassButton}" Content="Vis mappen" Command="{Binding OpenDataFolderCommand}" VerticalAlignment="Center" />
             </Grid>
         </StackPanel>
+        </Grid>
     </ScrollViewer>
 </UserControl>

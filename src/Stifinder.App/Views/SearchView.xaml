@@ -13,8 +13,11 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Root" CornerRadius="10" Background="Transparent" Margin="8,1,4,1" Padding="14,10,14,11">
-                            <ContentPresenter />
+                        <Border x:Name="Root" CornerRadius="10" Background="Transparent" Margin="8,1">
+                            <Grid>
+                                <Border x:Name="Mark" Width="3" Height="28" CornerRadius="1.5" HorizontalAlignment="Left" Background="{DynamicResource Accent}" Visibility="Hidden" />
+                                <ContentPresenter Margin="14,10,14,11" />
+                            </Grid>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -22,6 +25,7 @@
                             </Trigger>
                             <DataTrigger Binding="{Binding IsChosen}" Value="True">
                                 <Setter TargetName="Root" Property="Background" Value="{DynamicResource Selected}" />
+                                <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
                             </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -74,7 +78,7 @@
         <StackPanel Grid.Row="1">
             <!-- Claude's pick -->
             <Grid Margin="14,2,14,12" Visibility="{Binding HasBest, Converter={x:Static c:ShowWhen.Instance}}" t:Enter.IsOn="True">
-                <c:GlassCard Corner="16" Padding="20,18" Fill="{DynamicResource CardFill}" Edge="{DynamicResource Accent}" EdgeWidth="1" x:Name="BestCard" ContextMenuOpening="OnBestMenu" MouseLeftButtonDown="OnBestPress">
+                <c:GlassCard Corner="16" Padding="20,18" Fill="{DynamicResource CardFill}" Edge="{DynamicResource AccentEdge}" x:Name="BestCard" ContextMenuOpening="OnBestMenu" MouseLeftButtonDown="OnBestPress">
                     <Grid DataContext="{Binding Best}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -94,6 +98,10 @@
                             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                                 <Button Style="{StaticResource AccentButton}" Content="Åbn" Command="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                                 <Button Style="{StaticResource GlassButton}" Margin="8,0,0,0" MinHeight="34" Content="Vis i mappe" Command="{Binding DataContext.ShowInFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
+                                <StackPanel Orientation="Horizontal" Margin="16,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsChosen, Converter={x:Static c:ShowWhen.Instance}}">
+                                    <Border Style="{StaticResource KeyCap}"><TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource Ink2}" Text="Enter" /></Border>
+                                    <TextBlock Style="{StaticResource Caption}" Text="åbner filen" Margin="7,0,0,0" VerticalAlignment="Center" />
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
                     </Grid>

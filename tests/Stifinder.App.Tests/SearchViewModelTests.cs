@@ -74,7 +74,7 @@ public sealed class SearchViewModelTests
     });
 
     [Fact]
-    public void Rows_and_the_chosen_hit_survive_the_next_key_press() => UiThread.Run(async () =>
+    public void Rows_survive_the_next_key_press_but_enter_asks_the_new_question() => UiThread.Run(async () =>
     {
         _search.Local["k"] = [1, 2, 3];
         _search.Local["ko"] = [2, 3];
@@ -89,21 +89,22 @@ public sealed class SearchViewModelTests
         await search.Idle;
 
         Assert.Same(chosen, search.Hits[0]);
-        Assert.Same(chosen, search.Selected);
+        Assert.Null(search.Selected);
     });
 
     [Fact]
-    public void A_chosen_hit_that_disappears_is_no_longer_chosen() => UiThread.Run(async () =>
+    public void A_chosen_hit_that_claude_leaves_out_is_no_longer_chosen() => UiThread.Run(async () =>
     {
         _search.Local["k"] = [1, 2];
-        _search.Local["ko"] = [2];
+        var answer = _search.Expect("k");
         var search = Create();
         search.Question = "k";
         await search.Idle;
+        var enter = search.EnterAsync();
         search.MoveDown();
 
-        search.Question = "ko";
-        await search.Idle;
+        answer.SetResult(Answer("k", null, 2));
+        await enter;
 
         Assert.Null(search.Selected);
     });

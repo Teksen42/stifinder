@@ -42,6 +42,9 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string DataFolder { get; }
 
+    /// <summary>The same folder without the name of the user in it.</summary>
+    public string DataFolderText => DataFolder.Replace(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "%LOCALAPPDATA%", StringComparison.OrdinalIgnoreCase);
+
     public ObservableCollection<IndexedFolder> IndexedFolders { get; } = [];
 
     public ObservableCollection<IndexedFolder> ExcludedFolders { get; } = [];

@@ -23,7 +23,7 @@
             <Border Grid.Column="2" Margin="10,0,4,0" VerticalAlignment="Center"
                     Visibility="{Binding CanAskClaude, Converter={x:Static c:ShowWhen.Instance}}">
                 <StackPanel Orientation="Horizontal">
-                    <Border CornerRadius="5" BorderThickness="1" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Hover}" Padding="6,1,6,2" VerticalAlignment="Center">
+                    <Border Style="{StaticResource KeyCap}">
                         <TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource Ink2}" Text="Enter" />
                     </Border>
                     <TextBlock Style="{StaticResource Caption}" Text="spørger Claude" Margin="7,0,4,0" VerticalAlignment="Center" />

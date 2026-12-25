@@ -18,11 +18,17 @@ internal static class MenuPresenter
             return null;
         }
 
-        var menu = new ContextMenu { PlacementTarget = target, Placement = atMouse ? PlacementMode.MousePoint : PlacementMode.Bottom };
+        var menu = Build(entries, actions);
+        menu.PlacementTarget = target;
+        menu.Placement = atMouse ? PlacementMode.MousePoint : PlacementMode.Bottom;
+        menu.IsOpen = true;
+        return menu;
+    }
 
+    public static ContextMenu Build(IReadOnlyList<MenuEntry> entries, ItemActions actions)
+    {
         // The menu has room around it for its shadow, so it is moved back under the cursor.
-        menu.HorizontalOffset = -14;
-        menu.VerticalOffset = -6;
+        var menu = new ContextMenu { HorizontalOffset = -14, VerticalOffset = -6 };
         foreach (var entry in entries)
         {
             if (entry.IsSeparator)
@@ -44,7 +50,6 @@ internal static class MenuPresenter
             menu.Items.Add(item);
         }
 
-        menu.IsOpen = true;
         return menu;
     }
 

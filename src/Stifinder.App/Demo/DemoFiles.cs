@@ -119,7 +119,7 @@ internal static class DemoFiles
                 Path.Combine(DemoWorld.User, folder, parts[0]),
                 false,
                 (kilobytes * 1024) - (parts[0].Length * 7),
-                Ago(parts[1]),
+                Ago(double.Parse(parts[1], CultureInfo.InvariantCulture), parts[0]),
                 parts[3].Length > 0 ? parts[3] : null));
         }
     }
@@ -130,18 +130,29 @@ internal static class DemoFiles
     private static void Project(DemoWorld world, string name, double days, string projectFile, string folders, string readme)
     {
         var root = Path.Combine(DemoWorld.User, @"Documents\GitHub", name);
-        world.Add(new DemoNode(root, true, 0, Now.AddDays(-days)));
-        world.Add(new DemoNode(Path.Combine(root, ".git"), true, 0, Now.AddDays(-days), IsHidden: true));
+        world.Add(new DemoNode(root, true, 0, Ago(days, name)));
+        world.Add(new DemoNode(Path.Combine(root, ".git"), true, 0, Ago(days, name), IsHidden: true));
         foreach (var folder in folders.Split('|'))
         {
-            world.Add(new DemoNode(Path.Combine(root, folder), true, 0, Now.AddDays(-days)));
+            world.Add(new DemoNode(Path.Combine(root, folder), true, 0, Ago(days, folder)));
         }
 
         var parts = readme.Split('|');
-        world.Add(new DemoNode(Path.Combine(root, parts[0]), false, 2048, Now.AddDays(-days - 1), parts[2]));
-        world.Add(new DemoNode(Path.Combine(root, projectFile), false, 1400, Now.AddDays(-days)));
-        world.Add(new DemoNode(Path.Combine(root, ".gitignore"), false, 310, Now.AddDays(-days - 20)));
+        world.Add(new DemoNode(Path.Combine(root, parts[0]), false, 2048, Ago(days + 1, parts[2]), parts[2]));
+        world.Add(new DemoNode(Path.Combine(root, projectFile), false, 1400, Ago(days, name)));
+        world.Add(new DemoNode(Path.Combine(root, ".gitignore"), false, 310, Ago(days + 20, name)));
     }
 
-    private static DateTime Ago(string days) => Now.AddDays(-double.Parse(days, CultureInfo.InvariantCulture));
+    /// <summary>Some days ago, at a time of the day when people are awake. The name decides the time, so it is the same every time.</summary>
+    private static DateTime Ago(double days, string name)
+    {
+        var time = Now.AddDays(-days);
+        if (days < 1)
+        {
+            return time;
+        }
+
+        var minutes = name.Aggregate(17, (sum, letter) => ((sum * 31) + letter) % 780);
+        return time.ToLocalTime().Date.AddHours(8.5).AddMinutes(minutes).ToUniversalTime();
+    }
 }

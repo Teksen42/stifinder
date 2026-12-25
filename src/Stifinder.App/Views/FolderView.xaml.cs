@@ -33,8 +33,6 @@ internal sealed partial class FolderView : UserControl
     }
 
 #if DEBUG
-    private ContextMenu? _pictureMenu;
-
     internal void Mark(params int[] rows)
     {
         List.SelectedItems.Clear();
@@ -44,20 +42,9 @@ internal sealed partial class FolderView : UserControl
         }
     }
 
-    internal void OpenMenuForPicture()
-    {
-        var targets = _folder!.Selection.Select(item => new MenuTarget(item.Path, item.IsFolder)).ToList();
-        var row = (UIElement)List.ItemContainerGenerator.ContainerFromItem(List.SelectedItem);
-        _pictureMenu = MenuPresenter.Show(row, ItemMenu.ForItems(targets, _folder.Actions, _folder), _folder.Actions, atMouse: false);
-    }
-
-    internal void CloseMenuForPicture()
-    {
-        if (_pictureMenu is not null)
-        {
-            _pictureMenu.IsOpen = false;
-        }
-    }
+    /// <summary>The menu for the chosen rows, without opening it: an open menu is always moved to where the user can see it.</summary>
+    internal ContextMenu MakeMenuForPicture() => MenuPresenter.Build(
+        ItemMenu.ForItems([.. _folder!.Selection.Select(item => new MenuTarget(item.Path, item.IsFolder))], _folder.Actions, _folder), _folder.Actions);
 #endif
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)

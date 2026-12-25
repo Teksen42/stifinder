@@ -100,6 +100,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
 
         CancelAsking();
         Renew(ref _typing);
+        Selected = null; // Enter belongs to the new question now
         if (string.IsNullOrWhiteSpace(value))
         {
             Clear();
@@ -314,8 +315,8 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         Selected = chosen is not null && (ReferenceEquals(chosen, Best) || Hits.Contains(chosen)) ? chosen : null;
         _shownFor = question;
         Understood = Describe(result.Query);
-        Summary = result.TotalMatches > result.Hits.Count
-            ? $"{Danish.Files(result.TotalMatches)}, de {Danish.Number(result.Hits.Count)} bedste vises"
+        Summary = result.TotalMatches == 0 ? ""
+            : result.TotalMatches > result.Hits.Count ? $"{Danish.Files(result.TotalMatches)}, de {Danish.Number(result.Hits.Count)} bedste vises"
             : Danish.Files(result.TotalMatches);
         IsEmptyHanded = result.Hits.Count == 0;
         OnPropertyChanged(nameof(CanAskClaude));

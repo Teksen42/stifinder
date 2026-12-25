@@ -22,6 +22,7 @@ namespace Stifinder.App.Debugging;
 internal sealed partial class Pictures(string folder, string[]? scenes, ThemeKind theme, Size size, double scale)
 {
     private App _app = null!;
+    private System.Windows.Controls.ContextMenu? _menu;
 
     public static Pictures? Requested { get; private set; }
 
@@ -142,11 +143,10 @@ internal sealed partial class Pictures(string folder, string[]? scenes, ThemeKin
             await Settle();
             Window.FolderPage.Mark(0);
             await Settle();
-            Window.FolderPage.OpenMenuForPicture();
+            _menu = Window.FolderPage.MakeMenuForPicture();
         });
         yield return ("tom", async () =>
         {
-            Window.FolderPage.CloseMenuForPicture();
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar\docs"));
             await Main.Folder.Idle;
         });
@@ -233,33 +233,31 @@ internal sealed partial class Pictures(string folder, string[]? scenes, ThemeKin
     private void Save(string name)
     {
         var suffix = $"{(theme == ThemeKind.Dark ? "" : "-" + theme.ToString().ToLowerInvariant())}{(size.Width == 1240 ? "" : $"-{size.Width:0}")}{(scale == 1 ? "" : $"-{scale * 100:0}pct")}";
-        var picture = Capture(new WindowInteropHelper(Window).Handle);
+        BitmapSource picture = Print(new WindowInteropHelper(Window).Handle);
+        if (_menu is not null)
+        {
+            picture = WithMenu(picture, _menu);
+            _menu = null;
+        }
+
         var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
         using var file = File.Create(Path.Combine(folder, name + suffix + ".png"));
         encoder.Save(file);
     }
 
-    /// <summary>The window as the screen would show it. The menus are windows of their own and are laid on top.</summary>
-    private static BitmapSource Capture(nint handle)
+    /// <summary>Lays the menu on top of the picture. It is drawn on its own, because an open menu would show up on the user's screen.</summary>
+    private RenderTargetBitmap WithMenu(BitmapSource picture, System.Windows.Controls.ContextMenu menu)
     {
-        var picture = Print(handle);
-        var menus = PresentationSource.CurrentSources.OfType<HwndSource>().Where(source => source.RootVisual?.GetType().Name == "PopupRoot").ToList();
-        if (menus.Count == 0)
-        {
-            return picture;
-        }
-
-        GetWindowRect(handle, out var window);
+        menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        menu.Arrange(new Rect(menu.DesiredSize));
+        menu.UpdateLayout();
+        var drawn = new RenderTargetBitmap((int)(menu.ActualWidth * scale) + 1, (int)(menu.ActualHeight * scale) + 1, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        drawn.Render(menu);
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
             context.DrawImage(picture, new Rect(0, 0, picture.PixelWidth, picture.PixelHeight));
-            foreach (var menu in menus)
-            {
-                GetWindowRect(menu.Handle, out var place);
-                var root = (FrameworkElement)menu.RootVisual;
-                context.DrawRectangle(new VisualBrush(root) { Stretch = Stretch.None }, null, new Rect(place.Left - window.Left, place.Top - window.Top, root.ActualWidth, root.ActualHeight));
-            }
+            context.DrawImage(drawn, new Rect(380 * scale, 150 * scale, drawn.PixelWidth, drawn.PixelHeight));
         }
 
         var target = new RenderTargetBitmap(picture.PixelWidth, picture.PixelHeight, 96, 96, PixelFormats.Pbgra32);
