@@ -1,7 +1,7 @@
-using Stifinder.Core.Evaluation;
 using Stifinder.Core.Model;
 using Stifinder.Core.Search;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Tests.Evaluation;
 using Stifinder.Core.Tests.Indexing;
 
 namespace Stifinder.Core.Tests.Search;

@@ -59,7 +59,6 @@ internal sealed partial class LostLetters
     public static bool LooksBroken(string name) => name.AsSpan().ContainsAny(BrokenSigns);
 
     /// <summary>Looks through the words of all names.</summary>
-    /// <param name="names">Where to look.</param>
     /// <param name="same">Called with a word that is this one but for the lost letters, and how well it fits.</param>
     /// <param name="cut">Called with a word that may be a piece of it, so the whole name must be looked at with <see cref="In"/>.</param>
     public void Find(NameIndex names, Action<int, double> same, Action<int> cut)
@@ -102,7 +101,6 @@ internal sealed partial class LostLetters
     }
 
     /// <summary>How well the word fits a whole name, normalized, where a sign may stand for a letter.</summary>
-    /// <param name="name">The name.</param>
     /// <param name="found">The letters it has of the word, with a space where the signs are, so they can be shown.</param>
     public double In(string name, out string found)
     {

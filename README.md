@@ -8,7 +8,8 @@ with a right-click.
 
 The pictures come from the built-in demo. The files, the company and Claude's answer in them are invented.
 
-[Guide in Danish](docs/vejledning.md) · [Design](docs/design.md) · [Threat model](docs/trusselsmodel.md)
+[Guide in Danish](docs/vejledning.md) · [Design](docs/design.md) · [Threat model](docs/trusselsmodel.md) ·
+[How the code works, in Danish](docs/saadan-virker-koden.md)
 
 ## What it does
 

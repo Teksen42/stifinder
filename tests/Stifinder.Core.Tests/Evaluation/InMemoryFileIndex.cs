@@ -1,7 +1,7 @@
 using Stifinder.Core.Model;
 using Stifinder.Core.Text;
 
-namespace Stifinder.Core.Evaluation;
+namespace Stifinder.Core.Tests.Evaluation;
 
 /// <summary>
 /// An index held in memory, for measuring the search and for tests. It keeps the promises of

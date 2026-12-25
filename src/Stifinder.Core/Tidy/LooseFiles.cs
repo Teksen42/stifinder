@@ -1,4 +1,5 @@
 using Stifinder.Core.Model;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Tidy;
 
@@ -20,9 +21,6 @@ internal sealed record FolderContent(IReadOnlyList<LooseFile> Files, IReadOnlyLi
 
 internal static class LooseFiles
 {
-    /// <summary>OneDrive marks a file that is only in the cloud with one or more of these: recall on open, recall on read and offline.</summary>
-    private const FileAttributes CloudOnly = (FileAttributes)(0x40000 | 0x400000 | 0x1000);
-
     private static readonly EnumerationOptions Everything = new() { AttributesToSkip = 0, IgnoreInaccessible = true };
 
     private static readonly HashSet<string> ExtensionsThatStay = new(StringComparer.OrdinalIgnoreCase)
@@ -30,8 +28,6 @@ internal static class LooseFiles
         ".lnk", ".url", ".website", ".appref-ms", // shortcuts
         ".crdownload", ".part", ".partial", ".download", ".opdownload", ".tmp", ".temp", // downloads that are not done
     };
-
-    public static bool IsCloudOnly(FileAttributes attributes) => (attributes & CloudOnly) != 0;
 
     /// <summary>Looks at names and attributes only. No file is opened for reading.</summary>
     public static FolderContent Read(string root, DateTime nowUtc, CancellationToken cancellationToken)
@@ -74,7 +70,7 @@ internal static class LooseFiles
 
     private static LooseFile Describe(FileInfo file, DateTime nowUtc)
     {
-        var cloudOnly = IsCloudOnly(file.Attributes);
+        var cloudOnly = CloudFiles.IsCloudOnly(file.Attributes);
         var kind = FileKinds.FromExtension(file.Extension);
         var isWhole =
             !ExtensionsThatStay.Contains(file.Extension) &&

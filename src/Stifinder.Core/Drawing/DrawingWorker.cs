@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
 using Stifinder.Core.Indexing;
 using Windows.Data.Pdf;
 using Windows.Storage.Streams;

@@ -12,20 +12,23 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
 {
     /// <summary>With more changes than this at once, a new list is faster than changing the old one step by step.</summary>
     private const int ManyChanges = 200;
+
+    /// <summary>A download changes its file many times a second.</summary>
     private static readonly TimeSpan UpdatePause = TimeSpan.FromMilliseconds(250);
     private readonly IFolderSource _source;
     private readonly ItemActions _actions;
     private readonly IWindowHost _host;
+    private readonly Throttle _changes;
     private CancellationTokenSource _reading = new();
     private IDisposable? _watch;
     private IReadOnlyList<FolderItem> _all = [];
-    private int _updateWaiting;
 
     public FolderViewModel(IFolderSource source, ItemActions actions, IWindowHost host)
     {
         _source = source;
         _actions = actions;
         _host = host;
+        _changes = new(UpdatePause, () => _host.OnUiThread(UpdateFromDisk));
         _actions.CutChanged += OnCutChanged;
     }
 
@@ -219,7 +222,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
         }
 
         await (Idle = UpdateAsync(folder, created));
-        if (Items.FirstOrDefault(item => SamePath(item.Path, created)) is { } row)
+        if (Items.FirstOrDefault(item => PathText.SamePath(item.Path, created)) is { } row)
         {
             row.NewName = row.Name;
             row.IsRenaming = true;
@@ -249,7 +252,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
             token.ThrowIfCancellationRequested();
             _all = all;
             Replace(shown);
-            _watch = _source.Watch(folder, OnFolderChanged);
+            _watch = _source.Watch(folder, _changes.Changed);
             SelectionRequested?.Invoke(this, new SelectionRequest(select is null ? [] : Find([select]), Focus: true));
         }
         catch (OperationCanceledException)
@@ -279,7 +282,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
             Error = null;
             _all = all;
             Sync(shown);
-            _watch ??= _source.Watch(folder, OnFolderChanged);
+            _watch ??= _source.Watch(folder, _changes.Changed);
             RequestSelection(select);
         }
         catch (OperationCanceledException)
@@ -389,27 +392,11 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
             ? $"{Danish.Number(Selection.Count)} af {Danish.Number(Items.Count)} valgt"
             : $"{Danish.Number(Selection.Count)} af {Danish.Number(Items.Count)} valgt  ·  {Danish.Size(Selection.Sum(item => item.Item.Size))}";
 
-    private void OnFolderChanged()
+    private void UpdateFromDisk()
     {
-        // A download changes its file many times a second. The first change starts the wait, and the rest ride along.
-        if (Interlocked.Exchange(ref _updateWaiting, 1) == 1)
+        if (_watch is not null && !Items.Any(item => item.IsRenaming))
         {
-            return;
-        }
-
-        _ = WaitAndUpdateAsync();
-
-        async Task WaitAndUpdateAsync()
-        {
-            await Task.Delay(UpdatePause).ConfigureAwait(false);
-            Interlocked.Exchange(ref _updateWaiting, 0);
-            _host.OnUiThread(() =>
-            {
-                if (_watch is not null && !Items.Any(item => item.IsRenaming))
-                {
-                    _ = RefreshAsync();
-                }
-            });
+            _ = RefreshAsync();
         }
     }
 
@@ -433,8 +420,6 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
         _watch?.Dispose();
         _watch = null;
     }
-
-    private static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <param name="Items">The rows to mark. None lets go of the marking.</param>

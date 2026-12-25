@@ -13,7 +13,7 @@ public static class IndexRun
     public static async Task<IIndexControl> CompleteAsync(Sandbox box, bool readImages = false)
     {
         var settings = new AppSettings { IndexedFolders = [box.Root], ReadTextInImages = readImages };
-        var index = Subject.Current.Indexer(box.Data, () => settings);
+        var index = Subject.Indexer(box.Data, () => settings);
         try
         {
             await index.StartAsync(TestContext.Current.CancellationToken).WaitAsync(Patience, TestContext.Current.CancellationToken);

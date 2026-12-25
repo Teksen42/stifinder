@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.App.Platform;
 
@@ -17,7 +18,6 @@ internal sealed partial class FileIcons(bool filesExist, Func<IconRequest, Image
 {
     private const int MostOwnIcons = 1500;
     private const int MostAttempts = 4;
-    private const FileAttributes OnlyInCloud = (FileAttributes)0x00400000 | (FileAttributes)0x00040000 | FileAttributes.Offline;
 
     // These files carry an icon of their own. A shortcut is looked at first: see ShortcutIcon.
     private static readonly HashSet<string> OwnIcon = new([".exe", ".ico", ".lnk", ".cur", ".ani", ".url"], StringComparer.OrdinalIgnoreCase);
@@ -152,7 +152,7 @@ internal sealed partial class FileIcons(bool filesExist, Func<IconRequest, Image
     private static BitmapSource? Load(IconRequest request, bool filesExist)
     {
         // Reading the icon out of a file that is only in OneDrive's cloud would download it.
-        var useFile = HasOwnIcon(request, filesExist) && File.Exists(request.Path) && (File.GetAttributes(request.Path) & OnlyInCloud) == 0 &&
+        var useFile = HasOwnIcon(request, filesExist) && File.Exists(request.Path) && !CloudFiles.IsCloudOnly(File.GetAttributes(request.Path)) &&
             ShortcutIcon.MayAskWindows(request.Path);
         var attributes = request.Subject == IconSubject.Folder ? FileAttributeDirectory : FileAttributeNormal;
         var info = default(ShellFileInfo);

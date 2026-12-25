@@ -7,7 +7,6 @@ internal enum FileOperation
     Recycle,
 }
 
-/// <param name="Operation">What to do.</param>
 /// <param name="Paths">Full paths.</param>
 /// <param name="TargetFolder">Where to copy or move to. Null when recycling.</param>
 /// <param name="Owner">The window Windows' own dialogs belong to.</param>

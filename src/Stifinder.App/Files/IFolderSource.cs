@@ -2,7 +2,7 @@ using Stifinder.App.Navigation;
 
 namespace Stifinder.App.Files;
 
-internal sealed record DriveItem(string Name, string Path, long TotalBytes, long FreeBytes);
+internal sealed record DriveItem(string Name, string Path, long FreeBytes);
 
 /// <summary>Where the folder view reads from: the disk, or the made-up files in --demo.</summary>
 internal interface IFolderSource

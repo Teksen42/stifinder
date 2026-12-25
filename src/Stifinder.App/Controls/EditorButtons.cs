@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
-using Stifinder.App.Text;
 using Stifinder.App.ViewModels;
 
 namespace Stifinder.App.Controls;

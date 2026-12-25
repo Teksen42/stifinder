@@ -8,7 +8,6 @@ using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Stifinder.App.Controls;
-using Stifinder.App.Navigation;
 using Stifinder.App.Platform;
 using Stifinder.App.Shell;
 using Stifinder.App.Theme;
@@ -53,7 +52,6 @@ internal sealed partial class MainWindow : Window
         DockSpot.SizeChanged += (_, _) => PlaceSearch();
         main.PropertyChanged += OnMainChanged;
         main.Preview.PropertyChanged += OnPreviewChanged;
-        main.SearchFocusRequested += (_, _) => Search.FocusText(selectAll: true);
         ThemeManager.Changed += OnThemeChanged;
         Loaded += (_, _) => Search.FocusText(selectAll: false);
     }

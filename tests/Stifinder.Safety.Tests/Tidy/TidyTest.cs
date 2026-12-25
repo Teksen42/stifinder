@@ -32,7 +32,7 @@ public abstract class TidyTest : IDisposable
 
     /// <summary>A new one each time, as after a restart: what it knows comes from the data folder.</summary>
     protected ITidyService Service(IAssistant? assistant = null) =>
-        Subject.Current.Tidy(Box.Data, Files, assistant ?? new RecordingAssistant { IsReady = false }, Box.UserProfile);
+        Subject.Tidy(Box.Data, Files, assistant ?? new RecordingAssistant { IsReady = false }, Box.UserProfile);
 
     protected TidyItem Move(string name, string target = Target) => new(Box.In(name), TidyAction.Move, target, "test", true);
 

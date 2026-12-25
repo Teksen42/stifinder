@@ -1,4 +1,3 @@
-using Stifinder.App.Files;
 using Stifinder.App.Navigation;
 using Stifinder.App.ViewModels;
 using Stifinder.Core.Model;

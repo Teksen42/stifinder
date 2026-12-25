@@ -1,6 +1,6 @@
 using System.Globalization;
-using Stifinder.Core.Evaluation;
 using Stifinder.Core.Model;
+using Stifinder.Core.Tests.Evaluation;
 
 namespace Stifinder.Core.Tests.Search;
 

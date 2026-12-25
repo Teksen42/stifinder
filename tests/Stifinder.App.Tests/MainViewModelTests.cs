@@ -34,14 +34,11 @@ public sealed class MainViewModelTests
         using var setup = new DemoSetup();
         setup.Tidy.Interrupt(1);
         var main = setup.Main;
-        var askedForFocus = false;
-        main.SearchFocusRequested += (_, _) => askedForFocus = true;
 
         await main.StartAsync(new(StartMode.Window));
         await Wait.Until(() => main.Tidy.HasInterrupted);
 
         Assert.Equal(Page.Home, main.Page);
-        Assert.False(askedForFocus);
         Assert.False(main.Toast.IsShown);
         Assert.StartsWith("Oprydningen i Overførsler blev afbrudt, og Stifinder ved ikke, hvor", main.Tidy.Interrupted[0].ToString(), StringComparison.Ordinal);
 

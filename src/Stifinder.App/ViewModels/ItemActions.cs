@@ -103,7 +103,7 @@ internal sealed class ItemActions(
     public Task<bool> PutAsync(IReadOnlyList<string> paths, string folder, bool move)
     {
         var owner = host.Handle;
-        var usable = paths.Where(path => !move || !SameFolder(Path.GetDirectoryName(path), folder)).ToList();
+        var usable = paths.Where(path => !move || !PathText.SamePath(Path.GetDirectoryName(path), folder)).ToList();
         if (usable.Count == 0)
         {
             return Task.FromResult(false);
@@ -213,9 +213,6 @@ internal sealed class ItemActions(
 
     private static bool IsExpected(Exception e) =>
         e is IOException or UnauthorizedAccessException or InvalidOperationException or Win32Exception or System.Runtime.InteropServices.ExternalException;
-
-    private static bool SameFolder(string? a, string b) => a is not null && string.Equals(
-        Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
 
     private static bool IsInside(string folder, string path) =>
         (Path.TrimEndingDirectorySeparator(folder) + "\\").StartsWith(Path.TrimEndingDirectorySeparator(path) + "\\", StringComparison.OrdinalIgnoreCase);

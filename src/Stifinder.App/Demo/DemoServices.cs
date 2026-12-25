@@ -1,6 +1,4 @@
-using System.Globalization;
 using Stifinder.App.Files;
-using Stifinder.App.Text;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
 

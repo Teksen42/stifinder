@@ -1,4 +1,5 @@
 using Stifinder.Core.Settings;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Tidy;
 

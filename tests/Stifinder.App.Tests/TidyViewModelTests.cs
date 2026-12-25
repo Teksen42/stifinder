@@ -216,6 +216,27 @@ public sealed class TidyViewModelTests
     });
 
     [Fact]
+    public void Nothing_is_sent_to_claude_before_the_user_switches_him_on() => UiThread.Run(async () =>
+    {
+        var asked = new List<bool>();
+        _assistant.IsReady = true;
+        _tidy.Plan = useAi =>
+        {
+            asked.Add(useAi);
+            return Task.FromResult(Plan(Move("a.pdf", "Studie")));
+        };
+        var tidy = Create();
+
+        await tidy.OpenAsync(Root);
+        Assert.True(tidy.CanUseClaude);
+        tidy.UseClaude = true;
+        await tidy.Idle;
+        await tidy.OpenAsync(Root);
+
+        Assert.Equal([false, true, true], asked);
+    });
+
+    [Fact]
     public void Claude_is_off_and_cannot_be_chosen_without_a_key()
     {
         _assistant.IsReady = false;

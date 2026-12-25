@@ -21,6 +21,11 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <Using Include="System.IO" />
+    <Using Include="Stifinder.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Stifinder.Core.Tests\TempFolder.cs" Link="TempFolder.cs" />
   </ItemGroup>
 
   <ItemGroup>

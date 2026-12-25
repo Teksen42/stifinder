@@ -40,9 +40,6 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         Search.HitsChanged += OnChoiceChanged;
     }
 
-    /// <summary>Raised when the keyboard focus belongs in the search field.</summary>
-    public event EventHandler? SearchFocusRequested;
-
     public ItemActions Actions { get; }
 
     public HomeViewModel Home { get; }
@@ -66,7 +63,6 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
     public Location Current => _history.Current;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanTidyHere))]
     public partial Page Page { get; private set; } = Page.Home;
 
     [ObservableProperty]
@@ -89,8 +85,6 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
     public partial string? PathError { get; private set; }
 
     public IntPtr Handle { get; set; }
-
-    public bool CanTidyHere => Page == Page.Folder;
 
     public bool AiHintDismissed
     {
@@ -169,8 +163,6 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
     public void OnUiThread(Action action) => _onUiThread(action);
 
     public string FriendlyPath(string path) => PathText.Friendly(path, _parts.KnownFolders);
-
-    public void FocusSearch() => SearchFocusRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Esc: closes the nearest thing first.</summary>
     public void Escape()

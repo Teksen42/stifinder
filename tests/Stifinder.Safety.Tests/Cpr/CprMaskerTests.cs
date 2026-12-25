@@ -14,7 +14,7 @@ public sealed class CprMaskerTests
         var example = CprCases.Masked[way];
         var digits = CprCases.Digits(example.Number);
 
-        var left = CprCases.Digits(Subject.Current.Mask(example.Text));
+        var left = CprCases.Digits(Subject.Mask(example.Text));
 
         Assert.DoesNotContain(digits[..6], left, StringComparison.Ordinal);
         Assert.DoesNotContain(digits[6..], left, StringComparison.Ordinal);
@@ -26,20 +26,20 @@ public sealed class CprMaskerTests
     {
         var example = CprCases.Masked[way];
 
-        Assert.Equal(example.Before + Mark + example.After, Subject.Current.Mask(example.Text));
+        Assert.Equal(example.Before + Mark + example.After, Subject.Mask(example.Text));
     }
 
     [Theory]
     [MemberData(nameof(CprCases.UntouchedNames), MemberType = typeof(CprCases))]
     public void Other_numbers_can_still_be_searched_for(string kind) =>
-        Assert.Equal(CprCases.Untouched[kind], Subject.Current.Mask(CprCases.Untouched[kind]));
+        Assert.Equal(CprCases.Untouched[kind], Subject.Mask(CprCases.Untouched[kind]));
 
     [Theory]
     [MemberData(nameof(CprCases.HiddenToBeSafeNames), MemberType = typeof(CprCases))]
     public void A_number_that_looks_too_much_like_one_may_be_hidden_but_not_the_text_around_it(string kind)
     {
         var example = CprCases.HiddenToBeSafe[kind];
-        var masked = Subject.Current.Mask(example.Text);
+        var masked = Subject.Mask(example.Text);
 
         Assert.Contains(masked, new[] { example.Text, example.Before + Mark + example.After });
     }
@@ -49,7 +49,7 @@ public sealed class CprMaskerTests
     public void Hard_to_say_is_masked_when_it_is_written(string way)
     {
         var example = CprCases.Debatable[way];
-        var masked = Subject.Current.Mask(example.Text);
+        var masked = Subject.Mask(example.Text);
 
         Assert.SkipUnless(masked.Contains(Mark, StringComparison.Ordinal), $"Not masked, which can be defended: {masked}");
     }
@@ -67,7 +67,7 @@ public sealed class CprMaskerTests
     [InlineData("010203 1234\n020304 1235")]
     public void Two_numbers_in_a_row_are_both_masked(string text)
     {
-        var masked = Subject.Current.Mask(text);
+        var masked = Subject.Mask(text);
 
         Assert.Equal("", CprCases.Digits(masked));
         Assert.Equal(2, masked.Split(Mark).Length - 1);
@@ -78,19 +78,19 @@ public sealed class CprMaskerTests
     {
         var list = string.Join('\n', Enumerable.Range(0, 5000).Select(i => $"Person nr{(char)('a' + (i % 26))} {(i % 28) + 1:D2}{(i % 12) + 1:D2}0{i % 10}-{i % 4000:D4}"));
 
-        Assert.Equal("", CprCases.Digits(Subject.Current.Mask(list)));
+        Assert.Equal("", CprCases.Digits(Subject.Mask(list)));
     }
 
     [Fact]
     public void A_masked_text_can_be_masked_again_without_changing()
     {
-        var once = Subject.Current.Mask("Hans 010203-1234 og Grete 0203041235 bor på nr. 7");
+        var once = Subject.Mask("Hans 010203-1234 og Grete 0203041235 bor på nr. 7");
 
-        Assert.Equal(once, Subject.Current.Mask(once));
+        Assert.Equal(once, Subject.Mask(once));
     }
 
     [Fact]
-    public void An_empty_text_stays_empty() => Assert.Equal("", Subject.Current.Mask(""));
+    public void An_empty_text_stays_empty() => Assert.Equal("", Subject.Mask(""));
 
     [Theory]
     [InlineData("0 ")]
@@ -103,10 +103,10 @@ public sealed class CprMaskerTests
     {
         // The usual weakness of regular expressions: nearly a match, everywhere, for a megabyte.
         var text = string.Concat(Enumerable.Repeat(piece, 1_000_000 / piece.Length));
-        Subject.Current.Mask(piece);
+        Subject.Mask(piece);
 
         var clock = Stopwatch.StartNew();
-        Subject.Current.Mask(text);
+        Subject.Mask(text);
 
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"Took {clock.Elapsed.TotalSeconds:0.0} seconds for one megabyte.");
     }

@@ -9,15 +9,6 @@ internal sealed class PreviewProblemException : Exception
         : base(message, inner)
     {
     }
-
-    public PreviewProblemException()
-    {
-    }
-
-    public PreviewProblemException(string message)
-        : base(message)
-    {
-    }
 }
 
 /// <summary>A part of a file unpacks to more than we are willing to read.</summary>
@@ -25,16 +16,6 @@ internal sealed class LimitReachedException : IOException
 {
     public LimitReachedException()
         : base("Grænsen er nået.")
-    {
-    }
-
-    public LimitReachedException(string message)
-        : base(message)
-    {
-    }
-
-    public LimitReachedException(string message, Exception inner)
-        : base(message, inner)
     {
     }
 }

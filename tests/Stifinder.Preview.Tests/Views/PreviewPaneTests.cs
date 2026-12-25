@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using Stifinder.Core.Drawing;
 using Stifinder.Core.Model;
@@ -135,7 +136,7 @@ public sealed partial class PreviewPaneTests : IDisposable
             await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Tegner siden", StringComparison.Ordinal));
             await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Siden kunne ikke vises", StringComparison.Ordinal));
             string? opened = null;
-            pane.OpenRequested += (_, e) => opened = e.Path;
+            pane.OpenCommand = new Command(path => opened = path);
             Press(Ui.All<Button>(Ui.All<PdfView>(pane).Single()).Single(button => button.IsVisible));
             Assert.Equal(bad, opened);
 
@@ -251,7 +252,7 @@ public sealed partial class PreviewPaneTests : IDisposable
         await Ui.WithPaneAsync(@"C:\sky\Eksamensplan.pdf", pane =>
         {
             string? opened = null;
-            pane.OpenRequested += (_, e) => opened = e.Path;
+            pane.OpenCommand = new Command(path => opened = path);
             Assert.Contains("Filen ligger kun i OneDrive", Ui.TextOf(pane), StringComparison.Ordinal);
 
             Press(ButtonWith(pane, "Hent og åbn"));
@@ -270,7 +271,7 @@ public sealed partial class PreviewPaneTests : IDisposable
         {
             string? copied = null, opened = null;
             pane.Copy = text => copied = text;
-            pane.OpenRequested += (_, e) => opened = e.Path;
+            pane.OpenCommand = new Command(path => opened = path);
 
             Press(ButtonWith(pane, "Kopiér sti"));
             Press(ButtonWith(pane, "Åbn"));
@@ -424,6 +425,20 @@ public sealed partial class PreviewPaneTests : IDisposable
         {
             return false;
         }
+    }
+
+    /// <summary>The command the window gives the pane.</summary>
+    private sealed class Command(Action<string> run) : ICommand
+    {
+        event EventHandler? ICommand.CanExecuteChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public bool CanExecute(object? parameter) => true;
+
+        public void Execute(object? parameter) => run((string)parameter!);
     }
 
     /// <summary>A drive that is only just waking up.</summary>

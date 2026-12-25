@@ -1,4 +1,3 @@
-using Stifinder.Core.Evaluation;
 using Stifinder.Core.Model;
 
 namespace Stifinder.Core.Tests.Evaluation;
@@ -17,9 +16,9 @@ public class EvaluatorTests
     ];
 
     [Fact]
-    public async Task Counts_how_often_the_right_file_is_near_the_top()
+    public void Counts_how_often_the_right_file_is_near_the_top()
     {
-        var report = await Evaluator.RunAsync("Prøve", new InOrder(), Questions, cancellationToken: TestContext.Current.CancellationToken);
+        var report = Evaluator.Run("Prøve", new InOrder(), Questions, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(new EvalScore(4, 0.25, 0.5, 0.75, (1 + 0.5 + 0.2 + 0) / 4), report.Total);
         Assert.Equal(["let", "svær"], report.ByCategory.Keys);
@@ -27,27 +26,18 @@ public class EvaluatorTests
     }
 
     [Fact]
-    public async Task Misses_are_the_questions_where_the_right_file_is_not_first()
+    public void Misses_are_the_questions_where_the_right_file_is_not_first()
     {
-        var report = await Evaluator.RunAsync("Prøve", new InOrder(), Questions, cancellationToken: TestContext.Current.CancellationToken);
+        var report = Evaluator.Run("Prøve", new InOrder(), Questions, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal([("2", 2), ("3", 5), ("4", (int?)null)], report.Misses.Select(miss => (miss.Question.Id, miss.Rank)));
         Assert.Equal(["0.txt", "1.txt", "2.txt"], report.Misses[0].Top);
     }
 
     [Fact]
-    public async Task Can_ask_the_full_search_as_well()
+    public void Report_is_written_as_markdown()
     {
-        var search = new InOrder();
-        await Evaluator.RunAsync("Prøve", search, Questions, useAssistant: true, TestContext.Current.CancellationToken);
-
-        Assert.Equal(4, search.Asked);
-    }
-
-    [Fact]
-    public async Task Report_is_written_as_markdown()
-    {
-        var report = await Evaluator.RunAsync("Prøve", new InOrder(), Questions, cancellationToken: TestContext.Current.CancellationToken);
+        var report = Evaluator.Run("Prøve", new InOrder(), Questions, cancellationToken: TestContext.Current.CancellationToken);
 
         var text = EvalMarkdown.Write("Måling", [report], [report], "Første.\nAnden.");
 
@@ -74,15 +64,9 @@ public class EvaluatorTests
     /// <summary>Gives the same files in the same order whatever is asked.</summary>
     private sealed class InOrder : ISmartSearch
     {
-        public int Asked { get; private set; }
-
         public SearchResult SearchLocal(string question, int limit = 200, CancellationToken cancellationToken = default) =>
             new(SearchQuery.Empty, [.. Files.Take(limit).Select(file => new SearchHit(file, 1, [], null, [], ""))], Files.Length, TimeSpan.Zero);
 
-        public Task<SmartAnswer> AskAsync(string question, CancellationToken cancellationToken = default)
-        {
-            Asked++;
-            return Task.FromResult(new SmartAnswer(SearchLocal(question, 200, cancellationToken), true, null, null, null));
-        }
+        public Task<SmartAnswer> AskAsync(string question, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }
 }

@@ -33,9 +33,6 @@ internal sealed partial class SidebarItem(SidebarSection section, string name, s
     /// <summary>The first item of a section has a little air above it.</summary>
     public bool StartsSection { get; init; }
 
-    /// <summary>From 0 to 1 for a drive, otherwise null.</summary>
-    public double? UsedShare { get; init; }
-
     public string? Detail { get; init; }
 
     [ObservableProperty]
@@ -82,7 +79,6 @@ internal sealed partial class SidebarViewModel : ObservableObject
         AddSection(drives.Select(drive => new SidebarItem(SidebarSection.Drives, drive.Name, Glyphs.Drive, Location.Folder(drive.Path))
         {
             StartsSection = drive == drives[0],
-            UsedShare = drive.TotalBytes > 0 ? 1 - ((double)drive.FreeBytes / drive.TotalBytes) : null,
             Detail = $"{Danish.Size(drive.FreeBytes)} fri",
         }));
         Items.Add(new(SidebarSection.Bottom, "Ryd op", Glyphs.Broom, Location.Tidy()) { StartsSection = true });
