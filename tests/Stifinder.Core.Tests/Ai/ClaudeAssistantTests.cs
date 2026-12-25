@@ -231,6 +231,25 @@ public sealed class ClaudeAssistantTests : IDisposable
         Assert.Equal(AssistantError.BadAnswer, error.Error);
     }
 
+    /// <summary>The SDK can put prompts in its traces. A listener or a variable in the environment must not turn that on.</summary>
+    [Fact]
+    public async Task The_sdk_leaves_no_traces_of_what_was_asked()
+    {
+        var traces = new List<string>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name.Contains("Anthropic", StringComparison.OrdinalIgnoreCase),
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStarted = activity => traces.Add(activity.DisplayName),
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        _claude.Answers(EmptyInterpretation);
+
+        await Assistant().InterpretAsync("kontrakt", Today, Token);
+
+        Assert.Empty(traces);
+    }
+
     [Fact]
     public async Task The_key_test_is_one_tiny_request()
     {

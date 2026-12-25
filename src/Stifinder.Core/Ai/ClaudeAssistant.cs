@@ -210,8 +210,9 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
         timer.CancelAfter(_timeLimit ?? limit);
 
         // The address is fixed, so a variable in the environment cannot send file names somewhere else. The SDK's own
-        // retries are off because they wait as long as the service asks, while the user sits and looks.
-        var client = new AnthropicClient { ApiKey = key, BaseUrl = "https://api.anthropic.com", HttpClient = _http, MaxRetries = 0 };
+        // retries are off because they wait as long as the service asks, while the user sits and looks. Its traces are
+        // off because they can hold what was asked.
+        var client = new AnthropicClient { ApiKey = key, BaseUrl = "https://api.anthropic.com", HttpClient = _http, MaxRetries = 0, OpenTelemetry = false };
         try
         {
             try
