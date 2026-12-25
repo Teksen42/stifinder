@@ -33,7 +33,7 @@ internal static partial class OfficeText
     {
         using var xml = file.OpenXml(file.Find("content.xml") ?? throw new InvalidDataException("No content."));
         var depth = 0; // inside a paragraph, where text counts
-        while (!into.IsFull && xml.Read())
+        while (!into.IsFull && Unpacker.Next(xml))
         {
             into.Check();
             switch (xml.NodeType)
@@ -65,7 +65,7 @@ internal static partial class OfficeText
                     into.EndLine();
                     break;
                 case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA when depth > 0:
-                    into.Append(xml.Value);
+                    AppendValue(xml, into);
                     break;
             }
         }
@@ -96,8 +96,15 @@ internal static partial class OfficeText
         var shared = ReadSharedStrings(file);
         foreach (var sheet in sheets)
         {
-            using var xml = file.OpenXml(sheet);
-            ReadSheet(xml, shared, into);
+            try
+            {
+                using var xml = file.OpenXml(sheet);
+                ReadSheet(xml, shared, into);
+            }
+            catch (PartTooLargeException)
+            {
+                into.EndLine(); // the next sheet gets its turn
+            }
         }
     }
 
@@ -106,60 +113,96 @@ internal static partial class OfficeText
     {
         foreach (var part in parts)
         {
-            using var xml = file.OpenXml(part);
-            var inText = false;
-            while (!into.IsFull && xml.Read())
+            try
             {
-                into.Check();
-                switch (xml.NodeType)
-                {
-                    case XmlNodeType.Element:
-                        switch (xml.LocalName)
-                        {
-                            case "t":
-                                inText = !xml.IsEmptyElement;
-                                break;
-                            case "tab" when xml.AttributeCount == 0: // with attributes it is a tab stop in a style
-                                into.Append('\t');
-                                break;
-                            case "br" or "cr":
-                                into.Append('\n');
-                                break;
-                            case "noBreakHyphen":
-                                into.Append('-');
-                                break;
-                            case "p" when xml.IsEmptyElement:
-                                into.Append('\n');
-                                break;
-                            case "Fallback":
-                                SkipElement(xml, into); // the same text once more, for older programs
-                                break;
-                        }
-
-                        break;
-                    case XmlNodeType.EndElement:
-                        inText = false;
-                        switch (xml.LocalName)
-                        {
-                            case "p":
-                                into.Append('\n');
-                                break;
-                            case "tc":
-                                into.EndCell();
-                                break;
-                            case "tr":
-                                into.EndLine();
-                                break;
-                        }
-
-                        break;
-                    case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA when inText:
-                        into.Append(xml.Value);
-                        break;
-                }
+                ReadPart(file, part, into);
+            }
+            catch (PartTooLargeException)
+            {
+                // What was read of this part is kept, and the next one gets its turn.
             }
 
             into.Append('\n');
+        }
+    }
+
+    private static void ReadPart(Unpacker file, ZipArchiveEntry part, TextBuffer into)
+    {
+        using var xml = file.OpenXml(part);
+        var inText = false;
+        while (!into.IsFull && Unpacker.Next(xml))
+        {
+            into.Check();
+            switch (xml.NodeType)
+            {
+                case XmlNodeType.Element:
+                    switch (xml.LocalName)
+                    {
+                        case "t":
+                            inText = !xml.IsEmptyElement;
+                            break;
+                        case "tab" when xml.AttributeCount == 0: // with attributes it is a tab stop in a style
+                            into.Append('\t');
+                            break;
+                        case "br" or "cr":
+                            into.Append('\n');
+                            break;
+                        case "noBreakHyphen":
+                            into.Append('-');
+                            break;
+                        case "p" when xml.IsEmptyElement:
+                            into.Append('\n');
+                            break;
+                        case "Fallback":
+                            SkipElement(xml, into); // the same text once more, for older programs
+                            break;
+                    }
+
+                    break;
+                case XmlNodeType.EndElement:
+                    inText = false;
+                    switch (xml.LocalName)
+                    {
+                        case "p":
+                            into.Append('\n');
+                            break;
+                        case "tc":
+                            into.EndCell();
+                            break;
+                        case "tr":
+                            into.EndLine();
+                            break;
+                    }
+
+                    break;
+                case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA when inText:
+                    AppendValue(xml, into);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>The text the reader stands on, a piece at a time, so one enormous text is never held as a whole.</summary>
+    private static void AppendValue(XmlReader xml, TextBuffer into)
+    {
+        if (!xml.CanReadValueChunk)
+        {
+            into.Append(xml.Value);
+            return;
+        }
+
+        var piece = System.Buffers.ArrayPool<char>.Shared.Rent(8 * 1024);
+        try
+        {
+            int read;
+            while (!into.IsFull && (read = xml.ReadValueChunk(piece, 0, piece.Length)) > 0)
+            {
+                into.Append(piece.AsSpan(0, read));
+            }
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<char>.Shared.Return(piece);
         }
     }
 
@@ -172,7 +215,7 @@ internal static partial class OfficeText
         }
 
         var depth = xml.Depth;
-        while (xml.Read() && !(xml.NodeType == XmlNodeType.EndElement && xml.Depth == depth))
+        while (Unpacker.Next(xml) && !(xml.NodeType == XmlNodeType.EndElement && xml.Depth == depth))
         {
             into.Check();
         }
@@ -185,14 +228,21 @@ internal static partial class OfficeText
             return;
         }
 
-        using var xml = file.OpenXml(workbook);
-        while (xml.Read())
+        try
         {
-            if (xml.NodeType == XmlNodeType.Element && xml.LocalName == "sheet" && xml.GetAttribute("name") is { } name)
+            using var xml = file.OpenXml(workbook);
+            while (Unpacker.Next(xml))
             {
-                into.Append(name);
-                into.Append('\n');
+                if (xml.NodeType == XmlNodeType.Element && xml.LocalName == "sheet" && xml.GetAttribute("name") is { } name)
+                {
+                    into.Append(name);
+                    into.Append('\n');
+                }
             }
+        }
+        catch (PartTooLargeException)
+        {
+            // The sheets themselves can still be read.
         }
     }
 
@@ -205,38 +255,45 @@ internal static partial class OfficeText
             return strings;
         }
 
-        using var xml = file.OpenXml(part);
         var text = new StringBuilder();
         var total = 0;
         var inText = false;
-        while (total < MostCharacters && xml.Read())
+        try
         {
-            switch (xml.NodeType)
+            using var xml = file.OpenXml(part);
+            while (total < MostCharacters && Unpacker.Next(xml))
             {
-                case XmlNodeType.Element when xml.LocalName == "si":
-                    text.Clear();
-                    if (xml.IsEmptyElement)
-                    {
-                        strings.Add("");
-                    }
+                switch (xml.NodeType)
+                {
+                    case XmlNodeType.Element when xml.LocalName == "si":
+                        text.Clear();
+                        if (xml.IsEmptyElement)
+                        {
+                            strings.Add("");
+                        }
 
-                    break;
-                case XmlNodeType.Element:
-                    inText = xml.LocalName == "t" && !xml.IsEmptyElement;
-                    break;
-                case XmlNodeType.EndElement:
-                    inText = false;
-                    if (xml.LocalName == "si")
-                    {
-                        strings.Add(text.ToString());
-                        total += text.Length + 1;
-                    }
+                        break;
+                    case XmlNodeType.Element:
+                        inText = xml.LocalName == "t" && !xml.IsEmptyElement;
+                        break;
+                    case XmlNodeType.EndElement:
+                        inText = false;
+                        if (xml.LocalName == "si")
+                        {
+                            strings.Add(text.ToString());
+                            total += text.Length + 1;
+                        }
 
-                    break;
-                case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA when inText:
-                    text.Append(xml.Value);
-                    break;
+                        break;
+                    case XmlNodeType.Text or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace or XmlNodeType.CDATA when inText:
+                        text.Append(xml.Value);
+                        break;
+                }
             }
+        }
+        catch (PartTooLargeException)
+        {
+            // The cells that point further in stay empty.
         }
 
         return strings;
@@ -246,7 +303,7 @@ internal static partial class OfficeText
     {
         var type = "";
         var inValue = false;
-        while (!into.IsFull && xml.Read())
+        while (!into.IsFull && Unpacker.Next(xml))
         {
             into.Check();
             switch (xml.NodeType)
