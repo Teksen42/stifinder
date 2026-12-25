@@ -13,6 +13,12 @@ internal interface IWindowHost
     /// <summary>A short message at the bottom of the window, with one thing to do about it if there is one.</summary>
     void Tell(string message, string? actionText = null, Action? action = null);
 
+    /// <summary>
+    /// Stops the preview from using files. Called before anything is renamed, moved or recycled, because a video that
+    /// is playing holds its file open.
+    /// </summary>
+    void LetGoOfFiles();
+
     void OnUiThread(Action action);
 
     /// <summary>"Dokumenter › Studie" instead of the long path.</summary>

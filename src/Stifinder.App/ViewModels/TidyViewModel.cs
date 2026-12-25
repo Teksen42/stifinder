@@ -163,6 +163,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         var items = Groups.SelectMany(group => group.Items).Where(item => item.IsSelected).Select(item => item.Item).ToList();
         IsWorking = true;
         Progress = 0;
+        _host.LetGoOfFiles();
         try
         {
             var progress = new Progress<int>(done => Progress = (double)done / items.Count);
@@ -206,6 +207,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
 
     private async Task<bool> UndoJournalAsync(string journalId)
     {
+        _host.LetGoOfFiles();
         try
         {
             var outcome = await Task.Run(() => _tidy.UndoAsync(journalId));

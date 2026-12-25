@@ -30,6 +30,9 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         _debounce = debounce ?? TimeSpan.FromMilliseconds(60);
     }
 
+    /// <summary>Raised when there are other hits, or another one is chosen.</summary>
+    public event EventHandler? HitsChanged;
+
     /// <summary>The text in the search field.</summary>
     [ObservableProperty]
     public partial string Question { get; set; } = "";
@@ -72,6 +75,9 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial SearchHitViewModel? Selected { get; set; }
 
+    /// <summary>True when the user has chosen the hit himself. Space then belongs to the hit and not to the text.</summary>
+    public bool IsPicked { get; private set; }
+
     /// <summary>Completes when the hits for the present text are shown.</summary>
     public Task Idle { get; private set; } = Task.CompletedTask;
 
@@ -85,6 +91,10 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         if (newValue is not null)
         {
             newValue.IsChosen = true;
+        }
+        else
+        {
+            IsPicked = false;
         }
 
         OpenCommand.NotifyCanExecuteChanged();
@@ -123,9 +133,9 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         return AskAsync();
     }
 
-    public void MoveDown() => Selected = Selected is null
+    public void MoveDown() => Pick(Selected is null
         ? Best ?? Hits.FirstOrDefault()
-        : Hits.ElementAtOrDefault(Hits.IndexOf(Selected) + 1) ?? Selected;
+        : Hits.ElementAtOrDefault(Hits.IndexOf(Selected) + 1) ?? Selected);
 
     public void MoveUp()
     {
@@ -136,7 +146,15 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         }
 
         var index = Hits.IndexOf(Selected);
-        Selected = index > 0 ? Hits[index - 1] : Best;
+        Pick(index > 0 ? Hits[index - 1] : Best);
+    }
+
+    /// <summary>The user chooses a hit with the arrows or the mouse.</summary>
+    public void Pick(SearchHitViewModel? hit)
+    {
+        IsPicked = hit is not null;
+        Selected = hit;
+        HitsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Empties the field but keeps the hits, so <see cref="Return"/> finds the same answer.</summary>
@@ -261,6 +279,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             Notice = answer.Notice;
             ShowAiHint = !answer.UsedAi && !_assistant.IsReady && !_host.AiHintDismissed;
             Selected ??= Best;
+            HitsChanged?.Invoke(this, EventArgs.Empty);
         }
         catch (OperationCanceledException)
         {
@@ -320,6 +339,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             : Danish.Files(result.TotalMatches);
         IsEmptyHanded = result.Hits.Count == 0;
         OnPropertyChanged(nameof(CanAskClaude));
+        HitsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private SearchHitViewModel Create(SearchHit hit) => new(hit, _host.FriendlyPath(hit.Entry.Directory));

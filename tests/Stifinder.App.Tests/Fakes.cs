@@ -90,6 +90,10 @@ internal sealed class FakeHost : IWindowHost
 
     public void Tell(string message, string? actionText = null, Action? action = null) => Messages.Add(message);
 
+    public Action LetGo { get; init; } = () => { };
+
+    public void LetGoOfFiles() => LetGo();
+
     public void OnUiThread(Action action) => action();
 
     public string FriendlyPath(string path) => path;

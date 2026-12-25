@@ -83,6 +83,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         ThemeManager.Start();
         _parts = _arguments.Demo ? Composition.CreateDemo(message => _main?.Tell(message)) : Composition.CreateReal();
         FileIcon.Icons = _parts.Icons;
+        PlainPreview.Index = _parts.Services.Index;
         _messages = new MessageWindow();
         _hotkey = new GlobalHotkey(_messages);
         _hotkey.Pressed += (_, _) => _window?.BringToFront(focusSearch: true);

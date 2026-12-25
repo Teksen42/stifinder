@@ -39,9 +39,9 @@ internal sealed partial class SearchView : UserControl
 
     private void OnPress(object sender, MouseButtonEventArgs e)
     {
-        if (HitAt(e.OriginalSource) is { } hit && _search is not null)
+        if (HitAt(e.OriginalSource) is { } hit)
         {
-            _search.Selected = hit;
+            _search?.Pick(hit);
         }
     }
 
@@ -70,7 +70,7 @@ internal sealed partial class SearchView : UserControl
         e.Handled = true;
         if (hit is not null && _search is not null && Window.GetWindow(this)?.DataContext is MainViewModel main)
         {
-            _search.Selected = hit;
+            _search.Pick(hit);
             MenuPresenter.Show(List, ItemMenu.ForItems([new MenuTarget(hit.Path, hit.IsFolder)], main.Actions), main.Actions);
         }
     }
