@@ -75,5 +75,4 @@ dotnet test --project tests/Stifinder.Core.Tests
 
 ## Who made it
 
-The idea and the choices are by Yasir Lokman Teksen. Most of the code is written with Claude, which is why Claude is
-named as co-author on the commits.
+The idea and the choices are by Yasir Lokman Teksen.
