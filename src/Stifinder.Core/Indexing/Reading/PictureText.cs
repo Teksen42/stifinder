@@ -63,7 +63,7 @@ internal static class PictureText
     }
 
     private static OcrEngine Engine() =>
-        (Language.Value is { } tag ? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(tag)) : null)
+        (Language.Value is { } tag ? OcrEngine.TryCreateFromLanguage(new global::Windows.Globalization.Language(tag)) : null)
         ?? throw new NotSupportedException("No language for text recognition.");
 
     /// <summary>The reading runs on a thread of its own that has nothing else to do.</summary>

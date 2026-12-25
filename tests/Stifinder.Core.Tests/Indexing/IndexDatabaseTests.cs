@@ -44,8 +44,8 @@ public sealed class IndexDatabaseTests : IDisposable
         using var database = With("Ansættelseskontrakt med Novafikt om løn", "Kontrakten er på plads", "Noget helt andet om lønnen");
 
         Assert.Equal([1], Search(database, "ansaettelseskontrakt"));
-        Assert.Equal([1], Search(database, "netc")); // four letters also match the beginning
-        Assert.Empty(Search(database, "net")); // three do not
+        Assert.Equal([1], Search(database, "nova")); // four letters also match the beginning
+        Assert.Empty(Search(database, "nov")); // three do not
         Assert.Equal([1, 3], Search(database, "loen"));
         Assert.Equal([3], Search(database, "loennen"));
         Assert.Equal([1, 3], Search(database, "om loen"));
