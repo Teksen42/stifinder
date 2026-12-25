@@ -1,6 +1,7 @@
 using Stifinder.Core.Ai;
 using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Tidy;
 
@@ -33,7 +34,9 @@ internal static class AiSorter
         var made = new List<string>();
         string? summary = null;
         var notice = allowed.Count > MaxFiles
-            ? $"Claude så kun på de {TidyMessages.Files(MaxFiles)}, der er ændret senest. Resten er sorteret efter navn og type."
+            ? Say(
+                $"Claude så kun på de {TidyMessages.Files(MaxFiles)}, der er ændret senest. Resten er sorteret efter navn og type.",
+                $"Claude only looked at the {TidyMessages.Files(MaxFiles)} changed most recently. The rest are sorted by name and type.")
             : null;
         var answered = false;
         for (var i = 0; i < batches.Count; i++)
@@ -53,7 +56,9 @@ internal static class AiSorter
             {
                 // Without Claude the plan is still good, so what is missing is sorted here on the computer.
                 left.AddRange(batches.Skip(i).SelectMany(batch => batch));
-                notice = $"{e.Message} {(answered ? "Resten er sorteret" : "Forslaget er lavet")} ud fra navne og filtyper.";
+                notice = Say(
+                    $"{e.Message} {(answered ? "Resten er sorteret" : "Forslaget er lavet")} ud fra navne og filtyper.",
+                    $"{e.Message} {(answered ? "The rest are sorted" : "The suggestion is made")} from names and file types.");
                 break;
             }
         }
@@ -88,7 +93,7 @@ internal static class AiSorter
 
             waiting.Remove(move.FileName);
             var reason = Prompts.Line(move.Reason, 120);
-            yield return new Placement(file, folder, reason.Length > 0 ? reason : "Foreslået af Claude");
+            yield return new Placement(file, folder, reason.Length > 0 ? reason : Say("Foreslået af Claude", "Suggested by Claude"));
         }
     }
 }

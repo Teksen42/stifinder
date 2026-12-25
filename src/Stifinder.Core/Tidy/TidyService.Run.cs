@@ -1,5 +1,6 @@
 using Stifinder.Core.Model;
 using Stifinder.Core.Windows;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Tidy;
 
@@ -34,7 +35,7 @@ public sealed partial class TidyService
             catch (Exception e) when (e is not OutOfMemoryException)
             {
                 // One file must not stop the rest, whatever Windows or OneDrive comes up with.
-                Failures.Add(new TidyFailure(item.SourcePath, TidyMessages.Explain(e, item.SourcePath, "Filen kunne ikke flyttes.")));
+                Failures.Add(new TidyFailure(item.SourcePath, TidyMessages.Explain(e, item.SourcePath, Say("Filen kunne ikke flyttes.", "The file could not be moved."))));
             }
         }
 
@@ -54,12 +55,12 @@ public sealed partial class TidyService
             var path = Path.GetFullPath(item.SourcePath);
             if (!TidyGuard.IsSame(Path.GetDirectoryName(path) ?? "", root) || Path.GetFileName(path) != Path.GetFileName(item.SourcePath))
             {
-                return "Filen ligger ikke direkte i mappen, så den er ikke rørt.";
+                return Say("Filen ligger ikke direkte i mappen, så den er ikke rørt.", "The file is not directly in the folder, so it has not been touched.");
             }
 
             if (Directory.Exists(path))
             {
-                return "Det er en mappe og ikke en fil, så den er ikke rørt.";
+                return Say("Det er en mappe og ikke en fil, så den er ikke rørt.", "This is a folder and not a file, so it has not been touched.");
             }
 
             file = new FileInfo(path);
@@ -70,16 +71,18 @@ public sealed partial class TidyService
 
             if (file.LinkTarget is not null)
             {
-                return "Filen er en henvisning til et andet sted, så den er ikke rørt.";
+                return Say("Filen er en henvisning til et andet sted, så den er ikke rørt.", "The file is a link to another place, so it has not been touched.");
             }
 
             if (FolderNames.HasBrokenCharacter(file.Name))
             {
-                return "Der er et tegn i filens navn, som er gået i stykker. Så ville flytningen ikke kunne fortrydes, og derfor er filen blevet liggende.";
+                return Say(
+                    "Der er et tegn i filens navn, som er gået i stykker. Så ville flytningen ikke kunne fortrydes, og derfor er filen blevet liggende.",
+                    "There is a broken character in the name of the file. The move could not have been undone, so the file has stayed where it was.");
             }
 
             return service._suggested.TryGetValue(path, out var then) && (then.Size != file.Length || then.ModifiedUtc != file.LastWriteTimeUtc)
-                ? "Filen er ændret, siden forslaget blev lavet, så den er blevet liggende."
+                ? Say("Filen er ændret, siden forslaget blev lavet, så den er blevet liggende.", "The file has changed since the suggestion was made, so it has stayed where it was.")
                 : null;
         }
 
@@ -87,13 +90,13 @@ public sealed partial class TidyService
         {
             if (!FolderNames.IsUsable(item.TargetFolder))
             {
-                return "Mappenavnet kan ikke bruges, så filen er blevet liggende.";
+                return Say("Mappenavnet kan ikke bruges, så filen er blevet liggende.", "The folder name cannot be used, so the file has stayed where it was.");
             }
 
             var target = Path.Combine(root, item.TargetFolder!);
             if (File.Exists(target))
             {
-                return $"Der ligger en fil, der hedder {item.TargetFolder}, så mappen kan ikke laves.";
+                return Say($"Der ligger en fil, der hedder {item.TargetFolder}, så mappen kan ikke laves.", $"There is a file called {item.TargetFolder}, so the folder cannot be made.");
             }
 
             if (!Directory.Exists(target))
@@ -105,7 +108,9 @@ public sealed partial class TidyService
 
             if (!LooseFiles.IsDirectlyIn(target, _realRoot))
             {
-                return $"Mappen {item.TargetFolder} er en henvisning til et andet sted, så filen er blevet liggende.";
+                return Say(
+                    $"Mappen {item.TargetFolder} er en henvisning til et andet sted, så filen er blevet liggende.",
+                    $"The folder {item.TargetFolder} is a link to another place, so the file has stayed where it was.");
             }
 
             for (var attempt = 1; ; attempt++)
@@ -113,7 +118,9 @@ public sealed partial class TidyService
                 var destination = FolderNames.FreePath(target, file.Name);
                 if (destination.Length > LongestForOtherPrograms && file.FullName.Length <= LongestForOtherPrograms)
                 {
-                    return "Navnet på filen og mapperne bliver for langt til Windows, så filen er blevet liggende. Giv filen et kortere navn først.";
+                    return Say(
+                        "Navnet på filen og mapperne bliver for langt til Windows, så filen er blevet liggende. Giv filen et kortere navn først.",
+                        "The name of the file and its folders becomes too long for Windows, so the file has stayed where it was. Give the file a shorter name first.");
                 }
 
                 journal.Write(Line(JournalFile.Move, file, destination), toDisk: true);
@@ -130,8 +137,10 @@ public sealed partial class TidyService
                     return Failed(
                         file,
                         e,
-                        "Filen kunne ikke flyttes og er blevet liggende.",
-                        $"Filen er der ikke længere, men Windows bekræftede ikke, at den blev flyttet. Kig efter den i {item.TargetFolder}.");
+                        Say("Filen kunne ikke flyttes og er blevet liggende.", "The file could not be moved and has stayed where it was."),
+                        Say(
+                            $"Filen er der ikke længere, men Windows bekræftede ikke, at den blev flyttet. Kig efter den i {item.TargetFolder}.",
+                            $"The file is no longer there, but Windows did not confirm that it was moved. Look for it in {item.TargetFolder}."));
                 }
 
                 journal.TryWrite(new JournalLine(JournalFile.Done, Handled));
@@ -144,12 +153,16 @@ public sealed partial class TidyService
         {
             if (CloudFiles.IsCloudOnly(file.Attributes))
             {
-                return "Filen ligger kun i OneDrive og ville blive slettet uden om papirkurven, så den er blevet liggende.";
+                return Say(
+                    "Filen ligger kun i OneDrive og ville blive slettet uden om papirkurven, så den er blevet liggende.",
+                    "The file is only in OneDrive and would be deleted without passing the Recycle Bin, so it has stayed where it was.");
             }
 
             if (service.Known(item)?.Original is { } original && !IsUnchanged(original))
             {
-                return $"{original.Name} er ændret eller væk, så det her kan være den eneste kopi. Den er blevet liggende.";
+                return Say(
+                    $"{original.Name} er ændret eller væk, så det her kan være den eneste kopi. Den er blevet liggende.",
+                    $"{original.Name} has changed or is gone, so this may be the only copy. It has stayed where it was.");
             }
 
             journal.Write(Line(JournalFile.Recycle, file, null), toDisk: true);
@@ -162,8 +175,10 @@ public sealed partial class TidyService
                 return Failed(
                     file,
                     e,
-                    "Filen kunne ikke lægges i papirkurven og er blevet liggende.",
-                    "Filen er der ikke længere, men Windows bekræftede ikke, at den kom i papirkurven. Kig efter den der.");
+                    Say("Filen kunne ikke lægges i papirkurven og er blevet liggende.", "The file could not be put in the Recycle Bin and has stayed where it was."),
+                    Say(
+                        "Filen er der ikke længere, men Windows bekræftede ikke, at den kom i papirkurven. Kig efter den der.",
+                        "The file is no longer there, but Windows did not confirm that it reached the Recycle Bin. Look for it there."));
             }
 
             journal.TryWrite(new JournalLine(JournalFile.Done, Handled));

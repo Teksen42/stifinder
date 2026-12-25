@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Stifinder.Core.Indexing;
+using Stifinder.Core.Text;
 
 namespace Stifinder.Core.Settings;
 
@@ -43,6 +44,29 @@ public sealed class SettingsStore(AppPaths paths)
             AreLost = true;
             return Defaults() with { AiEnabled = false };
         }
+    }
+
+    /// <summary>Only the language, for a start that is over in a moment. Repairs nothing.</summary>
+    public string SavedLanguage()
+    {
+        foreach (var file in (string[])[paths.SettingsFile, Copy])
+        {
+            try
+            {
+                if (File.Exists(file))
+                {
+                    using var settings = JsonDocument.Parse(File.ReadAllBytes(file));
+                    return settings.RootElement.ValueKind == JsonValueKind.Object
+                        && settings.RootElement.TryGetProperty(nameof(AppSettings.Language), out var language)
+                        && language.ValueKind == JsonValueKind.String ? language.GetString()! : Speech.Danish;
+                }
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return Speech.Danish;
     }
 
     public void Save(AppSettings settings)

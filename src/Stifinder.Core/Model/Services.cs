@@ -99,7 +99,8 @@ public interface IDesktopFiles : IFileOperations
     string Rename(string path, string newName);
 
     /// <summary>Returns the full path. Picks "Ny mappe (2)" and so on when the name is taken.</summary>
-    string CreateFolder(string parent, string name = "Ny mappe");
+    /// <param name="name">Left out, it is what Windows calls a new folder.</param>
+    string CreateFolder(string parent, string? name = null);
 }
 
 public interface IShellActions

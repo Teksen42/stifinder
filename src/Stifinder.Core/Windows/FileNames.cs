@@ -1,6 +1,8 @@
+using static Stifinder.Core.Text.Speech;
+
 namespace Stifinder.Core.Windows;
 
-/// <summary>The rules Windows has for names, with a reason in Danish when a name breaks one.</summary>
+/// <summary>The rules Windows has for names, with a reason when a name breaks one.</summary>
 internal static class FileNames
 {
     private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
@@ -16,25 +18,25 @@ internal static class FileNames
         ArgumentNullException.ThrowIfNull(name);
         if (name.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            throw new IOException("Et navn må ikke indeholde \\ / : * ? \" < > | eller usynlige tegn.");
+            throw new IOException(Say("Et navn må ikke indeholde \\ / : * ? \" < > | eller usynlige tegn.", "A name cannot contain \\ / : * ? \" < > | or invisible characters."));
         }
 
         // Windows drops dots and spaces at the end without a word, and the file would get another name than shown.
         var clean = name.TrimStart().TrimEnd(' ', '.');
         if (clean.Length == 0)
         {
-            throw new IOException("Skriv et navn.");
+            throw new IOException(Say("Skriv et navn.", "Type a name."));
         }
 
         if (clean.Length > 255)
         {
-            throw new IOException("Navnet er for langt. Det må højst fylde 255 tegn.");
+            throw new IOException(Say("Navnet er for langt. Det må højst fylde 255 tegn.", "The name is too long. It can have at most 255 characters."));
         }
 
         // NUL.txt is as reserved as NUL.
         var stem = clean.Split('.')[0].TrimEnd();
         return Reserved.Contains(stem)
-            ? throw new IOException($"\"{stem}\" er et navn, Windows bruger selv. Vælg et andet.")
+            ? throw new IOException(Say($"\"{stem}\" er et navn, Windows bruger selv. Vælg et andet.", $"\"{stem}\" is a name Windows uses itself. Choose another one."))
             : clean;
     }
 }

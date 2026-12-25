@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Stifinder.Core.Model;
 using Stifinder.Core.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Search;
 
@@ -635,11 +636,11 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             {
                 "github" => "GitHub",
                 "onedrive" => "OneDrive",
-                "skrivebordet" or "skrivebord" or "desktop" => "Skrivebord",
-                "dokumenter" or "documents" => "Dokumenter",
-                "billeder" or "pictures" => "Billeder",
-                "musik" or "music" => "Musik",
-                "videoer" or "videos" => "Videoer",
+                "skrivebordet" or "skrivebord" or "desktop" => Say("Skrivebord", "Desktop"),
+                "dokumenter" or "documents" => Say("Dokumenter", "Documents"),
+                "billeder" or "pictures" => Say("Billeder", "Pictures"),
+                "musik" or "music" => Say("Musik", "Music"),
+                "videoer" or "videos" => Say("Videoer", "Videos"),
                 _ => "Downloads",
             };
         }

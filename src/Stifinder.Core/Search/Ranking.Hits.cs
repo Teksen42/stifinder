@@ -1,5 +1,6 @@
 using Stifinder.Core.Model;
 using Stifinder.Core.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Search;
 
@@ -138,23 +139,23 @@ internal sealed partial class Ranking
         var parts = new List<string>();
         if (name)
         {
-            parts.Add(mistake ? "Navnet ligner" : partly ? "Navnet passer delvist" : "Navnet passer");
+            parts.Add(mistake ? Say("Navnet ligner", "The name is close") : partly ? Say("Navnet passer delvist", "The name fits in part") : Say("Navnet passer", "The name fits"));
         }
 
         if (text)
         {
-            parts.Add(_names.Entries[hit.Entry].IsFolder ? (parts.Count == 0 ? "Filerne i mappen passer" : "filerne i mappen passer")
-                : parts.Count == 0 ? "Står inde i filen" : "resten står inde i filen");
+            parts.Add(_names.Entries[hit.Entry].IsFolder ? (parts.Count == 0 ? Say("Filerne i mappen passer", "The files in the folder fit") : Say("filerne i mappen passer", "the files in the folder fit"))
+                : parts.Count == 0 ? Say("Står inde i filen", "It is inside the file") : Say("resten står inde i filen", "the rest is inside the file"));
         }
 
         if (folder is not null && parts.Count < 2)
         {
-            parts.Add((parts.Count == 0 ? "Ligger i mappen " : "ligger i mappen ") + folder);
+            parts.Add((parts.Count == 0 ? Say("Ligger i mappen ", "In the folder ") : Say("ligger i mappen ", "in the folder ")) + folder);
         }
 
-        var reason = parts.Count == 0 ? "Datoen passer" : string.Join(", ", parts);
-        return hit.Relaxed ? reason + ", men ikke det andet, du bad om"
-            : missed.Count > 0 ? $"{reason}, men ikke {string.Join(" og ", missed)}"
+        var reason = parts.Count == 0 ? Say("Datoen passer", "The date fits") : string.Join(", ", parts);
+        return hit.Relaxed ? reason + Say(", men ikke det andet, du bad om", ", but not the rest of what you asked for")
+            : missed.Count > 0 ? Say($"{reason}, men ikke {string.Join(" og ", missed)}", $"{reason}, but not {string.Join(" and ", missed)}")
             : reason;
     }
 
@@ -174,26 +175,25 @@ internal sealed partial class Ranking
         var entry = _names.Entries[i];
         if (_query.Sort is SortOrder.Largest or SortOrder.Smallest || _query.MinSize is not null || _query.MaxSize is not null)
         {
-            return entry.IsFolder && IsEmptyFolder(entry) ? "Mappen er tom" : "Fylder " + Size(SizeOf(entry));
+            return entry.IsFolder && IsEmptyFolder(entry) ? Say("Mappen er tom", "The folder is empty") : Say("Fylder ", "Takes up ") + Size(SizeOf(entry));
         }
 
         if (_query.FromUtc is not null || _query.ToUtc is not null || _query.Sort != SortOrder.Relevance)
         {
-            return "Datoen passer";
+            return Say("Datoen passer", "The date fits");
         }
 
-        return _allowedFolders is not null ? "Ligger i mappen " + _query.FolderHint : FileKinds.DanishName(entry.Kind);
+        return _allowedFolders is not null ? Say("Ligger i mappen ", "In the folder ") + _query.FolderHint : FileKinds.NameOf(entry.Kind);
     }
 
     private static string Size(long bytes)
     {
-        var danish = System.Globalization.CultureInfo.GetCultureInfo("da-DK");
         return bytes switch
         {
-            >= 1L << 30 => string.Create(danish, $"{bytes / (double)(1L << 30):0.#} GB"),
-            >= 1L << 20 => string.Create(danish, $"{bytes / (double)(1L << 20):0.#} MB"),
-            >= 1L << 10 => string.Create(danish, $"{bytes / (double)(1L << 10):0} KB"),
-            _ => $"{bytes} byte",
+            >= 1L << 30 => string.Create(Culture, $"{bytes / (double)(1L << 30):0.#} GB"),
+            >= 1L << 20 => string.Create(Culture, $"{bytes / (double)(1L << 20):0.#} MB"),
+            >= 1L << 10 => string.Create(Culture, $"{bytes / (double)(1L << 10):0} KB"),
+            _ => $"{bytes} {Say("byte", bytes == 1 ? "byte" : "bytes")}",
         };
     }
 }

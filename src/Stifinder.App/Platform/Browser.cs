@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Platform;
 
@@ -13,7 +14,7 @@ internal static class Browser
     {
         if (!CanOpen(address))
         {
-            throw new InvalidOperationException("Stifinder åbner kun links til hjemmesider.");
+            throw new InvalidOperationException(Say("Stifinder åbner kun links til hjemmesider.", "Stifinder only opens links to websites."));
         }
 
         try
@@ -22,7 +23,7 @@ internal static class Browser
         }
         catch (Win32Exception e)
         {
-            throw new IOException("Browseren kunne ikke åbnes. Prøv igen om lidt.", e);
+            throw new IOException(Say("Browseren kunne ikke åbnes. Prøv igen om lidt.", "The browser could not be opened. Try again in a moment."), e);
         }
     }
 }

@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 using Stifinder.App.ViewModels;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Views;
 
@@ -34,7 +35,7 @@ internal sealed partial class SettingsView : UserControl
 
     private async void OnAddFolder(object sender, RoutedEventArgs e)
     {
-        if (Ask("Vælg en mappe, der skal kunne søges i") is { } folder)
+        if (Ask(Say("Vælg en mappe, der skal kunne søges i", "Choose a folder to search in")) is { } folder)
         {
             await Settings.AddFolderAsync(folder);
         }
@@ -42,7 +43,7 @@ internal sealed partial class SettingsView : UserControl
 
     private async void OnExcludeFolder(object sender, RoutedEventArgs e)
     {
-        if (Ask("Vælg en mappe, der skal holdes ude") is { } folder)
+        if (Ask(Say("Vælg en mappe, der skal holdes ude", "Choose a folder to leave out")) is { } folder)
         {
             await Settings.ExcludeFolderAsync(folder);
         }

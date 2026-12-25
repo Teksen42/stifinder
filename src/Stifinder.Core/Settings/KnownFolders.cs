@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Settings;
 
@@ -23,10 +24,10 @@ public static partial class KnownFolders
     {
         var folders = new List<KnownFolder>
         {
-            new("Skrivebord", Desktop),
-            new("Overførsler", Downloads),
-            new("Dokumenter", Documents),
-            new("Billeder", Pictures),
+            new(Say("Skrivebord", "Desktop"), Desktop),
+            new(Say("Overførsler", "Downloads"), Downloads),
+            new(Say("Dokumenter", "Documents"), Documents),
+            new(Say("Billeder", "Pictures"), Pictures),
         };
         var oneDrive = Environment.GetEnvironmentVariable("OneDrive");
         if (!string.IsNullOrEmpty(oneDrive))

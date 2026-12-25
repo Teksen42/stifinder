@@ -1,12 +1,13 @@
 <UserControl x:Class="Stifinder.App.Views.InterruptedNotes" x:ClassModifier="internal"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Stifinder.Preview.Text;assembly=Stifinder.Preview"
              xmlns:c="clr-namespace:Stifinder.App.Controls"
              xmlns:t="clr-namespace:Stifinder.App.Theme"
              xmlns:vm="clr-namespace:Stifinder.App.ViewModels"
              Focusable="False">
     <!-- A tidy-up that was stopped in the middle. The same line on the front page and on the tidy-up page. -->
-    <ItemsControl ItemsSource="{Binding Interrupted}" Focusable="False" AutomationProperties.Name="Afbrudte oprydninger">
+    <ItemsControl ItemsSource="{Binding Interrupted}" Focusable="False" AutomationProperties.Name="{s:Say 'Afbrudte oprydninger', 'Interrupted tidy-ups'}">
         <ItemsControl.ItemTemplate>
             <DataTemplate DataType="{x:Type vm:InterruptedTidyViewModel}">
                 <c:GlassCard Corner="14" Padding="16,10,8,12" Margin="0,0,0,8" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}" t:Enter.IsOn="True">
@@ -14,13 +15,13 @@
                         <TextBlock Style="{StaticResource Glyph}" FontSize="14" Text="&#xE946;" VerticalAlignment="Top" Margin="0,8,0,0" />
                         <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="32" Height="32" FontSize="10" Content="&#xE711;" VerticalAlignment="Top" Margin="8,0,0,0"
                                 Command="{Binding DataContext.CloseNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}"
-                                AutomationProperties.Name="Vis ikke igen" ToolTip="Vis ikke igen" />
+                                AutomationProperties.Name="{s:Say 'Vis ikke igen', 'Do not show again'}" ToolTip="{s:Say 'Vis ikke igen', 'Do not show again'}" />
                         <WrapPanel Margin="12,0,0,0">
                             <TextBlock Style="{StaticResource Soft}" Text="{Binding Text}" TextWrapping="Wrap" TextTrimming="None" MaxWidth="700" VerticalAlignment="Center" Margin="0,5,16,5" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding Text}" />
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Button Style="{StaticResource GlassButton}" Content="Vis mappen" Margin="0,0,8,0"
+                                <Button Style="{StaticResource GlassButton}" Content="{s:Say 'Vis mappen', 'Show the folder'}" Margin="0,0,8,0"
                                         Command="{Binding DataContext.ShowInterruptedFolderCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
-                                <Button Style="{StaticResource GlassButton}" Content="Fortryd"
+                                <Button Style="{StaticResource GlassButton}" Content="{s:Say 'Fortryd', 'Undo'}"
                                         Command="{Binding DataContext.UndoInterruptedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" CommandParameter="{Binding}" />
                             </StackPanel>
                         </WrapPanel>

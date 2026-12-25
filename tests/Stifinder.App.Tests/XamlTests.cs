@@ -31,12 +31,60 @@ public sealed partial class XamlTests
 
     [Fact]
     public void Texts_are_calm_and_say_the_same_word_for_the_same_thing() => Assert.All(
-        Elements().SelectMany(it => it.Element.Attributes().Where(a => Shown.Contains(a.Name.LocalName) && !a.Value.StartsWith("{Binding", StringComparison.Ordinal)).Select(a => (it.File, a.Value))),
+        Texts(),
         text =>
         {
-            Assert.DoesNotContain("!", text.Value, StringComparison.Ordinal);
-            Assert.DoesNotMatch(NotOurWords(), text.Value);
+            Assert.DoesNotContain("!", text.Danish + text.English, StringComparison.Ordinal);
+            Assert.DoesNotMatch(NotOurWords(), text.Danish);
         });
+
+    [Fact]
+    public void Every_text_is_there_in_both_languages()
+    {
+        Assert.All(Texts(), text =>
+        {
+            Assert.DoesNotMatch("[æøåÆØÅ]", text.English);
+            Assert.True(text.English.Length > 0 && text.Danish.Length > 0, text.File);
+            Assert.Equal(text.Danish.Contains("{0}", StringComparison.Ordinal), text.English.Contains("{0}", StringComparison.Ordinal));
+        });
+
+        // What is left are icons, keys and names, which are the same in both.
+        Assert.All(
+            Elements().SelectMany(it => it.Element.Attributes().Where(a => Shown.Contains(a.Name.LocalName) || a.Name.LocalName == "Value").Select(a => (it.File, a.Value))),
+            it => Assert.True(!LooksLikeText().IsMatch(it.Value) || Same.Contains(it.Value), $"{it.File}: {it.Value}"));
+        Assert.All(
+            Elements().SelectMany(it => it.Element.Attributes().Where(a => Shown.Contains(a.Name.LocalName) && a.Value.Any(char.IsAsciiLetter)).Select(a => (it.File, a.Value))),
+            it => Assert.True(it.Value.StartsWith('{') || Same.Contains(it.Value), $"{it.File}: {it.Value}"));
+    }
+
+    [Theory]
+    [InlineData("{s:Say 'Vis i mappe', 'Show in folder'}", "Vis i mappe", "Show in folder")]
+    [InlineData("{Binding Name, StringFormat={s:Say 'Ryd op i {0}', 'Tidy up {0}'}}", "Ryd op i {0}", "Tidy up {0}")]
+    [InlineData(@"{s:Say 'Windows\' egen', 'Windows\' own'}", "Windows' egen", "Windows' own")]
+    public void The_two_texts_can_be_read_out_of_the_file(string value, string danish, string english) =>
+        Assert.Equal([(danish, english)], Said(value));
+
+    /// <summary>The same in Danish and English.</summary>
+    private static readonly string[] Same = ["Stifinder", "Claude", "Enter", "Type", "Ctrl+X", "Ctrl+C", "Ctrl+V", "Ctrl+A"];
+
+    /// <summary>A Danish letter, a space between words, or a word with a capital that is not the name of a setting in WPF.</summary>
+    [GeneratedRegex(@"^(?!\{)(.*[æøåÆØÅ].*|\p{L}+( \p{L}+)+.*)$|^\{Binding .*StringFormat='")]
+    private static partial Regex LooksLikeText();
+
+    [GeneratedRegex(@"\{s:Say '((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)'\}")]
+    private static partial Regex SayInXaml();
+
+    private static List<(string Danish, string English)> Said(string value) =>
+        [.. SayInXaml().Matches(value).Select(match => (Plain(match.Groups[1].Value), Plain(match.Groups[2].Value)))];
+
+    private static string Plain(string text) => text.Replace(@"\'", "'", StringComparison.Ordinal);
+
+    private static List<(string File, string Danish, string English)> Texts()
+    {
+        var texts = Elements().SelectMany(it => it.Element.Attributes().SelectMany(a => Said(a.Value)).Select(text => (it.File, text.Danish, text.English))).ToList();
+        Assert.True(texts.Count > 100);
+        return texts;
+    }
 
     [GeneratedRegex(@"\b(indeks\w*|højreklik(s|ke)menu\w*|skraldespand\w*|downloads|settings|preview|API-nøgle|editor(en)?|cancel|copy|paste)\b", RegexOptions.IgnoreCase)]
     private static partial Regex NotOurWords();

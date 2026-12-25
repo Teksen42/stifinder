@@ -4,6 +4,7 @@ using Stifinder.App.Navigation;
 using Stifinder.App.Platform;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -28,30 +29,38 @@ internal sealed class ItemActions(
     public Task OpenFileAsync(string path)
     {
         host.LetGoOfFiles();
-        return TryAsync("Filen kunne ikke åbnes. Prøv igen om lidt.", () => shell.Open(path));
+        return TryAsync(Say("Filen kunne ikke åbnes. Prøv igen om lidt.", "The file could not be opened. Try again in a moment."), () => shell.Open(path));
     }
 
-    public Task OpenLinkAsync(Uri address) => TryAsync("Linket kunne ikke åbnes. Prøv igen om lidt.", () => browse(address));
+    public Task OpenLinkAsync(Uri address) => TryAsync(Say("Linket kunne ikke åbnes. Prøv igen om lidt.", "The link could not be opened. Try again in a moment."), () => browse(address));
 
-    public Task OpenInEditorAsync(string editorId, string path) => TryAsync("Programmet kunne ikke åbnes. Prøv igen om lidt.", () => editors.Open(editorId, path));
+    public Task OpenInEditorAsync(string editorId, string path) => TryAsync(Say(
+        "Programmet kunne ikke åbnes. Prøv igen om lidt.",
+        "The program could not be opened. Try again in a moment."), () => editors.Open(editorId, path));
 
-    public Task OpenWithAsync(string path) => TryAsync("Listen over programmer kunne ikke vises. Prøv igen om lidt.", () => shell.OpenWith(path));
+    public Task OpenWithAsync(string path) => TryAsync(Say(
+        "Listen over programmer kunne ikke vises. Prøv igen om lidt.",
+        "The list of programs could not be shown. Try again in a moment."), () => shell.OpenWith(path));
 
-    public Task ShowInExplorerAsync(string path) => TryAsync("Windows' Stifinder kunne ikke åbnes. Prøv igen om lidt.", () => shell.ShowInExplorer(path));
+    public Task ShowInExplorerAsync(string path) => TryAsync(Say(
+        "Windows' Stifinder kunne ikke åbnes. Prøv igen om lidt.",
+        "File Explorer could not be opened. Try again in a moment."), () => shell.ShowInExplorer(path));
 
-    public Task OpenTerminalAsync(string folder) => TryAsync("Terminalen kunne ikke åbnes. Prøv igen om lidt.", () => shell.OpenTerminal(folder));
+    public Task OpenTerminalAsync(string folder) => TryAsync(Say(
+        "Terminalen kunne ikke åbnes. Prøv igen om lidt.",
+        "The terminal could not be opened. Try again in a moment."), () => shell.OpenTerminal(folder));
 
     public Task ShowPropertiesAsync(string path)
     {
         var owner = host.Handle;
-        return TryAsync("Egenskaberne kunne ikke vises. Prøv igen om lidt.", () => shell.ShowProperties(path, owner));
+        return TryAsync(Say("Egenskaberne kunne ikke vises. Prøv igen om lidt.", "The properties could not be shown. Try again in a moment."), () => shell.ShowProperties(path, owner));
     }
 
     public void CopyPaths(IReadOnlyList<string> paths)
     {
-        if (Try("Stien blev ikke kopieret. Prøv igen om lidt.", () => clipboard.SetText(string.Join(Environment.NewLine, paths))))
+        if (Try(Say("Stien blev ikke kopieret. Prøv igen om lidt.", "The path was not copied. Try again in a moment."), () => clipboard.SetText(string.Join(Environment.NewLine, paths))))
         {
-            host.Tell(paths.Count == 1 ? "Stien er kopieret" : $"{Danish.Number(paths.Count)} stier er kopieret");
+            host.Tell(paths.Count == 1 ? Say("Stien er kopieret", "The path is copied") : Say($"{OnScreen.Number(paths.Count)} stier er kopieret", $"{OnScreen.Number(paths.Count)} paths are copied"));
         }
     }
 
@@ -79,7 +88,7 @@ internal sealed class ItemActions(
     public async Task<bool> PasteAsync(string folder)
     {
         ClipboardFiles? content = null;
-        Try("Der blev ikke sat noget ind. Prøv igen om lidt.", () => content = clipboard.Get());
+        Try(Say("Der blev ikke sat noget ind. Prøv igen om lidt.", "Nothing was pasted. Try again in a moment."), () => content = clipboard.Get());
         if (content is null || content.Paths.Count == 0)
         {
             return false;
@@ -92,7 +101,9 @@ internal sealed class ItemActions(
 
         if (content.IsCut)
         {
-            Try("Filerne er flyttet. Windows husker dem stadig som klippet, så sæt dem ikke ind igen.", clipboard.Clear);
+            Try(Say(
+                "Filerne er flyttet. Windows husker dem stadig som klippet, så sæt dem ikke ind igen.",
+                "The files are moved. Windows still remembers them as cut, so do not paste them again."), clipboard.Clear);
             SetCut([]);
         }
 
@@ -111,7 +122,7 @@ internal sealed class ItemActions(
 
         if (usable.Any(path => IsInside(folder, path)))
         {
-            host.Tell("En mappe kan ikke lægges ind i sig selv.");
+            host.Tell(Say("En mappe kan ikke lægges ind i sig selv.", "A folder cannot be put into itself."));
             return Task.FromResult(false);
         }
 
@@ -120,7 +131,11 @@ internal sealed class ItemActions(
             host.LetGoOfFiles();
         }
 
-        return TryAsync(move ? "Ikke alt blev flyttet. Kig i begge mapper, og prøv igen." : "Ikke alt blev kopieret. De filer, du kopierede fra, er ikke rørt.", () =>
+        return TryAsync(move ? Say(
+            "Ikke alt blev flyttet. Kig i begge mapper, og prøv igen.",
+            "Not everything was moved. Look in both folders and try again.") : Say(
+            "Ikke alt blev kopieret. De filer, du kopierede fra, er ikke rørt.",
+            "Not everything was copied. The files you copied from have not been touched."), () =>
         {
             if (move)
             {
@@ -137,21 +152,23 @@ internal sealed class ItemActions(
     {
         var owner = host.Handle;
         host.LetGoOfFiles();
-        return TryAsync("Ikke alt kom i papirkurven. Kig i mappen, og prøv igen.", () => files.RecycleAll(paths, owner));
+        return TryAsync(Say(
+            "Ikke alt kom i papirkurven. Kig i mappen, og prøv igen.",
+            "Not everything reached the Recycle Bin. Look in the folder and try again."), () => files.RecycleAll(paths, owner));
     }
 
     public async Task<string?> RenameAsync(string path, string newName)
     {
         string? renamed = null;
         host.LetGoOfFiles();
-        await TryAsync("Navnet blev ikke ændret. Prøv igen om lidt.", () => renamed = files.Rename(path, newName));
+        await TryAsync(Say("Navnet blev ikke ændret. Prøv igen om lidt.", "The name was not changed. Try again in a moment."), () => renamed = files.Rename(path, newName));
         return renamed;
     }
 
     public async Task<string?> CreateFolderAsync(string parent)
     {
         string? created = null;
-        await TryAsync("Mappen kunne ikke laves her. Prøv igen om lidt.", () => created = files.CreateFolder(parent));
+        await TryAsync(Say("Mappen kunne ikke laves her. Prøv igen om lidt.", "The folder could not be made here. Try again in a moment."), () => created = files.CreateFolder(parent));
         return created;
     }
 
@@ -159,7 +176,11 @@ internal sealed class ItemActions(
 
     private void ToClipboard(IReadOnlyList<string> paths, bool cut)
     {
-        if (paths.Count > 0 && Try(cut ? "Filerne blev ikke klippet. De er ikke rørt. Prøv igen om lidt." : "Filerne blev ikke kopieret. Prøv igen om lidt.", () => clipboard.Set(paths, cut)))
+        if (paths.Count > 0 && Try(cut ? Say(
+            "Filerne blev ikke klippet. De er ikke rørt. Prøv igen om lidt.",
+            "The files were not cut. They have not been touched. Try again in a moment.") : Say(
+            "Filerne blev ikke kopieret. Prøv igen om lidt.",
+            "The files were not copied. Try again in a moment."), () => clipboard.Set(paths, cut)))
         {
             SetCut(cut ? paths : []);
         }

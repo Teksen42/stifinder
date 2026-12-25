@@ -64,7 +64,7 @@ public sealed class FileIndexer : IIndexControl
     {
     }
 
-    private FileIndexer(AppPaths paths, Func<AppSettings> settings, IndexerOptions options, ReadingHost? readingHost)
+    internal FileIndexer(AppPaths paths, Func<AppSettings> settings, IndexerOptions options, ReadingHost? readingHost)
         : this(paths, settings, readingHost is null ? options : options with { ReadText = readingHost.ReadText, ReadPicture = readingHost.ReadPicture })
     {
         _readingHost = readingHost;

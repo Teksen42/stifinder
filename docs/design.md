@@ -4,7 +4,9 @@ A file explorer for Windows with search in plain Danish. "find min kontrakt fra 
 even when the file is called something else. One right-click opens a folder in VS Code, IntelliJ or Claude Code, and a messy
 folder can be tidied up with a plan the user approves and can undo.
 
-The user is Danish, so everything on screen is Danish. Code, comments and this document are English.
+The user is Danish, so the program starts in Danish. English can be chosen under Settings. The two texts stand side by side
+in the code, `Say("Åbn", "Open")`, and a test fails when one is missing. The log, the installer and the command line are only in
+Danish. Code, comments and this document are English.
 
 ## Rules that are never bent
 

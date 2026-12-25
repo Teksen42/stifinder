@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Stifinder.Core.Model;
 using Stifinder.Core.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Tidy;
 
@@ -56,7 +57,7 @@ internal static partial class TidyRules
             }
             else
             {
-                placed.Add(new Placement(file, topic, $"Navnet nævner {topic}"));
+                placed.Add(new Placement(file, topic, Say($"Navnet nævner {topic}", $"The name mentions {topic}")));
             }
         }
 
@@ -66,7 +67,7 @@ internal static partial class TidyRules
             foreach (var (folder, members) in NewTopics(left, words, total, rootName))
             {
                 var name = FolderNames.FindExisting(folder, existing) ?? folder;
-                placed.AddRange(members.Select(file => new Placement(file, name, $"Navnet nævner {folder}")));
+                placed.AddRange(members.Select(file => new Placement(file, name, Say($"Navnet nævner {folder}", $"The name mentions {folder}"))));
                 left.RemoveAll(members.Contains);
             }
         }
@@ -81,7 +82,7 @@ internal static partial class TidyRules
             var folder = FolderNames.FindExisting(group.Key, existing);
             if (folder is not null || (canMakeFolders && group.Count() > 1))
             {
-                placed.AddRange(group.Select(file => new Placement(file, folder ?? group.Key, IsScreenshot(file) ? "Skærmbillede" : FileKinds.DanishName(file.Kind))));
+                placed.AddRange(group.Select(file => new Placement(file, folder ?? group.Key, IsScreenshot(file) ? Say("Skærmbillede", "Screenshot") : FileKinds.NameOf(file.Kind))));
             }
         }
 
@@ -96,20 +97,21 @@ internal static partial class TidyRules
     /// <summary>For .exe files, which can just as well be the program itself.</summary>
     public static bool IsInstallerName(string name) => InstallerName().IsMatch(name);
 
+    /// <summary>Only to compare with, and <see cref="FolderNames.MeansTheSame"/> knows the English names too.</summary>
     private static readonly string[] Categories =
-        ["Skærmbilleder", "Billeder", "Dokumenter", "Regneark", "Præsentationer", "Videoer", "Lyd", "Zip-filer", "Programmer", "Kode"];
+        [Say("Skærmbilleder", "Screenshots"), Say("Billeder", "Pictures"), Say("Dokumenter", "Documents"), Say("Regneark", "Spreadsheets"), Say("Præsentationer", "Presentations"), Say("Videoer", "Videos"), Say("Lyd", "Audio"), Say("Zip-filer", "Zip files"), Say("Programmer", "Programs"), Say("Kode", "Code")];
 
     private static string? Category(LooseFile file) => file.Kind switch
     {
-        FileKind.Image => IsScreenshot(file) ? "Skærmbilleder" : "Billeder",
-        FileKind.Pdf or FileKind.Document or FileKind.Text => "Dokumenter",
-        FileKind.Spreadsheet => "Regneark",
-        FileKind.Presentation => "Præsentationer",
-        FileKind.Video => "Videoer",
-        FileKind.Audio => "Lyd",
-        FileKind.Archive => "Zip-filer",
-        FileKind.Installer => "Programmer",
-        FileKind.Code => "Kode",
+        FileKind.Image => IsScreenshot(file) ? Say("Skærmbilleder", "Screenshots") : Say("Billeder", "Pictures"),
+        FileKind.Pdf or FileKind.Document or FileKind.Text => Say("Dokumenter", "Documents"),
+        FileKind.Spreadsheet => Say("Regneark", "Spreadsheets"),
+        FileKind.Presentation => Say("Præsentationer", "Presentations"),
+        FileKind.Video => Say("Videoer", "Videos"),
+        FileKind.Audio => Say("Lyd", "Audio"),
+        FileKind.Archive => Say("Zip-filer", "Zip files"),
+        FileKind.Installer => Say("Programmer", "Programs"),
+        FileKind.Code => Say("Kode", "Code"),
         _ => null,
     };
 

@@ -1,4 +1,5 @@
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Windows;
 
@@ -35,7 +36,7 @@ public sealed class DesktopFiles : IDesktopFiles
         var isFolder = Directory.Exists(from);
         if (isFolder && IsBelow(to, from))
         {
-            throw IntoItself(from, "flyttes");
+            throw IntoItself(from, Say("flyttes", "moved"));
         }
 
         if (Path.GetDirectoryName(to) is { } parent && !Directory.Exists(parent))
@@ -47,7 +48,9 @@ public sealed class DesktopFiles : IDesktopFiles
         var sameDrive = string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase);
         if (!sameDrive && (isFolder || CloudFiles.IsCloudOnly(File.GetAttributes(from))))
         {
-            throw new IOException($"\"{Path.GetFileName(from)}\" kan ikke flyttes til et andet drev på den måde. Kopiér den i stedet.");
+            throw new IOException(Say(
+                $"\"{Path.GetFileName(from)}\" kan ikke flyttes til et andet drev på den måde. Kopiér den i stedet.",
+                $"\"{Path.GetFileName(from)}\" cannot be moved to another drive that way. Copy it instead."));
         }
 
         ChangePath(from, to, isFolder);
@@ -62,7 +65,7 @@ public sealed class DesktopFiles : IDesktopFiles
 
     public void CopyInto(IReadOnlyList<string> paths, string targetFolder, IntPtr owner)
     {
-        var (target, items) = Prepare(paths, targetFolder, "kopieres");
+        var (target, items) = Prepare(paths, targetFolder, Say("kopieres", "copied"));
         var here = items.Where(path => IsIn(path, target)).ToList();
         if (here.Count > 0)
         {
@@ -78,7 +81,7 @@ public sealed class DesktopFiles : IDesktopFiles
 
     public void MoveInto(IReadOnlyList<string> paths, string targetFolder, IntPtr owner)
     {
-        var (target, items) = Prepare(paths, targetFolder, "flyttes");
+        var (target, items) = Prepare(paths, targetFolder, Say("flyttes", "moved"));
         var elsewhere = items.Where(path => !IsIn(path, target)).ToList();
         if (elsewhere.Count > 0)
         {
@@ -105,7 +108,7 @@ public sealed class DesktopFiles : IDesktopFiles
     public string Rename(string path, string newName)
     {
         var from = Existing(path);
-        var parent = Path.GetDirectoryName(from) ?? throw new IOException("Et drev kan ikke omdøbes her.");
+        var parent = Path.GetDirectoryName(from) ?? throw new IOException(Say("Et drev kan ikke omdøbes her.", "A drive cannot be renamed here."));
         var to = Path.Combine(parent, FileNames.Check(newName));
         if (!from.Equals(to, StringComparison.Ordinal))
         {
@@ -115,7 +118,7 @@ public sealed class DesktopFiles : IDesktopFiles
         return to;
     }
 
-    public string CreateFolder(string parent, string name = "Ny mappe")
+    public string CreateFolder(string parent, string? name = null)
     {
         var folder = Clean(parent);
         if (!Directory.Exists(folder))
@@ -123,7 +126,7 @@ public sealed class DesktopFiles : IDesktopFiles
             throw FileErrors.MissingFolder(folder);
         }
 
-        var clean = FileNames.Check(name);
+        var clean = FileNames.Check(name ?? Say("Ny mappe", "New folder"));
         var path = Path.Combine(folder, clean);
         for (var number = 2; Path.Exists(path); number++)
         {
@@ -204,8 +207,10 @@ public sealed class DesktopFiles : IDesktopFiles
             }
 
             throw new IOException(isThere
-                ? $"\"{name}\" kunne ikke lægges i papirkurven, så den er ikke rørt."
-                : $"\"{name}\" er væk, men Windows bekræftede ikke, at den ligger i papirkurven. Kig efter den der.");
+                ? Say($"\"{name}\" kunne ikke lægges i papirkurven, så den er ikke rørt.", $"\"{name}\" could not be put in the Recycle Bin, so it has not been touched.")
+                : Say(
+                    $"\"{name}\" er væk, men Windows bekræftede ikke, at den ligger i papirkurven. Kig efter den der.",
+                    $"\"{name}\" is gone, but Windows did not confirm that it is in the Recycle Bin. Look for it there."));
         }
     }
 
@@ -225,7 +230,9 @@ public sealed class DesktopFiles : IDesktopFiles
         {
             if (name.Length > 0 && name is not ("." or "..") && name[^1] is '.' or ' ')
             {
-                throw new IOException($"Windows kan ikke arbejde med navnet \"{name}\", fordi det slutter med et punktum eller et mellemrum. Intet er rørt.");
+                throw new IOException(Say(
+                    $"Windows kan ikke arbejde med navnet \"{name}\", fordi det slutter med et punktum eller et mellemrum. Intet er rørt.",
+                    $"Windows cannot work with the name \"{name}\" because it ends with a dot or a space. Nothing has been touched."));
             }
         }
 
@@ -239,5 +246,5 @@ public sealed class DesktopFiles : IDesktopFiles
         path.StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 
     private static IOException IntoItself(string folder, string verb) =>
-        new($"Mappen \"{Path.GetFileName(folder)}\" kan ikke {verb} ind i sig selv.");
+        new(Say($"Mappen \"{Path.GetFileName(folder)}\" kan ikke {verb} ind i sig selv.", $"The folder \"{Path.GetFileName(folder)}\" cannot be {verb} into itself."));
 }

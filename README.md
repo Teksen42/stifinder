@@ -21,6 +21,8 @@ The pictures come from the built-in demo. The files, the company and Claude's an
 - **Opens projects** in VS Code, IntelliJ or Claude Code (the app or the terminal), from the program and from Windows'
   own right-click menu.
 - **Forgives a wrong path.** Paste a path with a mistake in it, and it shows the files and folders that look most like it.
+- **Speaks Danish or English.** It starts in Danish, and you can switch under Settings. The search understands both, but it
+  is tuned and measured on Danish questions.
 - **Asks Claude, if you want it to.** Claude gets the question and file names, and excerpts only if you switch that on.
   Everything else works without it.
 
@@ -68,7 +70,8 @@ without administrator rights, and `Afinstaller.cmd` removes it again.
 
 Honest list, so nobody is surprised:
 
-- Claude with real people's questions and files. It is measured on invented ones, and the tidy-up only against a stand-in.
+- Claude with real people's questions and files. The search is measured on invented ones, and the tidy-up has only seen one
+  small invented folder.
 - The installer on more than one computer.
 - Files that OneDrive keeps only in the cloud, beyond leaving them alone.
 

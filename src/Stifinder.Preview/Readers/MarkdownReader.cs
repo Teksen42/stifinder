@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Text;
 using Stifinder.Preview.Content;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Readers;
 
@@ -448,7 +449,7 @@ internal static class MarkdownReader
             target = titleStart > 0 ? target[..titleStart] : target;
             if (from != bracket)
             {
-                Inner(label.Length == 0 ? "[billede]" : $"[billede: {label}]", style | SpanStyle.Italic, link);
+                Inner(label.Length == 0 ? "[billede]" : Say($"[billede: {label}]", $"[picture: {label}]"), style | SpanStyle.Italic, link);
             }
             else
             {

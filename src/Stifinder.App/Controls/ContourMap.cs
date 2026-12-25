@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using Stifinder.App.Theme;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Controls;
 
@@ -169,7 +170,7 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
         plain.PushOpacityMask(Fade);
         plain.DrawGeometry(Label, null, mark);
         plain.DrawText(
-            new FormattedText("170,86 m", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Cascadia Mono"), 11, Label, VisualTreeHelper.GetDpi(this).PixelsPerDip),
+            new FormattedText(Say("170,86 m", "170.86 m"), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Cascadia Mono"), 11, Label, VisualTreeHelper.GetDpi(this).PixelsPerDip),
             new Point(summit.X + 10, summit.Y - 8));
         plain.Pop();
 

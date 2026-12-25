@@ -26,6 +26,7 @@
 
   <ItemGroup>
     <Compile Include="..\Stifinder.Core.Tests\TempFolder.cs" Link="TempFolder.cs" />
+    <Compile Include="..\Stifinder.Core.Tests\InEnglish.cs" Link="InEnglish.cs" />
   </ItemGroup>
 
   <ItemGroup>

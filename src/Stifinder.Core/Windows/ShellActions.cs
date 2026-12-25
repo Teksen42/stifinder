@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Windows;
 
@@ -62,7 +63,7 @@ public sealed class ShellActions : IShellActions
         }
         catch (Win32Exception e)
         {
-            throw new IOException($"\"{Path.GetFileName(full)}\" kunne ikke åbnes. Prøv igen om lidt.", e);
+            throw new IOException(Say($"\"{Path.GetFileName(full)}\" kunne ikke åbnes. Prøv igen om lidt.", $"\"{Path.GetFileName(full)}\" could not be opened. Try again in a moment."), e);
         }
     }
 
@@ -83,7 +84,7 @@ public sealed class ShellActions : IShellActions
             info.Arguments = $"/select,\"{full}\"";
         }
 
-        Start(info, "Windows' Stifinder");
+        Start(info, Say("Windows' Stifinder", "File Explorer"));
     }
 
     public void OpenTerminal(string folder)
@@ -121,7 +122,7 @@ public sealed class ShellActions : IShellActions
         }
         catch (Win32Exception e)
         {
-            throw new IOException($"{name} kunne ikke startes. Prøv igen om lidt.", e);
+            throw new IOException(Say($"{name} kunne ikke startes. Prøv igen om lidt.", $"{name} could not be started. Try again in a moment."), e);
         }
     }
 
@@ -153,7 +154,7 @@ internal sealed partial class ShellDialogs : IShellDialogs
         const uint isFilePath = 0x2;
         if (!SHObjectProperties(owner, isFilePath, path, null))
         {
-            throw new IOException($"Egenskaber for \"{Path.GetFileName(path)}\" kunne ikke vises.");
+            throw new IOException(Say($"Egenskaber for \"{Path.GetFileName(path)}\" kunne ikke vises.", $"The properties of \"{Path.GetFileName(path)}\" could not be shown."));
         }
     }
 
@@ -162,9 +163,11 @@ internal sealed partial class ShellDialogs : IShellDialogs
         const uint yesNo = 0x4, warning = 0x30, noIsDefault = 0x100, inFront = 0x10000, aboveTheRest = 0x2000;
         const int yes = 6;
         var text =
-            $"\"{name}\" ser ud som et dokument, men er et program eller en genvej.\n\n" +
-            "Sådan et navn bliver brugt til at få folk til at køre et program uden at opdage det. " +
-            "Er du ikke sikker på, hvor filen kommer fra, så svar nej.\n\nVil du køre den alligevel?";
+            Say($"\"{name}\" ser ud som et dokument, men er et program eller en genvej.\n\n", $"\"{name}\" looks like a document, but is a program or a shortcut.\n\n") +
+            Say("Sådan et navn bliver brugt til at få folk til at køre et program uden at opdage det. ", "A name like that is used to make people run a program without noticing. ") +
+            Say(
+                "Er du ikke sikker på, hvor filen kommer fra, så svar nej.\n\nVil du køre den alligevel?",
+                "If you are not sure where the file comes from, answer no.\n\nDo you want to run it anyway?");
         return MessageBoxW(IntPtr.Zero, text, "Stifinder", yesNo | warning | noIsDefault | inFront | aboveTheRest) == yes;
     }
 

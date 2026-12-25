@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Stifinder.App.Files;
 using Stifinder.App.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -34,15 +35,21 @@ internal sealed partial class FolderItemViewModel(FolderItem item, bool isCut) :
 
     public bool IsFaded => IsCut || Item.IsHidden;
 
-    public string DateText => Danish.When(Item.ModifiedUtc);
+    public string DateText => OnScreen.When(Item.ModifiedUtc);
 
-    public string DateInFull => Danish.WhenInFull(Item.ModifiedUtc);
+    public string DateInFull => OnScreen.WhenInFull(Item.ModifiedUtc);
 
     public string TypeText => Item.TypeText;
 
-    public string SizeText => Item.IsFolder ? "" : Danish.Size(Item.Size);
+    public string SizeText => Item.IsFolder ? "" : OnScreen.Size(Item.Size);
 
-    public string SpokenName => (Item.IsFolder ? $"{Name}, mappe" : $"{Name}, {TypeText}, {SizeText}, ændret {DateText}") + (IsCloudOnly ? ", ligger kun i skyen" : "");
+    public string SpokenName => (Item.IsFolder ? Say(
+        $"{Name}, mappe",
+        $"{Name}, folder") : Say(
+        $"{Name}, {TypeText}, {SizeText}, ændret {DateText}",
+        $"{Name}, {TypeText}, {SizeText}, changed {DateText}")) + (IsCloudOnly ? Say(
+        ", ligger kun i skyen",
+        ", only in the cloud") : "");
 
     public void Update(FolderItem newer)
     {

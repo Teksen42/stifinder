@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Views;
 
@@ -23,11 +24,11 @@ internal sealed partial class IconView : UserControl
 
     public static IconView ForCloud(BitmapSource? icon, string message, bool isFolder)
     {
-        var view = new IconView(icon, isFolder ? "Åbn mappen for at se, hvad der er i den." : "Den bliver først hentet, når du åbner den.");
+        var view = new IconView(icon, isFolder ? Say("Åbn mappen for at se, hvad der er i den.", "Open the folder to see what is in it.") : Say("Den bliver først hentet, når du åbner den.", "It is only downloaded when you open it."));
         view.CloudLine.Visibility = Visibility.Visible;
         view.CloudText.Text = message;
         view.OpenButton.Visibility = Visibility.Visible;
-        view.OpenButton.Content = isFolder ? "Åbn mappen" : "Hent og åbn";
+        view.OpenButton.Content = isFolder ? Say("Åbn mappen", "Open the folder") : Say("Hent og åbn", "Download and open");
         view.Message.Margin = new Thickness(0, 6, 0, 0);
         return view;
     }

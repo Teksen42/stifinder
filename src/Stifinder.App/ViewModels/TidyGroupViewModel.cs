@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -16,7 +17,7 @@ internal sealed partial class TidyGroupViewModel : ObservableObject
         _changed = changed;
         _folded = folded;
         IsRecycle = targetFolder is null;
-        Name = targetFolder ?? "Papirkurv";
+        Name = targetFolder ?? Say("Papirkurv", "Recycle Bin");
         Items = [.. items.Select(item => new TidyItemViewModel(item, OnItemChanged))];
     }
 
@@ -26,12 +27,12 @@ internal sealed partial class TidyGroupViewModel : ObservableObject
 
     public IReadOnlyList<TidyItemViewModel> Items { get; }
 
-    public string CountText => Danish.Files(Items.Count);
+    public string CountText => OnScreen.Files(Items.Count);
 
     [ObservableProperty]
     public partial bool IsOpen { get; set; } = true;
 
-    public string SpokenName => IsRecycle ? $"Papirkurv, {CountText}" : $"Mappen {Name}, {CountText}";
+    public string SpokenName => IsRecycle ? Say($"Papirkurv, {CountText}", $"Recycle Bin, {CountText}") : Say($"Mappen {Name}, {CountText}", $"The folder {Name}, {CountText}");
 
     /// <summary>What a screen reader says about the row.</summary>
     public override string ToString() => SpokenName;
@@ -101,12 +102,14 @@ internal sealed partial class TidyHistoryViewModel(TidyHistoryItem item, string 
 
     public string FolderText => folderText;
 
-    public string WhenText => Danish.When(Item.TimeUtc);
+    public string WhenText => OnScreen.When(Item.TimeUtc);
 
     public string WhatText =>
-        $"{Danish.Files(Item.Moved)} flyttet"
-        + (Item.Recycled > 0 ? $", {Danish.Number(Item.Recycled)} i papirkurven" : "")
-        + (Item is { Undone: false, Uncertain: > 0 } ? $", {Danish.Number(Item.Uncertain)} er måske ikke flyttet" : "");
+        Say($"{OnScreen.Files(Item.Moved)} flyttet", $"{OnScreen.Files(Item.Moved)} moved")
+        + (Item.Recycled > 0 ? Say($", {OnScreen.Number(Item.Recycled)} i papirkurven", $", {OnScreen.Number(Item.Recycled)} in the Recycle Bin") : "")
+        + (Item is { Undone: false, Uncertain: > 0 } ? Say(
+            $", {OnScreen.Number(Item.Uncertain)} er måske ikke flyttet",
+            $", {OnScreen.Number(Item.Uncertain)} may not have been moved") : "");
 
     public bool IsUndone => Item.Undone;
 

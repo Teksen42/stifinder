@@ -1,7 +1,9 @@
+using static Stifinder.Core.Text.Speech;
+
 namespace Stifinder.Core.Windows;
 
 /// <summary>
-/// Turns Windows' error codes into Danish the user can act on. The code goes along in HResult, always as an ordinary
+/// Turns Windows' error codes into words the user can act on. The code goes along in HResult, always as an ordinary
 /// Windows error, so a caller such as the tidying can choose its own words from it.
 /// </summary>
 internal static class FileErrors
@@ -21,7 +23,9 @@ internal static class FileErrors
     public static IOException Explain(Exception error, string path)
     {
         var code = CodeOf(error.HResult);
-        return Make(Text(code, path) ?? $"Windows meldte en fejl ved {Name(path)}. Se, om alt ligger, som det skal, og prøv igen.", code, error.HResult, error, path);
+        return Make(Text(code, path) ?? Say(
+            $"Windows meldte en fejl ved {Name(path)}. Se, om alt ligger, som det skal, og prøv igen.",
+            $"Windows reported an error with {Name(path)}. Check that everything is where it should be, and try again."), code, error.HResult, error, path);
     }
 
     /// <summary>The explanation of a code from Windows, or null when it is one we have no words for.</summary>
@@ -31,9 +35,12 @@ internal static class FileErrors
         return Text(code, path) is { } message ? Make(message, code, hresult, null, path) : null;
     }
 
-    public static FileNotFoundException Missing(string path) => new($"{Name(path)} findes ikke længere.", path) { HResult = HResultOf(NotFound) };
+    public static FileNotFoundException Missing(string path) => new(Say($"{Name(path)} findes ikke længere.", $"{Name(path)} no longer exists."), path) { HResult = HResultOf(NotFound) };
 
-    public static DirectoryNotFoundException MissingFolder(string path) => new($"Mappen {Name(path)} findes ikke længere.") { HResult = HResultOf(PathNotFound) };
+    public static DirectoryNotFoundException MissingFolder(string path) => new(Say(
+        $"Mappen {Name(path)} findes ikke længere.",
+        $"The folder {Name(path)} no longer exists."))
+    { HResult = HResultOf(PathNotFound) };
 
     public static IOException Taken(string path) => Known(HResultOf(AlreadyExists), path)!;
 
@@ -52,15 +59,19 @@ internal static class FileErrors
         var name = Name(path);
         return code switch
         {
-            NotFound or PathNotFound => $"{name} findes ikke længere.",
-            AccessDenied => $"Windows giver ikke lov til at ændre {name}. Den er beskyttet, eller noget i den er åbent i et andet program.",
-            OtherDrive => $"{name} kan ikke flyttes til et andet drev på den måde. Kopiér den i stedet.",
-            SharingViolation or LockViolation when Directory.Exists(path) => $"Noget i {name} er åbent i et andet program. Luk det, og prøv igen.",
-            SharingViolation or LockViolation => $"{name} er åben i et andet program. Luk den, og prøv igen.",
-            FileExists or AlreadyExists => $"Der findes allerede noget med navnet {name} i mappen.",
-            DiskFull => "Der er ikke plads på drevet.",
-            NameTooLong => $"Stien til {name} er for lang for Windows.",
-            FileTooLarge => $"{name} er for stor til den slags drev.",
+            NotFound or PathNotFound => Say($"{name} findes ikke længere.", $"{name} no longer exists."),
+            AccessDenied => Say(
+                $"Windows giver ikke lov til at ændre {name}. Den er beskyttet, eller noget i den er åbent i et andet program.",
+                $"Windows does not allow {name} to be changed. It is protected, or something in it is open in another program."),
+            OtherDrive => Say($"{name} kan ikke flyttes til et andet drev på den måde. Kopiér den i stedet.", $"{name} cannot be moved to another drive that way. Copy it instead."),
+            SharingViolation or LockViolation when Directory.Exists(path) => Say(
+                $"Noget i {name} er åbent i et andet program. Luk det, og prøv igen.",
+                $"Something in {name} is open in another program. Close it and try again."),
+            SharingViolation or LockViolation => Say($"{name} er åben i et andet program. Luk den, og prøv igen.", $"{name} is open in another program. Close it and try again."),
+            FileExists or AlreadyExists => Say($"Der findes allerede noget med navnet {name} i mappen.", $"There is already something called {name} in the folder."),
+            DiskFull => Say("Der er ikke plads på drevet.", "There is no room on the drive."),
+            NameTooLong => Say($"Stien til {name} er for lang for Windows.", $"The path to {name} is too long for Windows."),
+            FileTooLarge => Say($"{name} er for stor til den slags drev.", $"{name} is too large for that kind of drive."),
             _ => null,
         };
     }

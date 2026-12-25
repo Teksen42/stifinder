@@ -8,6 +8,7 @@ using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Core.Search;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Text;
 using Stifinder.Core.Tidy;
 using Stifinder.Core.Windows;
 
@@ -16,6 +17,9 @@ namespace Stifinder.App;
 /// <summary>Puts the parts together: the real ones, or the made-up ones for --demo.</summary>
 internal static class Composition
 {
+    /// <summary>The only thing the demo writes: its settings, in a temp folder that is emptied at every start.</summary>
+    private static readonly string DemoFolder = Path.Combine(Path.GetTempPath(), "stifinder-demo");
+
     /// <param name="files">Instead of the real file work, for a try-out that must not do everything.</param>
     public static AppParts CreateReal(IDesktopFiles? files = null)
     {
@@ -32,26 +36,28 @@ internal static class Composition
             Browser.Open);
     }
 
+    /// <summary>What the window should speak. Asked for before anything else is made.</summary>
+    public static string SavedLanguage(bool demo) => new SettingsStore(demo ? new AppPaths(DemoFolder) : AppPaths.Default()).SavedLanguage();
+
     /// <summary>Only the editors, for "--editor", which ends without a window.</summary>
     public static IEditors CreateEditors() => new Editors();
 
     /// <param name="tell">Shows a message in the window. The demo says what it would have opened.</param>
     public static AppParts CreateDemo(Action<string> tell)
     {
-        // The only thing the demo writes: its settings, in a temp folder that is emptied at every start.
-        var root = Path.Combine(Path.GetTempPath(), "stifinder-demo");
-        if (Directory.Exists(root))
+        if (Directory.Exists(DemoFolder))
         {
-            Directory.Delete(root, recursive: true);
+            Directory.Delete(DemoFolder, recursive: true);
         }
 
-        var paths = new AppPaths(root);
+        var paths = new AppPaths(DemoFolder);
         Log.Use(paths.LogFile);
         var settings = new SettingsStore(paths);
         settings.Save(new AppSettings
         {
             IndexedFolders = [.. DemoWorld.KnownFolders.Where(folder => folder.Name != "GitHub").Select(folder => folder.Path)],
             ExcludedFolders = [DemoWorld.User + @"\OneDrive\Arkiv"],
+            Language = Speech.Language, // all that is kept from the last time
         });
         var world = new DemoWorld();
         var index = new DemoIndex(world);

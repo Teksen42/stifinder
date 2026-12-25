@@ -12,6 +12,7 @@ using Stifinder.App.Platform;
 using Stifinder.App.Shell;
 using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
+using static Stifinder.Core.Text.Speech;
 using Page = Stifinder.App.Navigation.Page;
 
 namespace Stifinder.App.Views;
@@ -132,7 +133,7 @@ internal sealed partial class MainWindow : Window
         // A maximized window reaches a little outside the screen, so the content is drawn in by the same amount.
         Root.Margin = WindowState == WindowState.Maximized ? WindowFrame.MaximizedOverhang(this) : default;
         MaximizeButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
-        System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, WindowState == WindowState.Maximized ? "Gendan" : "Maksimer");
+        System.Windows.Automation.AutomationProperties.SetName(MaximizeButton, WindowState == WindowState.Maximized ? Say("Gendan", "Restore") : Say("Maksimer", "Maximize"));
     }
 
     private void OnMainChanged(object? sender, PropertyChangedEventArgs e)

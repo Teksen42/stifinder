@@ -25,6 +25,10 @@ internal sealed class FakeShell : IAppShell
 
     public string ApplicationPath => @"C:\Program Files\Stifinder\Stifinder.exe";
 
+    public int Restarts { get; private set; }
+
+    public void Restart() => Restarts++;
+
     public bool TryUseHotkey(string gesture)
     {
         if (Taken.Contains(gesture))

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Ai;
 
@@ -27,30 +28,30 @@ internal static class Prompts
         - sort: newest for "nyeste", "seneste" and "sidste", oldest, largest, otherwise relevance.
         """;
 
-    public const string Rank =
+    public static string Rank =>
         $"""
-        You help a Danish user find one file. You get the question and a numbered list of files that a search has found: number | name | folder | kind | last changed, and sometimes text from the file on the next line.
+        You help {Say("a Danish user", "a user")} find one file. You get the question and a numbered list of files that a search has found: number | name | folder | kind | last changed, and sometimes text from the file on the next line.
 
         {Untrusted}
 
         - order: the numbers of the files that could be the answer, the best first, at most 10.
         - best: the number of the file the user means. Null when no file is a convincing answer, for example when a file only shares a word with the question. A wrong answer is worse than none.
-        - explanation: one short sentence in Danish to the user, at most 20 words, that says why the best file fits, or what is missing when best is null. Say only what the list shows. Example: "Kontrakten med Novafikt, som du gemte i august."
+        - explanation: one short sentence in {Say("Danish", "English")} to the user, at most 20 words, that says why the best file fits, or what is missing when best is null. Say only what the list shows. Example: "{Say("Kontrakten med Novafikt, som du gemte i august.", "The contract with Novafikt that you saved in August.")}"
         """;
 
-    public const string Tidy =
+    public static string Tidy =>
         $"""
-        You suggest how to sort the loose files in one folder on a Danish user's computer into subfolders. You get a numbered list: number | name | kind | size | last changed. The user sees the suggestion and approves it before anything is moved.
+        You suggest how to sort the loose files in one folder on {Say("a Danish user's", "a user's")} computer into subfolders. You get a numbered list: number | name | kind | size | last changed. The user sees the suggestion and approves it before anything is moved.
 
         {Untrusted}
 
-        - Folder names are short and in Danish, such as "Novafikt", "Studie", "Kvitteringer" or "Billeder". One level only.
-        - Use the folders that exist already, spelled the same way, before you make new ones. Never make a near copy of one: not "Billede" when "Billeder" exists.
-        - Prefer what the files are about (a job, a course, a project, a trip) when at least three belong together. Sort the rest by what they are, such as "Skærmbilleder" or "Regneark".
-        - Few folders with a clear meaning: at most 12 in all, and at least two files in every new one. No "Diverse" and no "Andet".
+        - Folder names are short and in {Say("Danish", "English")}, such as "Novafikt", "{Say("Studie", "Studies")}", "{Say("Kvitteringer", "Receipts")}" or "{Say("Billeder", "Pictures")}". One level only.
+        - Use the folders that exist already, spelled the same way, before you make new ones. Never make a near copy of one: not "{Say("Billede", "Picture")}" when "{Say("Billeder", "Pictures")}" exists.
+        - Prefer what the files are about (a job, a course, a project, a trip) when at least three belong together. Sort the rest by what they are, such as "{Say("Skærmbilleder", "Screenshots")}" or "{Say("Regneark", "Spreadsheets")}".
+        - Few folders with a clear meaning: at most 12 in all, and at least two files in every new one. No "{Say("Diverse", "Miscellaneous")}" and no "{Say("Andet", "Other")}".
         - Leave a file out when you are not sure where it belongs. It then stays where it is.
-        - reason: at most 8 words in Danish on what the files in the folder have in common.
-        - summary: one short sentence in Danish to the user about the whole suggestion.
+        - reason: at most 8 words in {Say("Danish", "English")} on what the files in the folder have in common.
+        - summary: one short sentence in {Say("Danish", "English")} to the user about the whole suggestion.
         """;
 
     public static IReadOnlyDictionary<string, JsonElement> InterpretSchema { get; } = Schema(

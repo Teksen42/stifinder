@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using Stifinder.App.Platform;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Shell;
 
@@ -90,9 +91,9 @@ internal sealed partial class TrayIcon : IDisposable
     {
         if (_menu is null)
         {
-            var open = new MenuItem { Header = "Åbn Stifinder" };
+            var open = new MenuItem { Header = Say("Åbn Stifinder", "Open Stifinder") };
             open.Click += (_, _) => Opened?.Invoke(this, EventArgs.Empty);
-            var exit = new MenuItem { Header = "Afslut" };
+            var exit = new MenuItem { Header = Say("Afslut", "Quit") };
             exit.Click += (_, _) => ExitChosen?.Invoke(this, EventArgs.Empty);
             _menu = new ContextMenu { Placement = PlacementMode.MousePoint, Items = { open, exit } };
         }

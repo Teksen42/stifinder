@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Search;
 
@@ -53,7 +54,7 @@ public sealed partial class SmartSearch(
         }
         catch (OperationCanceledException)
         {
-            return Fallback(local, "Claude brugte for lang tid.");
+            return Fallback(local, Say("Claude brugte for lang tid.", "Claude took too long."));
         }
         catch (AssistantException e)
         {
@@ -157,18 +158,18 @@ public sealed partial class SmartSearch(
     }
 
     private static SmartAnswer Fallback(SearchResult local, string notice) =>
-        new(local, false, null, null, notice + " Her er det, din egen computer fandt.");
+        new(local, false, null, null, notice + Say(" Her er det, din egen computer fandt.", " Here is what your own computer found."));
 
     private static string Explain(AssistantError error) => error switch
     {
-        AssistantError.NoKey => "Der mangler en nøgle til Claude.",
-        AssistantError.InvalidKey => "Claude kender ikke nøglen. Ret den under Indstillinger.",
-        AssistantError.NoCredit => "Der er ikke flere penge på din konto hos Anthropic.",
-        AssistantError.RateLimited => "Claude har for travlt lige nu.",
-        AssistantError.Offline => "Der er ingen forbindelse til Claude.",
-        AssistantError.Refused => "Claude ville ikke svare på det spørgsmål.",
-        AssistantError.BadAnswer => "Claude svarede noget, der ikke gav mening.",
-        _ => "Claude kunne ikke svare.",
+        AssistantError.NoKey => Say("Der mangler en nøgle til Claude.", "A key for Claude is missing."),
+        AssistantError.InvalidKey => Say("Claude kender ikke nøglen. Ret den under Indstillinger.", "Claude does not know the key. Correct it under Settings."),
+        AssistantError.NoCredit => Say("Der er ikke flere penge på din konto hos Anthropic.", "There is no more money in your Anthropic account."),
+        AssistantError.RateLimited => Say("Claude har for travlt lige nu.", "Claude is too busy right now."),
+        AssistantError.Offline => Say("Der er ingen forbindelse til Claude.", "There is no connection to Claude."),
+        AssistantError.Refused => Say("Claude ville ikke svare på det spørgsmål.", "Claude would not answer that question."),
+        AssistantError.BadAnswer => Say("Claude svarede noget, der ikke gav mening.", "Claude's answer did not make sense."),
+        _ => Say("Claude kunne ikke svare.", "Claude could not answer."),
     };
 
     private sealed record Ranking(IReadOnlyDictionary<long, SearchHit> Offered, IReadOnlyList<long> Order, long? Best, string? Explanation);

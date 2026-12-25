@@ -13,6 +13,7 @@ using Stifinder.Core.Indexing;
 using Stifinder.Preview.Content;
 using Stifinder.Preview.Files;
 using Stifinder.Preview.Views;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview;
 
@@ -148,7 +149,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         }
     }
 
-    void IPreviewScreen.ShowNothing() => Clear("Vælg en fil for at se den her");
+    void IPreviewScreen.ShowNothing() => Clear(Say("Vælg en fil for at se den her", "Choose a file to see it here"));
 
     void IPreviewScreen.ShowMessage(string message) => Clear(message);
 
@@ -157,7 +158,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         // The icon may be what is slow.
         var icon = WindowsIcon.IfKnown(item.Extension, item.IsFolder);
         ShowItem(item, []);
-        Put(new IconView(icon, "Læser filen …"), GlowOf(icon), isCut: false);
+        Put(new IconView(icon, Say("Læser filen …", "Reading the file …")), GlowOf(icon), isCut: false);
         Busy.IsIndeterminate = true;
         Busy.Visibility = Visibility.Visible;
     }
@@ -271,11 +272,11 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         Filled.Visibility = Visibility.Visible;
         FileName.Text = item.Name;
         FileName.ToolTip = item.Name;
-        FileType.Text = DanishText.Type(item.Extension, item.Kind) + (item.IsFolder ? "" : " · " + DanishText.Size(item.Size));
+        FileType.Text = OnScreen.Type(item.Extension, item.Kind) + (item.IsFolder ? "" : " · " + OnScreen.Size(item.Size));
         Folder.FullPath = item.Directory;
         Folder.ToolTip = item.Path;
         var now = DateTime.Now;
-        Facts.ItemsSource = (IReadOnlyList<Fact>)[.. more, new Fact("Ændret", DanishText.Time(item.Modified, now)), new Fact("Oprettet", DanishText.Time(item.Created, now))];
+        Facts.ItemsSource = (IReadOnlyList<Fact>)[.. more, new Fact(Say("Ændret", "Changed"), OnScreen.Time(item.Modified, now)), new Fact(Say("Oprettet", "Created"), OnScreen.Time(item.Created, now))];
         ShowCopied(false);
     }
 
@@ -373,7 +374,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         catch (ExternalException)
         {
             // Another program has the clipboard right now.
-            CopyText.Text = "Prøv igen";
+            CopyText.Text = Say("Prøv igen", "Try again");
         }
 
         _copied.Stop();
@@ -383,7 +384,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     private void ShowCopied(bool isCopied)
     {
         _copied.Stop();
-        CopyText.Text = isCopied ? "Kopieret" : "Kopiér sti";
+        CopyText.Text = isCopied ? Say("Kopieret", "Copied") : Say("Kopiér sti", "Copy path");
         CopyGlyph.Text = isCopied ? "\uE73E" : "\uE8C8";
     }
 

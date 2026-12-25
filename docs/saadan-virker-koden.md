@@ -22,14 +22,14 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 
 ### Når du skriver
 
-1. **Feltet.** Teksten i [SearchField.xaml:31](../src/Stifinder.App/Views/SearchField.xaml#L31) er bundet til `Question` i
-   `SearchViewModel`. Hvert tegn kalder [SearchViewModel.cs:131](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L131), som stopper den
+1. **Feltet.** Teksten i [SearchField.xaml:32](../src/Stifinder.App/Views/SearchField.xaml#L32) er bundet til `Question` i
+   `SearchViewModel`. Hvert tegn kalder [SearchViewModel.cs:138](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L138), som stopper den
    forrige søgning og venter 60 millisekunder, så der ikke søges midt i et ord.
-2. **Den lokale søgning.** [SmartSearch.cs:30](../src/Stifinder.Core/Search/SmartSearch.cs#L30) sender spørgsmålet videre. Alt herfra
+2. **Den lokale søgning.** [SmartSearch.cs:31](../src/Stifinder.Core/Search/SmartSearch.cs#L31) sender spørgsmålet videre. Alt herfra
    til punkt 7 sker på din egen computer.
-3. **Spørgsmålet bliver læst.** [QueryParser.cs:62](../src/Stifinder.Core/Search/QueryParser.cs#L62) skriver alt på én måde (små bogstaver, å
+3. **Spørgsmålet bliver læst.** [QueryParser.cs:63](../src/Stifinder.Core/Search/QueryParser.cs#L63) skriver alt på én måde (små bogstaver, å
    som aa), tager tid og størrelse ud og fjerner fyldord. "find" og "min" forsvinder. Tilbage er "lejekontrakt".
-4. **Ordet får slægtninge.** [QueryParser.cs:406](../src/Stifinder.Core/Search/QueryParser.cs#L406) giver det andre ord med
+4. **Ordet får slægtninge.** [QueryParser.cs:407](../src/Stifinder.Core/Search/QueryParser.cs#L407) giver det andre ord med
    en vægt: "lejekontrakt" tæller 1, "lejeaftale" og "lease" 0,9, "udlejer" 0,5. Ordene kommer fra
    [Synonyms.cs:169](../src/Stifinder.Core/Search/Synonyms.cs#L169).
 5. **Beviserne findes.** [SearchEngine.cs:27](../src/Stifinder.Core/Search/SearchEngine.cs#L27) har alle navne i hukommelsen.
@@ -39,19 +39,19 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 6. **Filerne får point.** [Ranking.Order.cs:40](../src/Stifinder.Core/Search/Ranking.Order.cs#L40) lægger beviserne
    sammen. Et træf i navnet er mest værd, så mappen, så teksten. Sjældne ord tæller mere end almindelige. Nye filer får lidt
    ekstra. Tallene står samlet i [Ranking.cs:12](../src/Stifinder.Core/Search/Ranking.cs#L12).
-7. **Hver fil får en forklaring.** [Ranking.Hits.cs:47](../src/Stifinder.Core/Search/Ranking.Hits.cs#L47) laver uddraget, de markerede ord og
+7. **Hver fil får en forklaring.** [Ranking.Hits.cs:48](../src/Stifinder.Core/Search/Ranking.Hits.cs#L48) laver uddraget, de markerede ord og
    grunden. Den regner også ud, hvor godt filen passer. Er det bedste under 0,4, siger programmet, at intet passer godt:
    [Search.cs:86](../src/Stifinder.Core/Model/Search.cs#L86).
-8. **Listen vises.** [SearchViewModel.cs:388](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L388) lægger filerne i den liste, som
-   `SearchView.xaml` tegner. Vælger du en fil, vises den ved siden af listen: [PreviewPane.xaml.cs:74](../src/Stifinder.Preview/PreviewPane.xaml.cs#L74).
+8. **Listen vises.** [SearchViewModel.cs:397](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L397) lægger filerne i den liste, som
+   `SearchView.xaml` tegner. Vælger du en fil, vises den ved siden af listen: [PreviewPane.xaml.cs:75](../src/Stifinder.Preview/PreviewPane.xaml.cs#L75).
 
 ### Når du trykker Enter
 
-[SearchViewModel.cs:152](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L152) åbner den fil, du har valgt, gennem
-[MainViewModel.cs:166](../src/Stifinder.App/ViewModels/MainViewModel.cs#L166). Har du ikke valgt en, spørger den
-[SmartSearch.cs:33](../src/Stifinder.Core/Search/SmartSearch.cs#L33). Uden en nøgle til Claude får du det lokale svar. Med en
+[SearchViewModel.cs:159](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L159) åbner den fil, du har valgt, gennem
+[MainViewModel.cs:171](../src/Stifinder.App/ViewModels/MainViewModel.cs#L171). Har du ikke valgt en, spørger den
+[SmartSearch.cs:34](../src/Stifinder.Core/Search/SmartSearch.cs#L34). Uden en nøgle til Claude får du det lokale svar. Med en
 nøgle bliver Claude spurgt to gange: først "hvad mener brugeren?", så "hvilken af de her højst 40 filer er det?". Det sker i
-[SmartSearch.cs:76](../src/Stifinder.Core/Search/SmartSearch.cs#L76).
+[SmartSearch.cs:77](../src/Stifinder.Core/Search/SmartSearch.cs#L77).
 
 ## Delene, og hvorfor de er skilt ad
 
@@ -66,7 +66,7 @@ flowchart LR
 
 - **Core** kender ikke vinduet. Derfor kan søgning og oprydning prøves uden at åbne noget på skærmen.
 - **App** er vinduet i WPF. Hver side har en `ViewModel`, som er sidens data og handlinger uden knapper og farver. Den kan
-  prøves uden skærm. Alt samles i [Composition.cs:85](../src/Stifinder.App/Composition.cs#L85).
+  prøves uden skærm. Alt samles i [Composition.cs:91](../src/Stifinder.App/Composition.cs#L91).
 - **Preview** viser en fil. Den får en sti og ved intet om søgning eller indeks.
 - **Cli** er de samme dele uden vindue. Den måler også søgningen og lader Claude Code spørge i indekset, kun for at læse.
 - **Testene** er delt på samme måde. `Safety.Tests` prøver kun løfterne: intet slettes, intet overskrives, intet CPR gemmes.
@@ -102,7 +102,7 @@ flowchart LR
 
 - **Problem:** En oprydning skal kunne fortrydes, også når programmet stopper midt i den.
 - **Valg:** En linje om flytningen bliver skrevet helt ned på disken, før filen flyttes:
-  [TidyService.Run.cs:119](../src/Stifinder.Core/Tidy/TidyService.Run.cs#L119). Bagefter kommer en linje med "done".
+  [TidyService.Run.cs:126](../src/Stifinder.Core/Tidy/TidyService.Run.cs#L126). Bagefter kommer en linje med "done".
 - **Andet valg:** At skrive det hele til sidst. Det er hurtigere, men så er listen væk, når det går galt.
 - **Pris:** Det tager lidt tid for hver fil, for programmet venter på disken.
 
@@ -139,7 +139,7 @@ flowchart LR
 
 - **Problem:** Claude kan forstå mere end ordlister, men filerne er private, og hvert spørgsmål koster penge.
 - **Valg:** I søgningen bliver Claude kun spurgt, når du trykker Enter. I oprydningen er der en kontakt, som er slukket fra start. Claude får spørgsmålet, filnavne, de sidste tre mapper, typen og
-  datoen ([Prompts.cs:116](../src/Stifinder.Core/Ai/Prompts.cs#L116)). Uddrag af teksten sendes kun, hvis du slår det til. CPR-numre skjules også her.
+  datoen ([Prompts.cs:117](../src/Stifinder.Core/Ai/Prompts.cs#L117)). Uddrag af teksten sendes kun, hvis du slår det til. CPR-numre skjules også her.
 - **Andet valg:** At sende teksten fra filerne. Det kunne give bedre svar, men så forlader indholdet computeren.
 - **Pris:** Claude må gætte ud fra navne. Hedder filen `Scan_0042.pdf`, hjælper det ikke meget.
 

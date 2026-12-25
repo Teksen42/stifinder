@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Xml;
 using Stifinder.Preview.Content;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Readers;
 
@@ -43,7 +44,7 @@ internal sealed class WordReader
         Optional(ReadStyles);
         Optional(ReadNumbering);
         var isCut = false;
-        using var reader = _package.OpenPart(_main) ?? throw new InvalidDataException("Dokumentet mangler sit indhold.");
+        using var reader = _package.OpenPart(_main) ?? throw new InvalidDataException(Say("Dokumentet mangler sit indhold.", "The document has no contents."));
         try
         {
             ReadBody(reader);
@@ -122,7 +123,7 @@ internal sealed class WordReader
                 _paragraphs.Push(new Paragraph());
                 if (_paragraphs.Count > DeepestParagraph)
                 {
-                    throw new InvalidDataException("Dokumentet er ødelagt.");
+                    throw new InvalidDataException(Say("Dokumentet er ødelagt.", "The document is damaged."));
                 }
 
                 break;

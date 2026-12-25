@@ -6,6 +6,7 @@ using Stifinder.App.Navigation;
 using Stifinder.App.Shell;
 using Stifinder.App.Text;
 using Stifinder.Core.Settings;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -73,16 +74,16 @@ internal sealed partial class SidebarViewModel : ObservableObject
             _folders.Where(folder => _source.Look(folder.Path) == PathKind.Folder).ToList(),
             pinned.Where(path => _source.Look(path) == PathKind.Folder).ToList()));
         Items.Clear();
-        Items.Add(new(SidebarSection.Top, "Hjem", Glyphs.Home, Location.Home));
+        Items.Add(new(SidebarSection.Top, Say("Hjem", "Home"), Glyphs.Home, Location.Home));
         AddSection(folders.Select(folder => new SidebarItem(SidebarSection.Folders, folder.Name, GlyphFor(folder.Name), Location.Folder(folder.Path)) { StartsSection = folder == folders[0] }));
         AddSection(pins.Select(path => new SidebarItem(SidebarSection.Pinned, NameOf(path), Glyphs.Folder, Location.Folder(path)) { StartsSection = path == pins[0] }));
         AddSection(drives.Select(drive => new SidebarItem(SidebarSection.Drives, drive.Name, Glyphs.Drive, Location.Folder(drive.Path))
         {
             StartsSection = drive == drives[0],
-            Detail = $"{Danish.Size(drive.FreeBytes)} fri",
+            Detail = Say($"{OnScreen.Size(drive.FreeBytes)} fri", $"{OnScreen.Size(drive.FreeBytes)} free"),
         }));
-        Items.Add(new(SidebarSection.Bottom, "Ryd op", Glyphs.Broom, Location.Tidy()) { StartsSection = true });
-        Items.Add(new(SidebarSection.Bottom, "Indstillinger", Glyphs.Settings, Location.Settings));
+        Items.Add(new(SidebarSection.Bottom, Say("Ryd op", "Tidy up"), Glyphs.Broom, Location.Tidy()) { StartsSection = true });
+        Items.Add(new(SidebarSection.Bottom, Say("Indstillinger", "Settings"), Glyphs.Settings, Location.Settings));
         Mark(current);
 
         void AddSection(IEnumerable<SidebarItem> items)
@@ -148,10 +149,10 @@ internal sealed partial class SidebarViewModel : ObservableObject
 
     private static string GlyphFor(string name) => name switch
     {
-        "Skrivebord" => Glyphs.Desktop,
-        "Overførsler" => Glyphs.Download,
-        "Dokumenter" => Glyphs.Document,
-        "Billeder" => Glyphs.Pictures,
+        "Skrivebord" or "Desktop" => Glyphs.Desktop,
+        "Overførsler" or "Downloads" => Glyphs.Download,
+        "Dokumenter" or "Documents" => Glyphs.Document,
+        "Billeder" or "Pictures" => Glyphs.Pictures,
         "OneDrive" => Glyphs.Cloud,
         "GitHub" => Glyphs.Code,
         _ => Glyphs.Folder,

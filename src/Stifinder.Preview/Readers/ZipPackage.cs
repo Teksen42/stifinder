@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Readers;
 
@@ -56,7 +57,7 @@ internal sealed class ZipPackage
             var shift = listEnd - listLength - listStart;
             if (shift < 0 || listLength < 0 || listStart < 0)
             {
-                throw new InvalidDataException("Zip-listen peger uden for filen.");
+                throw new InvalidDataException(Say("Zip-listen peger uden for filen.", "The list in the zip file points outside the file."));
             }
 
             var items = new List<ZipItem>();
@@ -73,7 +74,7 @@ internal sealed class ZipPackage
         }
         catch (Exception e) when (e is EndOfStreamException or ArgumentException or OverflowException)
         {
-            throw new InvalidDataException("Zip-filen er ødelagt.", e);
+            throw new InvalidDataException(Say("Zip-filen er ødelagt.", "The zip file is damaged."), e);
         }
     }
 
@@ -86,27 +87,27 @@ internal sealed class ZipPackage
     {
         if (item.IsEncrypted)
         {
-            throw new PreviewProblemException("Filen er beskyttet med adgangskode. Åbn filen for at se den.");
+            throw new PreviewProblemException(Say("Filen er beskyttet med adgangskode. Åbn filen for at se den.", "The file is protected with a password. Open the file to see it."));
         }
 
         var header = new byte[30];
         var at = item.HeaderOffset + _shift;
         if (at < 0 || at > _stream.Length - header.Length)
         {
-            throw new InvalidDataException("Zip-filen er ødelagt.");
+            throw new InvalidDataException(Say("Zip-filen er ødelagt.", "The zip file is damaged."));
         }
 
         _stream.Position = at;
         _stream.ReadExactly(header);
         if (BinaryPrimitives.ReadUInt32LittleEndian(header) != LocalSignature)
         {
-            throw new InvalidDataException("Zip-filen er ødelagt.");
+            throw new InvalidDataException(Say("Zip-filen er ødelagt.", "The zip file is damaged."));
         }
 
         var content = at + 30 + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(26)) + BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(28));
         if (item.PackedSize < 0 || content > _stream.Length)
         {
-            throw new InvalidDataException("Zip-filen er ødelagt.");
+            throw new InvalidDataException(Say("Zip-filen er ødelagt.", "The zip file is damaged."));
         }
 
         var packed = new SliceStream(_stream, content, Math.Min(item.PackedSize, _stream.Length - content));
@@ -115,7 +116,7 @@ internal sealed class ZipPackage
             {
                 0 => packed,
                 8 => new DeflateStream(packed, CompressionMode.Decompress),
-                _ => throw new InvalidDataException("Zip-filen er pakket på en måde, vi ikke læser."),
+                _ => throw new InvalidDataException(Say("Zip-filen er pakket på en måde, vi ikke læser.", "The zip file is packed in a way Stifinder does not read.")),
             },
             limit);
     }
@@ -147,7 +148,7 @@ internal sealed class ZipPackage
             return (start, listLength, total, position);
         }
 
-        throw new InvalidDataException("Filen er ikke en zip-fil.");
+        throw new InvalidDataException(Say("Filen er ikke en zip-fil.", "The file is not a zip file."));
     }
 
     private static (long Start, long Length, long Total, long End) FindList64(Stream stream, long position)
@@ -155,14 +156,14 @@ internal sealed class ZipPackage
         var end = new byte[56];
         if (position < 0 || position > stream.Length - end.Length)
         {
-            throw new InvalidDataException("Zip-filen er ødelagt.");
+            throw new InvalidDataException(Say("Zip-filen er ødelagt.", "The zip file is damaged."));
         }
 
         stream.Position = position;
         stream.ReadExactly(end);
         if (BinaryPrimitives.ReadUInt32LittleEndian(end) != End64Signature)
         {
-            throw new InvalidDataException("Zip-filen er ødelagt.");
+            throw new InvalidDataException(Say("Zip-filen er ødelagt.", "The zip file is damaged."));
         }
 
         return (
@@ -178,7 +179,7 @@ internal sealed class ZipPackage
         var fixedPart = reader.ReadBytes(46);
         if (fixedPart.Length < 46 || BinaryPrimitives.ReadUInt32LittleEndian(fixedPart) != ItemSignature)
         {
-            throw new InvalidDataException("Zip-listen er ødelagt.");
+            throw new InvalidDataException(Say("Zip-listen er ødelagt.", "The list in the zip file is damaged."));
         }
 
         var flags = Short(8);

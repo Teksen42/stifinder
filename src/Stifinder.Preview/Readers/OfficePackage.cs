@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Xml;
 using Stifinder.Preview.Content;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Readers;
 
@@ -40,14 +41,14 @@ internal sealed class OfficePackage
         }
         catch (Exception e) when (e is XmlException or FormatException or OverflowException or ArgumentException or InvalidOperationException or LimitReachedException)
         {
-            throw new InvalidDataException("Dokumentet er ødelagt.", e);
+            throw new InvalidDataException(Say("Dokumentet er ødelagt.", "The document is damaged."), e);
         }
     }
 
     public string MainPart()
     {
         var main = Relations("").Values.FirstOrDefault(relation => relation.Type.EndsWith("/officeDocument", StringComparison.Ordinal));
-        return main?.Target ?? throw new InvalidDataException("Dokumentet mangler sit indhold.");
+        return main?.Target ?? throw new InvalidDataException(Say("Dokumentet mangler sit indhold.", "The document has no contents."));
     }
 
     /// <summary>What a part points to, by id. Targets inside the file are full names; links are the address as written.</summary>
@@ -153,7 +154,9 @@ internal sealed class OfficePackage
         stream.Position = 0;
         if (isOld)
         {
-            throw new PreviewProblemException("Filen er beskyttet med adgangskode eller gemt i et ældre format. Åbn filen for at se den.");
+            throw new PreviewProblemException(Say(
+                "Filen er beskyttet med adgangskode eller gemt i et ældre format. Åbn filen for at se den.",
+                "The file is protected with a password or saved in an older format. Open the file to see it."));
         }
     }
 }

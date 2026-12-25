@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
 using Stifinder.Core.Windows;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -40,14 +41,16 @@ internal sealed partial class SearchHitViewModel : ObservableObject
 
     public string FolderText { get; }
 
-    public string DateText => Danish.When(Hit.Entry.ModifiedUtc);
+    public string DateText => OnScreen.When(Hit.Entry.ModifiedUtc);
 
-    public string DateInFull => Danish.WhenInFull(Hit.Entry.ModifiedUtc);
+    public string DateInFull => OnScreen.WhenInFull(Hit.Entry.ModifiedUtc);
 
     public bool HasSnippet => !string.IsNullOrWhiteSpace(Hit.Snippet);
 
     /// <summary>What a screen reader says about the row.</summary>
-    public string SpokenName => $"{ShownName}, {(IsDisguised ? "er et program og ikke et dokument, " : "")}i {FolderText}, {DateText}. {Hit.Reason}";
+    public string SpokenName => Say(
+        $"{ShownName}, {(IsDisguised ? "er et program og ikke et dokument, " : "")}i {FolderText}, {DateText}. {Hit.Reason}",
+        $"{ShownName}, {(IsDisguised ? "is a program and not a document, " : "")}in {FolderText}, {DateText}. {Hit.Reason}");
 
     public void Update(SearchHit hit)
     {

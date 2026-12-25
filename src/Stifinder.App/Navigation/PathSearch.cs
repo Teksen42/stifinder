@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using Stifinder.App.Files;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Navigation;
 
@@ -43,7 +44,7 @@ internal sealed partial class PathSearch(IFolderSource folders, Func<IReadOnlyLi
         }
 
         List<SearchHit> hits = typed.Drive is not null && Item(typed.Full) is { } item
-            ? [Hit(item, 1, item.IsFolder ? "Mappen findes" : "Filen findes")]
+            ? [Hit(item, 1, item.IsFolder ? Say("Mappen findes", "The folder exists") : Say("Filen findes", "The file exists"))]
             : Near(typed, cancellationToken);
         return hits.Count == 0 && typed.Drive is null
             ? null
@@ -207,9 +208,9 @@ internal sealed partial class PathSearch(IFolderSource folders, Func<IReadOnlyLi
     private static string Reason(TypedPath typed, FolderItem item) =>
         NameLikeness.Of(typed.Names[^1], item.Name) switch
         {
-            0 => "Så langt findes stien",
-            1 => "Samme navn",
-            _ => "Næsten samme navn",
+            0 => Say("Så langt findes stien", "The path exists this far"),
+            1 => Say("Samme navn", "Same name"),
+            _ => Say("Næsten samme navn", "Almost the same name"),
         };
 
     private static SearchHit Hit(FolderItem item, double fit, string reason) => new(

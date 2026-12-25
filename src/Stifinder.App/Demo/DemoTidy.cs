@@ -1,5 +1,6 @@
 using Stifinder.Core.Model;
 using Stifinder.Core.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Demo;
 
@@ -17,12 +18,12 @@ internal sealed class DemoTidy(DemoWorld world) : ITidyService
         await Task.Delay(useAi ? 1700 : 350, cancellationToken);
         if (world.Find(folder) is null)
         {
-            throw new DirectoryNotFoundException("Mappen findes ikke længere.");
+            throw new DirectoryNotFoundException(Say("Mappen findes ikke længere.", "The folder no longer exists."));
         }
 
         if (world.Find(Path.Combine(folder, ".git")) is not null || folder.EndsWith("GitHub", StringComparison.Ordinal))
         {
-            return new(folder, [], false, null, "Det her er en mappe med kode. Den rydder Stifinder ikke op i, for så kan projektet holde op med at virke.", null);
+            return new(folder, [], false, null, Say("Det her er en mappe med kode. Den rydder Stifinder ikke op i, for så kan projektet holde op med at virke.", "This is a folder with code. Stifinder does not tidy it up, because the project may stop working."), null);
         }
 
         var files = world.Read(folder, cancellationToken).Where(item => !item.IsFolder && !item.IsHidden).ToList();
@@ -31,11 +32,11 @@ internal sealed class DemoTidy(DemoWorld world) : ITidyService
         {
             if (file.Name.Contains(" (1)", StringComparison.Ordinal))
             {
-                items.Add(new(file.Path, TidyAction.Recycle, null, $"Helt magen til {file.Name.Replace(" (1)", "", StringComparison.Ordinal)}", false));
+                items.Add(new(file.Path, TidyAction.Recycle, null, Say("Helt magen til ", "The same as ") + file.Name.Replace(" (1)", "", StringComparison.Ordinal), false));
             }
             else if (file.Kind == FileKind.Installer && file.ModifiedUtc < DateTime.UtcNow.AddDays(-60))
             {
-                items.Add(new(file.Path, TidyAction.Recycle, null, "Installationsfil, der er over to måneder gammel", false));
+                items.Add(new(file.Path, TidyAction.Recycle, null, Say("Installationsfil, der er over to måneder gammel", "Installer that is over two months old"), false));
             }
             else
             {
@@ -45,8 +46,8 @@ internal sealed class DemoTidy(DemoWorld world) : ITidyService
         }
 
         var summary = items.Count == 0 ? null : useAi
-            ? "Filerne er delt efter, hvad de handler om. Studiet fylder mest, og papirer om job og bolig har fået hver sin mappe."
-            : "Filerne er delt efter type.";
+            ? Say("Filerne er delt efter, hvad de handler om. Studiet fylder mest, og papirer om job og bolig har fået hver sin mappe.", "The files are sorted by what they are about. Most are about the studies, and papers about work and housing have a folder each.")
+            : Say("Filerne er delt efter type.", "The files are sorted by type.");
         return new(folder, items, useAi, summary, null, null);
     }
 
@@ -106,15 +107,15 @@ internal sealed class DemoTidy(DemoWorld world) : ITidyService
 
     private static (string Folder, string Reason) Plain(FileKind kind) => kind switch
     {
-        FileKind.Pdf => ("PDF", "PDF-fil"),
-        FileKind.Document or FileKind.Text => ("Dokumenter", "Dokument"),
-        FileKind.Spreadsheet => ("Regneark", "Regneark"),
-        FileKind.Presentation => ("Præsentationer", "Præsentation"),
-        FileKind.Image => ("Billeder", "Billede"),
-        FileKind.Video or FileKind.Audio => ("Lyd og video", "Optagelse"),
-        FileKind.Archive => ("Zip-filer", "Pakket mappe"),
-        FileKind.Installer => ("Programmer", "Installationsfil"),
-        _ => ("Andet", "Passer ikke i de andre mapper"),
+        FileKind.Pdf => ("PDF", Say("PDF-fil", "PDF file")),
+        FileKind.Document or FileKind.Text => (Say("Dokumenter", "Documents"), Say("Dokument", "Document")),
+        FileKind.Spreadsheet => (Say("Regneark", "Spreadsheets"), Say("Regneark", "Spreadsheet")),
+        FileKind.Presentation => (Say("Præsentationer", "Presentations"), Say("Præsentation", "Presentation")),
+        FileKind.Image => (Say("Billeder", "Pictures"), Say("Billede", "Picture")),
+        FileKind.Video or FileKind.Audio => (Say("Lyd og video", "Audio and video"), Say("Optagelse", "Recording")),
+        FileKind.Archive => (Say("Zip-filer", "Zip files"), Say("Pakket mappe", "Packed folder")),
+        FileKind.Installer => (Say("Programmer", "Programs"), Say("Installationsfil", "Installer")),
+        _ => (Say("Andet", "Other"), Say("Passer ikke i de andre mapper", "Does not fit the other folders")),
     };
 
     private static (string Folder, string Reason) Clever(string name, FileKind kind)
@@ -122,16 +123,16 @@ internal sealed class DemoTidy(DemoWorld world) : ITidyService
         var words = TextNormalizer.Normalize(name);
         return true switch
         {
-            _ when Has("aftale", "cv", "loenseddel") => ("Job", words.Contains("loen", StringComparison.Ordinal) ? "Lønseddel" : "Papirer om job"),
-            _ when Has("oevelse") => ("Studie", "Øvelsesopgaver"),
-            _ when Has("slides", "praesentation") => ("Studie", "Slides fra undervisningen"),
-            _ when Has("projekt") => ("Studie", "Aflevering i semesterprojektet"),
-            _ when Has("forelaesning", "eksamen", "kursus", "noter") => ("Studie", "Handler om et kursus"),
-            _ when Has("lejekontrakt", "vaskemaskine", "bolig") => ("Bolig", "Handler om værelset"),
-            _ when Has("faktura", "kvittering", "budget", "aarsopgoerelse") => ("Økonomi", "Regninger, budget og skat"),
-            _ when kind == FileKind.Image => ("Billeder", "Foto"),
-            _ when kind == FileKind.Installer => ("Programmer", "Installationsfil"),
-            _ => ("Andet", "Passer ikke i de andre mapper"),
+            _ when Has("aftale", "cv", "loenseddel") => ("Job", words.Contains("loen", StringComparison.Ordinal) ? Say("Lønseddel", "Payslip") : Say("Papirer om job", "Papers about work")),
+            _ when Has("oevelse") => (Say("Studie", "Studies"), Say("Øvelsesopgaver", "Exercises")),
+            _ when Has("slides", "praesentation") => (Say("Studie", "Studies"), Say("Slides fra undervisningen", "Slides from the lectures")),
+            _ when Has("projekt") => (Say("Studie", "Studies"), Say("Aflevering i semesterprojektet", "Hand-in for the semester project")),
+            _ when Has("forelaesning", "eksamen", "kursus", "noter") => (Say("Studie", "Studies"), Say("Handler om et kursus", "About a course")),
+            _ when Has("lejekontrakt", "vaskemaskine", "bolig") => (Say("Bolig", "Housing"), Say("Handler om værelset", "About the room")),
+            _ when Has("faktura", "kvittering", "budget", "aarsopgoerelse") => (Say("Økonomi", "Money"), Say("Regninger, budget og skat", "Bills, budget and tax")),
+            _ when kind == FileKind.Image => (Say("Billeder", "Pictures"), Say("Foto", "Photo")),
+            _ when kind == FileKind.Installer => (Say("Programmer", "Programs"), Say("Installationsfil", "Installer")),
+            _ => (Say("Andet", "Other"), Say("Passer ikke i de andre mapper", "Does not fit the other folders")),
         };
 
         bool Has(params string[] needles) => needles.Any(needle => words.Contains(needle, StringComparison.Ordinal));

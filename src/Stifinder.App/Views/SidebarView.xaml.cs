@@ -5,6 +5,7 @@ using Stifinder.App.Platform;
 using Stifinder.App.Text;
 using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Views;
 
@@ -56,10 +57,10 @@ internal sealed partial class SidebarView : UserControl
             return;
         }
 
-        var menu = ItemMenu.ForItems([new MenuTarget(path, true)], main.Actions).Where(entry => entry.Text is not "Vis i mappe").ToList();
+        var menu = ItemMenu.ForItems([new MenuTarget(path, true)], main.Actions).Where(entry => entry.Text != ItemMenu.ShowInFolder).ToList();
         if (item.IsPinned)
         {
-            menu.Insert(1, new MenuEntry("Frigør", Glyphs.Unpin, () => Sidebar!.UnpinCommand.Execute(item)));
+            menu.Insert(1, new MenuEntry(Say("Frigør", "Unpin"), Glyphs.Unpin, () => Sidebar!.UnpinCommand.Execute(item)));
         }
 
         MenuPresenter.Show((UIElement)sender, menu, main.Actions);

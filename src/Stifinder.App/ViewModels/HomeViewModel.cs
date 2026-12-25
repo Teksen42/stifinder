@@ -5,6 +5,7 @@ using Stifinder.App.Navigation;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -16,7 +17,7 @@ internal sealed class ProjectViewModel(ProjectInfo project, string folderText)
 
     public string FolderText => folderText;
 
-    public string WhenText => Danish.When(project.LastChangedUtc);
+    public string WhenText => OnScreen.When(project.LastChangedUtc);
 
     public string KindMark => project.Kind switch
     {
@@ -28,7 +29,7 @@ internal sealed class ProjectViewModel(ProjectInfo project, string folderText)
         _ => "</>",
     };
 
-    public string SpokenName => $"Projekt {Name}, ændret {WhenText}";
+    public string SpokenName => Say($"Projekt {Name}, ændret {WhenText}", $"Project {Name}, changed {WhenText}");
 
     /// <summary>What a screen reader says about the row.</summary>
     public override string ToString() => SpokenName;
@@ -44,9 +45,9 @@ internal sealed class RecentFileViewModel(FileEntry entry, string folderText)
 
     public string FolderText => folderText;
 
-    public string WhenText => Danish.When(entry.ModifiedUtc);
+    public string WhenText => OnScreen.When(entry.ModifiedUtc);
 
-    public string SpokenName => $"{Name}, i {FolderText}, {WhenText}";
+    public string SpokenName => Say($"{Name}, i {FolderText}, {WhenText}", $"{Name}, in {FolderText}, {WhenText}");
 
     /// <summary>What a screen reader says about the row.</summary>
     public override string ToString() => SpokenName;
@@ -82,7 +83,7 @@ internal sealed partial class HomeViewModel : ObservableObject, IDisposable
         UpdateIndexLine();
     }
 
-    public static IReadOnlyList<string> Examples { get; } = ["find min ansættelseskontrakt", "pdf'er fra sidste uge"];
+    public static IReadOnlyList<string> Examples => [Say("find min ansættelseskontrakt", "find my employment contract"), Say("pdf'er fra sidste uge", "pdfs from last week")];
 
     public ItemActions Actions { get; }
 
@@ -118,10 +119,10 @@ internal sealed partial class HomeViewModel : ObservableObject, IDisposable
         {
             var (projects, files) = await Task.Run(() => (_projects.Recent(ProjectCount), Newest(_index.Snapshot())));
             CollectionSync.Apply(
-                Projects, projects, row => (row.Path, row.WhenText), item => (item.Path, Danish.When(item.LastChangedUtc)),
+                Projects, projects, row => (row.Path, row.WhenText), item => (item.Path, OnScreen.When(item.LastChangedUtc)),
                 item => new ProjectViewModel(item, _host.FriendlyPath(Path.GetDirectoryName(item.Path) ?? item.Path)), (_, _) => { });
             CollectionSync.Apply(
-                RecentFiles, files, row => (row.Path, row.WhenText), item => (item.Path, Danish.When(item.ModifiedUtc)),
+                RecentFiles, files, row => (row.Path, row.WhenText), item => (item.Path, OnScreen.When(item.ModifiedUtc)),
                 item => new RecentFileViewModel(item, _host.FriendlyPath(item.Directory)), (_, _) => { });
             HasProjects = Projects.Count > 0;
             HasRecentFiles = RecentFiles.Count > 0;
@@ -159,9 +160,11 @@ internal sealed partial class HomeViewModel : ObservableObject, IDisposable
     {
         { IsRunning: false } => null,
         { ContentTotal: > 0 } when progress.ContentDone < progress.ContentTotal =>
-            $"Læser {Danish.Number(progress.ContentDone)} af {Danish.Files(progress.ContentTotal)}",
-        { FilesSeen: > 0 } => $"Kigger mapperne igennem, {Danish.Files(progress.FilesSeen)} indtil nu",
-        _ => "Kigger mapperne igennem",
+            Say(
+                $"Læser {OnScreen.Number(progress.ContentDone)} af {OnScreen.Files(progress.ContentTotal)}",
+                $"Reading {OnScreen.Number(progress.ContentDone)} of {OnScreen.Files(progress.ContentTotal)}"),
+        { FilesSeen: > 0 } => Say($"Kigger mapperne igennem, {OnScreen.Files(progress.FilesSeen)} indtil nu", $"Looking through the folders, {OnScreen.Files(progress.FilesSeen)} so far"),
+        _ => Say("Kigger mapperne igennem", "Looking through the folders"),
     };
 
     [RelayCommand]

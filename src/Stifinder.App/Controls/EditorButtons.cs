@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Stifinder.App.ViewModels;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Controls;
 
@@ -56,8 +57,8 @@ internal sealed class EditorButtons : StackPanel
                 content = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, label } };
             }
 
-            var button = new Button { Content = content, Tag = editor.Id, IsTabStop = AreTabStops, ToolTip = $"Åbn i {name}" };
-            System.Windows.Automation.AutomationProperties.SetName(button, $"Åbn i {name}");
+            var button = new Button { Content = content, Tag = editor.Id, IsTabStop = AreTabStops, ToolTip = Say($"Åbn i {name}", $"Open in {name}") };
+            System.Windows.Automation.AutomationProperties.SetName(button, Say($"Åbn i {name}", $"Open in {name}"));
             button.SetResourceReference(StyleProperty, showName ? "GlassButton" : "IconButton");
             if (showName)
             {

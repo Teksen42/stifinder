@@ -27,6 +27,8 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
 
     public static Pictures? Requested { get; private set; }
 
+    public static string? Language { get; private set; }
+
     private MainWindow Window => _app.Shown!;
 
     private MainViewModel Main => _app.MainModel!;
@@ -52,6 +54,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             double.Parse(options.GetValueOrDefault("--skala", "1"), CultureInfo.InvariantCulture),
             text);
         TextSize.Force(text);
+        Language = options.GetValueOrDefault("--sprog");
         return ["--demo"];
     }
 
@@ -293,6 +296,14 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         {
             Main.Go(Location.Settings);
             return Task.CompletedTask;
+        }
+        );
+        yield return ("indstillinger-sprog", async () =>
+        {
+            Main.Go(Location.Settings);
+            await Settle();
+            var settings = Main.Settings;
+            settings.Language = settings.Languages.First(language => language.Id != Core.Text.Speech.Language);
         }
         );
         yield return ("indstillinger-ned", async () =>

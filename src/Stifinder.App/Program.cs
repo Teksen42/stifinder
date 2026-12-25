@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Stifinder.App.Shell;
 using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Core.Windows;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App;
 
@@ -22,6 +24,11 @@ internal static class Program
 
         if (StartArgumentsParser.ParseInstallerCommand(args) is { } command)
         {
+            if (command == InstallerCommand.InstallMenu)
+            {
+                Use(Composition.SavedLanguage(demo: false)); // the menu has texts in it
+            }
+
             return InstallerCommands.Run(command, new ShellMenu(new Editors()), new Autostart(), Environment.ProcessPath!);
         }
 
@@ -31,7 +38,13 @@ internal static class Program
             return OpenEditor(arguments);
         }
 
-        var code = RunWindow(arguments, args);
+        var code = RunWindow(arguments, args, out var opensAgain);
+        if (opensAgain)
+        {
+            // Through Windows, so the new one inherits nothing from this one.
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!, arguments.Demo ? StartArgumentsParser.Demo : "") { UseShellExecute = true })?.Dispose();
+        }
+
         ProcessEnd.Now(code);
         return code;
     }
@@ -40,6 +53,7 @@ internal static class Program
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int OpenEditor(StartArguments arguments)
     {
+        Use(Composition.SavedLanguage(demo: false));
         try
         {
             Composition.CreateEditors().Open(arguments.EditorId!, arguments.Path!);
@@ -47,14 +61,17 @@ internal static class Program
         }
         catch (Exception e)
         {
-            NativeMessage.Show(e is InvalidOperationException or IOException ? e.Message : "Programmet kunne ikke åbnes. Prøv igen om lidt.");
+            NativeMessage.Show(e is InvalidOperationException or IOException ? e.Message : Say(
+                "Programmet kunne ikke åbnes. Prøv igen om lidt.",
+                "The program could not be opened. Try again in a moment."));
             return 1;
         }
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static int RunWindow(StartArguments arguments, string[] args)
+    private static int RunWindow(StartArguments arguments, string[] args, out bool opensAgain)
     {
+        opensAgain = false;
         var name = arguments.Demo ? "Stifinder-demo" : "Stifinder";
 #if DEBUG
         name += Debugging.Pictures.Requested is null && Debugging.Outside.Requested is null ? "" : "-billeder-" + Environment.ProcessId;
@@ -65,7 +82,14 @@ internal static class Program
             return SingleInstance.HandOver(name, args) ? 0 : 1;
         }
 
+        // Before the window is made, because every text is put in it only once.
+        Use(Composition.SavedLanguage(arguments.Demo));
+#if DEBUG
+        Use(Debugging.Pictures.Language ?? Language);
+#endif
         using var app = new App(arguments, instance);
-        return app.Run();
+        var code = app.Run();
+        opensAgain = app.OpensAgain;
+        return code;
     }
 }

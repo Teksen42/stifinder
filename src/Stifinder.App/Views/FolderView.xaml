@@ -1,6 +1,7 @@
 <UserControl x:Class="Stifinder.App.Views.FolderView" x:ClassModifier="internal"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Stifinder.Preview.Text;assembly=Stifinder.Preview"
              xmlns:c="clr-namespace:Stifinder.App.Controls"
              xmlns:t="clr-namespace:Stifinder.App.Theme"
              xmlns:vm="clr-namespace:Stifinder.App.ViewModels"
@@ -58,7 +59,7 @@
                                         <c:EditorButtons x:Name="Editors" DockPanel.Dock="Right" Visibility="Collapsed" AreTabStops="False" Path="{Binding Path}" VerticalAlignment="Center"
                                                          Actions="{Binding DataContext.Actions, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                                         <TextBlock x:Name="Cloud" DockPanel.Dock="Right" Style="{StaticResource Glyph}" FontSize="13" Text="&#xE753;" Margin="8,0,0,0" Foreground="{DynamicResource Ink3}"
-                                                   ToolTip="Ligger kun i OneDrives sky" Visibility="{Binding IsCloudOnly, Converter={x:Static c:ShowWhen.Instance}}" />
+                                                   ToolTip="{s:Say 'Ligger kun i OneDrives sky', 'Only in the OneDrive cloud'}" Visibility="{Binding IsCloudOnly, Converter={x:Static c:ShowWhen.Instance}}" />
                                         <Grid>
                                             <TextBlock x:Name="Name" Style="{StaticResource Body}" FontSize="13.5" Text="{Binding Name}" VerticalAlignment="Center" />
                                             <ContentControl x:Name="Editor" Focusable="False" VerticalAlignment="Center" Margin="-7,0,0,0" />
@@ -114,7 +115,7 @@
         <DataTemplate x:Key="RenameTemplate">
             <Border CornerRadius="6" Background="{DynamicResource PopFill}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" Height="28">
                 <TextBox Style="{StaticResource PlainTextBox}" FontSize="13.5" Padding="4,0" MaxLength="250" Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}"
-                         AutomationProperties.Name="Nyt navn" Loaded="OnRenameLoaded" PreviewKeyDown="OnRenameKey" LostKeyboardFocus="OnRenameLeft" />
+                         AutomationProperties.Name="{s:Say 'Nyt navn', 'New name'}" Loaded="OnRenameLoaded" PreviewKeyDown="OnRenameKey" LostKeyboardFocus="OnRenameLeft" />
             </Border>
         </DataTemplate>
     </UserControl.Resources>
@@ -131,27 +132,27 @@
                 <ColumnDefinition Width="{Binding Type, Source={StaticResource Columns}}" />
                 <ColumnDefinition Width="{Binding Size, Source={StaticResource Columns}}" />
             </Grid.ColumnDefinitions>
-            <Button Style="{StaticResource HeaderButton}" CommandParameter="{x:Static f:SortColumn.Name}" Margin="4,0,0,0" AutomationProperties.Name="Sortér efter navn" AutomationProperties.ItemStatus="{Binding Sort.NameStatus}">
+            <Button Style="{StaticResource HeaderButton}" CommandParameter="{x:Static f:SortColumn.Name}" Margin="4,0,0,0" AutomationProperties.Name="{s:Say 'Sortér efter navn', 'Sort by name'}" AutomationProperties.ItemStatus="{Binding Sort.NameStatus}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Navn" />
+                    <TextBlock Text="{s:Say 'Navn', 'Name'}" />
                     <TextBlock Style="{StaticResource SortArrow}" Visibility="{Binding Sort.Column, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Name}" />
                 </StackPanel>
             </Button>
-            <Button Grid.Column="1" Style="{StaticResource HeaderButton}" CommandParameter="{x:Static f:SortColumn.Modified}" AutomationProperties.Name="Sortér efter hvornår filerne er ændret" AutomationProperties.ItemStatus="{Binding Sort.ModifiedStatus}">
+            <Button Grid.Column="1" Style="{StaticResource HeaderButton}" CommandParameter="{x:Static f:SortColumn.Modified}" AutomationProperties.Name="{s:Say 'Sortér efter hvornår filerne er ændret', 'Sort by when the files were changed'}" AutomationProperties.ItemStatus="{Binding Sort.ModifiedStatus}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Ændret" />
+                    <TextBlock Text="{s:Say 'Ændret', 'Changed'}" />
                     <TextBlock Style="{StaticResource SortArrow}" Visibility="{Binding Sort.Column, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Modified}" />
                 </StackPanel>
             </Button>
-            <Button Grid.Column="2" Style="{StaticResource HeaderButton}" CommandParameter="{x:Static f:SortColumn.Type}" AutomationProperties.Name="Sortér efter type" AutomationProperties.ItemStatus="{Binding Sort.TypeStatus}">
+            <Button Grid.Column="2" Style="{StaticResource HeaderButton}" CommandParameter="{x:Static f:SortColumn.Type}" AutomationProperties.Name="{s:Say 'Sortér efter type', 'Sort by type'}" AutomationProperties.ItemStatus="{Binding Sort.TypeStatus}">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Type" />
                     <TextBlock Style="{StaticResource SortArrow}" Visibility="{Binding Sort.Column, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Type}" />
                 </StackPanel>
             </Button>
-            <Button Grid.Column="3" Style="{StaticResource HeaderButton}" CommandParameter="{x:Static f:SortColumn.Size}" HorizontalContentAlignment="Right" Margin="0,0,8,0" AutomationProperties.Name="Sortér efter størrelse" AutomationProperties.ItemStatus="{Binding Sort.SizeStatus}">
+            <Button Grid.Column="3" Style="{StaticResource HeaderButton}" CommandParameter="{x:Static f:SortColumn.Size}" HorizontalContentAlignment="Right" Margin="0,0,8,0" AutomationProperties.Name="{s:Say 'Sortér efter størrelse', 'Sort by size'}" AutomationProperties.ItemStatus="{Binding Sort.SizeStatus}">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="Størrelse" />
+                    <TextBlock Text="{s:Say 'Størrelse', 'Size'}" />
                     <TextBlock Style="{StaticResource SortArrow}" Visibility="{Binding Sort.Column, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Size}" />
                 </StackPanel>
             </Button>
@@ -159,7 +160,7 @@
 
         <c:FileList x:Name="List" Grid.Row="1" Style="{StaticResource PlainList}" ItemsSource="{Binding Items}" ItemContainerStyle="{StaticResource FileRowStyle}"
                     SelectionMode="Extended" IsTextSearchEnabled="True" TextSearch.TextPath="Name" AllowDrop="True" Background="Transparent"
-                    AutomationProperties.Name="Filer og mapper" SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnDoubleClick"
+                    AutomationProperties.Name="{s:Say 'Filer og mapper', 'Files and folders'}" SelectionChanged="OnSelectionChanged" MouseDoubleClick="OnDoubleClick"
                     PreviewMouseLeftButtonDown="OnPress" PreviewMouseMove="OnDragStart" MouseDown="OnEmptyPress" ContextMenuOpening="OnContextMenu"
                     DragOver="OnDragOver" DragLeave="OnDragLeave" Drop="OnDrop">
             <ListBox.InputBindings>
@@ -175,13 +176,13 @@
         <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" t:Enter.IsOn="True" IsHitTestVisible="False"
                     Visibility="{Binding IsEmpty, Converter={x:Static c:ShowWhen.Instance}}">
             <TextBlock Style="{StaticResource Glyph}" Text="&#xE838;" FontSize="34" Foreground="{DynamicResource Ink3}" />
-            <TextBlock Style="{StaticResource Body}" Text="Mappen er tom" Margin="0,14,0,0" HorizontalAlignment="Center" />
-            <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Ink3}" Text="Træk filer hertil, eller tryk Ctrl+Shift+N for en ny mappe" Margin="0,4,0,0" HorizontalAlignment="Center" />
+            <TextBlock Style="{StaticResource Body}" Text="{s:Say 'Mappen er tom', 'The folder is empty'}" Margin="0,14,0,0" HorizontalAlignment="Center" />
+            <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Ink3}" Text="{s:Say 'Træk filer hertil, eller tryk Ctrl+Shift+N for en ny mappe', 'Drag files here, or press Ctrl+Shift+N for a new folder'}" Margin="0,4,0,0" HorizontalAlignment="Center" />
         </StackPanel>
         <StackPanel Grid.Row="1" VerticalAlignment="Center" HorizontalAlignment="Center" t:Enter.IsOn="True"
                     Visibility="{Binding Error, Converter={x:Static c:ShowWhen.Instance}}">
             <TextBlock Style="{StaticResource Body}" Text="{Binding Error}" Margin="24,0" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" TextTrimming="None" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding Error}" />
-            <Button Style="{StaticResource GlassButton}" Content="Prøv igen" Command="{Binding RefreshCommand}" Margin="0,14,0,0" HorizontalAlignment="Center" />
+            <Button Style="{StaticResource GlassButton}" Content="{s:Say 'Prøv igen', 'Try again'}" Command="{Binding RefreshCommand}" Margin="0,14,0,0" HorizontalAlignment="Center" />
         </StackPanel>
         <c:Trail Grid.Row="1" Width="120" Height="22" IsWandering="{Binding IsLoading}" Visibility="{Binding IsLoading, Converter={x:Static c:ShowWhen.Instance}}"
                  HorizontalAlignment="Center" VerticalAlignment="Center" />

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
 using Stifinder.Core.Windows;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Tidy;
 
@@ -131,12 +132,12 @@ public sealed partial class TidyService : ITidyService, IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new TidyPlan(root, [], false, null, "Windows giver ikke lov til at se, hvad der er i mappen.", null);
+            return new TidyPlan(root, [], false, null, Say("Windows giver ikke lov til at se, hvad der er i mappen.", "Windows does not allow a look at what is in the folder."), null);
         }
 
         if (content.IsEmpty)
         {
-            return new TidyPlan(root, [], false, "Mappen er tom.", null, null);
+            return new TidyPlan(root, [], false, Say("Mappen er tom.", "The folder is empty."), null, null);
         }
 
         var bin = await ForTheBinAsync(content.Files, cancellationToken).ConfigureAwait(false);
@@ -163,7 +164,9 @@ public sealed partial class TidyService : ITidyService, IDisposable
             }
             else
             {
-                notice = "Claude er ikke slået til eller mangler en nøgle. Forslaget er lavet ud fra navne og filtyper.";
+                notice = Say(
+                    "Claude er ikke slået til eller mangler en nøgle. Forslaget er lavet ud fra navne og filtyper.",
+                    "Claude is not switched on or has no key. The suggestion is made from names and file types.");
             }
         }
 
@@ -179,7 +182,9 @@ public sealed partial class TidyService : ITidyService, IDisposable
                 placement.File.Path,
                 TidyAction.Move,
                 placement.Folder,
-                placement.File.CloudOnly ? placement.Reason + ". Ligger kun i OneDrive og flyttes uden at blive hentet" : placement.Reason,
+                placement.File.CloudOnly ? placement.Reason + Say(
+                    ". Ligger kun i OneDrive og flyttes uden at blive hentet",
+                    ". Only in OneDrive, and moved without being downloaded") : placement.Reason,
                 SelectedByDefault: true))
             .Concat(bin.Select(suggestion => new TidyItem(suggestion.File.Path, TidyAction.Recycle, null, suggestion.Reason, SelectedByDefault: false)))
             .ToList();
@@ -197,13 +202,13 @@ public sealed partial class TidyService : ITidyService, IDisposable
     {
         var bin = files
             .Where(file => file.CanMove && !file.CloudOnly && TidyRules.IsInstaller(file) && NowUtc - file.ModifiedUtc > OldInstaller)
-            .Select(file => new BinSuggestion(file, $"Installationsfil fra {TidyMessages.Date(file.Modified)}", null))
+            .Select(file => new BinSuggestion(file, Say($"Installationsfil fra {TidyMessages.Date(file.Modified)}", $"Installer from {TidyMessages.Date(file.Modified)}"), null))
             .ToList();
         var installers = bin.Select(suggestion => suggestion.File).ToHashSet();
         var copies = await Duplicates.FindAsync(files.Where(file => !installers.Contains(file)), cancellationToken).ConfigureAwait(false);
         bin.AddRange(copies
             .Where(pair => pair.Copy.CanMove)
-            .Select(pair => new BinSuggestion(pair.Copy, $"Præcis kopi af {pair.Original.Name}", pair.Original)));
+            .Select(pair => new BinSuggestion(pair.Copy, Say($"Præcis kopi af {pair.Original.Name}", $"Exact copy of {pair.Original.Name}"), pair.Original)));
         return bin;
     }
 
@@ -236,17 +241,22 @@ public sealed partial class TidyService : ITidyService, IDisposable
     {
         if (placements.Count == 0 && bin == 0)
         {
-            const string Wait = "fra det seneste døgn. Nye filer bliver liggende, til de er et døgn gamle.";
-            return loose == 0 ? "Her ser ryddeligt ud. Der ligger ingen løse filer i mappen."
-                : recent == 0 ? "Her ser allerede ryddeligt ud. Der er ikke noget, der er værd at flytte."
-                : recent == loose && loose > 1 ? $"Alle {TidyMessages.Files(loose)} er {Wait}"
-                : $"Der er ikke noget, der er værd at flytte lige nu. {TidyMessages.Files(recent)} er {Wait}";
+            var wait = Say(
+                "fra det seneste døgn. Nye filer bliver liggende, til de er et døgn gamle.",
+                "from the last 24 hours. New files stay where they are until they are a day old.");
+            return loose == 0 ? Say("Her ser ryddeligt ud. Der ligger ingen løse filer i mappen.", "It looks tidy here. There are no loose files in the folder.")
+                : recent == 0 ? Say("Her ser allerede ryddeligt ud. Der er ikke noget, der er værd at flytte.", "It already looks tidy here. There is nothing worth moving.")
+                : recent == loose && loose > 1 ? Say($"Alle {TidyMessages.Files(loose)} er {wait}", $"All {TidyMessages.Files(loose)} are {wait}")
+                : Say(
+                    $"Der er ikke noget, der er værd at flytte lige nu. {TidyMessages.Files(recent)} er {wait}",
+                    $"There is nothing worth moving right now. {TidyMessages.Files(recent)} {(recent == 1 ? "is" : "are")} {wait}");
         }
 
         var parts = new List<string>();
         if (placements.Count > 0)
         {
-            parts.Add($"{TidyMessages.Files(placements.Count)} kan sorteres i {TidyMessages.Folders(placements.Select(placement => placement.Folder).Distinct(StringComparer.OrdinalIgnoreCase).Count())}.");
+            var (files, folders) = (TidyMessages.Files(placements.Count), TidyMessages.Folders(placements.Select(placement => placement.Folder).Distinct(StringComparer.OrdinalIgnoreCase).Count()));
+            parts.Add(Say($"{files} kan sorteres i {folders}.", $"{files} can be sorted into {folders}."));
         }
 
         if (fromClaude is not null)
@@ -256,16 +266,20 @@ public sealed partial class TidyService : ITidyService, IDisposable
 
         if (bin > 0)
         {
-            parts.Add($"{TidyMessages.Files(bin)} kan lægges i papirkurven, hvis du selv sætter flueben ved {(bin == 1 ? "den" : "dem")}.");
+            parts.Add(Say(
+                $"{TidyMessages.Files(bin)} kan lægges i papirkurven, hvis du selv sætter flueben ved {(bin == 1 ? "den" : "dem")}.",
+                $"{TidyMessages.Files(bin)} can go in the Recycle Bin if you tick {(bin == 1 ? "it" : "them")} yourself."));
         }
 
         var staying = loose - placements.Count - bin;
         if (staying > 0)
         {
             var why = recent == 0 ? "."
-                : recent < staying ? $". {TidyMessages.Files(recent)} er fra det seneste døgn."
-                : $", fordi {(staying == 1 ? "den" : "de")} er fra det seneste døgn.";
-            parts.Add($"{TidyMessages.Files(staying)} bliver liggende{why}");
+                : recent < staying ? Say($". {TidyMessages.Files(recent)} er fra det seneste døgn.", $". {TidyMessages.Files(recent)} {(recent == 1 ? "is" : "are")} from the last 24 hours.")
+                : Say($", fordi {(staying == 1 ? "den" : "de")} er fra det seneste døgn.", $", because {(staying == 1 ? "it is" : "they are")} from the last 24 hours.");
+            parts.Add(Say(
+                $"{TidyMessages.Files(staying)} bliver liggende{why}",
+                $"{TidyMessages.Files(staying)} {(staying == 1 ? "stays" : "stay")} where {(staying == 1 ? "it is" : "they are")}{why}"));
         }
 
         return string.Join(' ', parts);
@@ -297,17 +311,19 @@ public sealed partial class TidyService : ITidyService, IDisposable
         {
             if (string.IsNullOrWhiteSpace(folder))
             {
-                return "Der er ikke valgt en mappe.";
+                return Say("Der er ikke valgt en mappe.", "No folder has been chosen.");
             }
 
             root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
             return FolderNames.HasBrokenCharacter(root)
-                ? "Der er et tegn i mappens navn, som er gået i stykker. Så ville oprydningen ikke kunne fortrydes. Giv mappen et andet navn først."
-                : _guard.Refuse(root) ?? (Directory.Exists(root) ? null : "Mappen findes ikke.");
+                ? Say(
+                    "Der er et tegn i mappens navn, som er gået i stykker. Så ville oprydningen ikke kunne fortrydes. Giv mappen et andet navn først.",
+                    "There is a broken character in the name of the folder. The tidy-up could not have been undone. Give the folder another name first.")
+                : _guard.Refuse(root) ?? (Directory.Exists(root) ? null : Say("Mappen findes ikke.", "The folder does not exist."));
         }
         catch (Exception e) when (e is ArgumentException or IOException or NotSupportedException or UnauthorizedAccessException)
         {
-            return "Stien til mappen kan ikke bruges.";
+            return Say("Stien til mappen kan ikke bruges.", "The path to the folder cannot be used.");
         }
     }
 
@@ -325,8 +341,10 @@ public sealed partial class TidyService : ITidyService, IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            const string NoJournal = "Listen, som oprydningen kan fortrydes med, kunne ikke gemmes, så intet er flyttet.";
-            return new TidyOutcome("", 0, 0, [.. items.Select(item => new TidyFailure(item.SourcePath, NoJournal))]);
+            var noJournal = Say(
+                "Listen, som oprydningen kan fortrydes med, kunne ikke gemmes, så intet er flyttet.",
+                "The list that lets you undo the tidy-up could not be saved, so nothing has been moved.");
+            return new TidyOutcome("", 0, 0, [.. items.Select(item => new TidyFailure(item.SourcePath, noJournal))]);
         }
 
         using (journal)
@@ -367,17 +385,19 @@ public sealed partial class TidyService : ITidyService, IDisposable
     {
         if (JournalFile.Read(_paths.JournalFolder, journalId) is not { } journal)
         {
-            return new UndoOutcome(0, [new TidyFailure("", "Oprydningen findes ikke længere på listen.")]);
+            return new UndoOutcome(0, [new TidyFailure("", Say("Oprydningen findes ikke længere på listen.", "The tidy-up is no longer on the list."))]);
         }
 
         if (journal.Undone)
         {
-            return new UndoOutcome(0, [new TidyFailure(journal.Root, "Oprydningen er allerede fortrudt.")]);
+            return new UndoOutcome(0, [new TidyFailure(journal.Root, Say("Oprydningen er allerede fortrudt.", "The tidy-up has already been undone."))]);
         }
 
         if (!Directory.Exists(journal.Root))
         {
-            return new UndoOutcome(0, [new TidyFailure(journal.Root, "Mappen er der ikke lige nu. Prøv igen, når den er tilbage.")]);
+            return new UndoOutcome(0, [new TidyFailure(journal.Root, Say(
+                "Mappen er der ikke lige nu. Prøv igen, når den er tilbage.",
+                "The folder is not there right now. Try again when it is back."))]);
         }
 
         var restored = 0;
@@ -427,7 +447,9 @@ public sealed partial class TidyService : ITidyService, IDisposable
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     open = true;
-                    messages.Add(new TidyFailure(entry.To, TidyMessages.Explain(e, entry.To, "Filen kunne ikke flyttes tilbage. Prøv at fortryde igen om lidt.")));
+                    messages.Add(new TidyFailure(entry.To, TidyMessages.Explain(e, entry.To, Say(
+                        "Filen kunne ikke flyttes tilbage. Prøv at fortryde igen om lidt.",
+                        "The file could not be moved back. Try to undo again in a moment."))));
                 }
             }
 
@@ -446,7 +468,7 @@ public sealed partial class TidyService : ITidyService, IDisposable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            messages.Add(new TidyFailure(journal.Root, "Listen over oprydningen kunne ikke opdateres. Prøv igen."));
+            messages.Add(new TidyFailure(journal.Root, Say("Listen over oprydningen kunne ikke opdateres. Prøv igen.", "The list of the tidy-up could not be updated. Try again.")));
         }
 
         return new UndoOutcome(restored, messages);
@@ -461,7 +483,7 @@ public sealed partial class TidyService : ITidyService, IDisposable
         var folder = Path.GetDirectoryName(Path.GetFullPath(entry.To)) ?? "";
         if (!TidyGuard.IsSame(Path.GetDirectoryName(Path.GetFullPath(entry.From)) ?? "", root) || !TidyGuard.IsSame(Path.GetDirectoryName(folder) ?? "", root))
         {
-            return (true, false, new TidyFailure(entry.To, "Filen ligger uden for mappen, så den er ikke rørt."));
+            return (true, false, new TidyFailure(entry.To, Say("Filen ligger uden for mappen, så den er ikke rørt.", "The file is outside the folder, so it has not been touched.")));
         }
 
         if (entry.IsBackAlready)
@@ -477,7 +499,9 @@ public sealed partial class TidyService : ITidyService, IDisposable
 
         if (!LooseFiles.IsDirectlyIn(folder, realRoot))
         {
-            return (false, false, new TidyFailure(entry.To, "Mappen er blevet en henvisning til et andet sted, så filen er ikke rørt."));
+            return (false, false, new TidyFailure(entry.To, Say(
+                "Mappen er blevet en henvisning til et andet sted, så filen er ikke rørt.",
+                "The folder has become a link to another place, so the file has not been touched.")));
         }
 
         var name = Path.GetFileName(entry.From);
@@ -490,7 +514,9 @@ public sealed partial class TidyService : ITidyService, IDisposable
         _files.Move(entry.To, destination);
         return (true, true, TidyGuard.IsSame(destination, entry.From)
             ? null
-            : new TidyFailure(destination, $"Der er kommet en anden fil, der hedder {name}, så den her er lagt tilbage som {Path.GetFileName(destination)}."));
+            : new TidyFailure(destination, Say(
+                $"Der er kommet en anden fil, der hedder {name}, så den her er lagt tilbage som {Path.GetFileName(destination)}.",
+                $"There is now another file called {name}, so this one has been put back as {Path.GetFileName(destination)}.")));
     }
 
     private static void RemoveIfEmpty(string folder)

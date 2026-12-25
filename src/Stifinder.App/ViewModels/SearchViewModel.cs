@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Stifinder.App.Navigation;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -13,7 +14,7 @@ namespace Stifinder.App.ViewModels;
 /// </summary>
 internal sealed partial class SearchViewModel : ObservableObject, IDisposable
 {
-    private const string WentWrong = "Søgningen gik galt. Prøv at skrive det på en anden måde.";
+    private static string WentWrong => Say("Søgningen gik galt. Prøv at skrive det på en anden måde.", "The search went wrong. Try to write it another way.");
 
     private readonly ISmartSearch _search;
     private readonly IAssistant _assistant;
@@ -88,7 +89,11 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsUnsure { get; private set; }
 
-    public string UnsureText => _isPath ? "Den sti findes ikke. Det her ligner mest:" : "Jeg fandt ikke noget, der passer godt. Det her ligner mest:";
+    public string UnsureText => _isPath ? Say(
+        "Den sti findes ikke. Det her ligner mest:",
+        "That path does not exist. These are the closest:") : Say(
+        "Jeg fandt ikke noget, der passer godt. Det her ligner mest:",
+        "Nothing fits well. These are the closest:");
 
     [ObservableProperty]
     public partial bool ShowAiHint { get; private set; }
@@ -97,7 +102,9 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     public bool CanAskClaude => _assistant.IsReady && !_isPath && !IsThinking && !HasBest && _shownFor.Length > 0 && _answeredFor != _shownFor;
 
     /// <summary>What a screen reader says about the field.</summary>
-    public string SpokenHelp => "Skriv, hvad du leder efter. Pil ned går til resultaterne." + (_assistant.IsReady ? " Enter spørger Claude." : "");
+    public string SpokenHelp => Say(
+        "Skriv, hvad du leder efter. Pil ned går til resultaterne.",
+        "Type what you are looking for. The down arrow goes to the results.") + (_assistant.IsReady ? Say(" Enter spørger Claude.", " Enter asks Claude.") : "");
 
     [ObservableProperty]
     public partial SearchHitViewModel? Selected { get; set; }
@@ -360,7 +367,9 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             Log.Error("Spørgsmål", e);
             if (!token.IsCancellationRequested)
             {
-                Notice = _assistant.IsReady ? "Claude kunne ikke svare. Her er det, din egen computer fandt." : WentWrong;
+                Notice = _assistant.IsReady ? Say(
+                    "Claude kunne ikke svare. Her er det, din egen computer fandt.",
+                    "Claude could not answer. Here is what your own computer found.") : WentWrong;
                 IsUnsure = FitsBadly;
             }
         }
@@ -406,8 +415,10 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         _shownFor = question;
         Understood = Describe(result.Query);
         Summary = result.TotalMatches == 0 || _isPath ? ""
-            : result.TotalMatches > result.Hits.Count ? $"{Danish.Files(result.TotalMatches)}, de {Danish.Number(result.Hits.Count)} bedste vises"
-            : Danish.Files(result.TotalMatches);
+            : result.TotalMatches > result.Hits.Count ? Say(
+                $"{OnScreen.Files(result.TotalMatches)}, de {OnScreen.Number(result.Hits.Count)} bedste vises",
+                $"{OnScreen.Files(result.TotalMatches)}, the best {OnScreen.Number(result.Hits.Count)} are shown")
+            : OnScreen.Files(result.TotalMatches);
         IsEmptyHanded = result.Hits.Count == 0;
         FitsBadly = result.NothingFits && best is null && !IsEmptyHanded;
         IsUnsure &= FitsBadly;
@@ -461,29 +472,29 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     private static string? Describe(SearchQuery query)
     {
         var parts = query.Groups.Select(group => group.Label).ToList();
-        parts.AddRange(query.Kinds.Select(FileKinds.DanishName));
+        parts.AddRange(query.Kinds.Select(FileKinds.NameOf));
         parts.AddRange(query.Extensions.Select(extension => "." + extension));
-        if (Danish.SizeRange(query.MinSize, query.MaxSize) is { } size)
+        if (OnScreen.SizeRange(query.MinSize, query.MaxSize) is { } size)
         {
             parts.Add(size);
         }
 
-        if (Danish.Period(query.FromUtc, query.ToUtc, DateTime.Now) is { } period)
+        if (OnScreen.Period(query.FromUtc, query.ToUtc, DateTime.Now) is { } period)
         {
             parts.Add(period);
         }
 
         if (query.FolderHint is { Length: > 0 } folder)
         {
-            parts.Add($"i {folder}");
+            parts.Add(Say($"i {folder}", $"in {folder}"));
         }
 
         var order = query.Sort switch
         {
-            SortOrder.Newest => "nyeste først",
-            SortOrder.Oldest => "ældste først",
-            SortOrder.Largest => "største først",
-            SortOrder.Smallest => "mindste først",
+            SortOrder.Newest => Say("nyeste først", "newest first"),
+            SortOrder.Oldest => Say("ældste først", "oldest first"),
+            SortOrder.Largest => Say("største først", "largest first"),
+            SortOrder.Smallest => Say("mindste først", "smallest first"),
             _ => null,
         };
         if (order is not null)

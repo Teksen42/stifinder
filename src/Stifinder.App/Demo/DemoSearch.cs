@@ -1,16 +1,17 @@
 using Stifinder.Core.Model;
 using Stifinder.Core.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Demo;
 
 /// <summary>A small stand-in for the real search: enough to try the window, with an invented answer from Claude.</summary>
 internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmartSearch
 {
-    private static readonly HashSet<string> Filler = [.. "find min mit mine en et den det der de fra til i paa med om og for har jeg hvor er ligger vis mig som sidste uge denne uges alle nyeste".Split(' ')];
+    private static readonly HashSet<string> Filler = [.. "find min mit mine en et den det der de fra til i paa med om og for har jeg hvor er ligger vis mig som sidste uge denne uges alle nyeste my the employment".Split(' ')];
 
     private static readonly string[][] Synonyms =
     [
-        ["kontrakt", "ansaettelseskontrakt", "aftale", "lejekontrakt", "gruppekontrakt"],
+        ["kontrakt", "ansaettelseskontrakt", "aftale", "lejekontrakt", "gruppekontrakt", "contract"],
         ["loenseddel", "loensedler", "loen"],
         ["kvittering", "faktura", "regning"],
         ["bolig", "lejekontrakt", "husleje"],
@@ -48,18 +49,22 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
         await Task.Delay(1500, cancellationToken);
         if (result.Hits.Count == 0)
         {
-            return new(result, true, null, null, "Claude fandt heller ikke noget, der passer.");
+            return new(result, true, null, null, Say("Claude fandt heller ikke noget, der passer.", "Claude did not find anything that fits either."));
         }
 
         if (result.NothingFits)
         {
-            return new(result, true, "Ingen af filerne nævner det, du spørger om.", null, null);
+            return new(result, true, Say("Ingen af filerne nævner det, du spørger om.", "None of the files mention what you ask about."), null, null);
         }
 
-        var best = result.Hits.FirstOrDefault(hit => index.GetText(hit.Entry.Id)?.StartsWith("Ansættelseskontrakt", StringComparison.Ordinal) == true && question.Contains("kontrakt", StringComparison.OrdinalIgnoreCase)) ?? result.Hits[0];
+        var best = result.Hits.FirstOrDefault(hit => index.GetText(hit.Entry.Id)?.StartsWith("Ansættelseskontrakt", StringComparison.Ordinal) == true && (question.Contains("kontrakt", StringComparison.OrdinalIgnoreCase) || question.Contains("contract", StringComparison.OrdinalIgnoreCase))) ?? result.Hits[0];
         var explanation = best.Entry.Name.StartsWith("Aftale", StringComparison.Ordinal)
-            ? "Det er din underskrevne ansættelseskontrakt med Novafikt. Filen hedder noget andet, men den ligger i Overførsler sammen med en kopi fra samme dag."
-            : $"Den passer bedst til det, du spørger om, og er ændret senest af de {result.Hits.Count}, der ligner.";
+            ? Say(
+                "Det er din underskrevne ansættelseskontrakt med Novafikt. Filen hedder noget andet, men den ligger i Overførsler sammen med en kopi fra samme dag.",
+                "It is your signed employment contract with Novafikt. The file has another name, but it is in Downloads together with a copy from the same day.")
+            : Say(
+                $"Den passer bedst til det, du spørger om, og er ændret senest af de {result.Hits.Count}, der ligner.",
+                $"It fits your question best, and it is the latest changed of the {result.Hits.Count} that look alike.");
         return new(result, true, explanation, best.Entry.Id, null);
     }
 
@@ -158,10 +163,10 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
 
         var reason = (inName, inText) switch
         {
-            (true, true) => "Navn og indhold",
-            (true, false) => "Navnet passer",
-            (false, true) => "Står i filen",
-            _ => query.Groups.Count == 0 ? "Fra den sidste uge" : "Mappen passer",
+            (true, true) => Say("Navn og indhold", "Name and contents"),
+            (true, false) => Say("Navnet passer", "The name fits"),
+            (false, true) => Say("Står i filen", "Is in the file"),
+            _ => query.Groups.Count == 0 ? Say("Fra den sidste uge", "From the last week") : Say("Mappen passer", "The folder fits"),
         };
         return new(entry, score, Merge(nameSpans), original, Merge(textSpans), reason) { Fit = mayMiss ? 0.2 : 1 };
     }

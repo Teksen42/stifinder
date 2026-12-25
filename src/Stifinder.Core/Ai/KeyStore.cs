@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Ai;
 
@@ -20,14 +21,16 @@ public sealed partial class KeyStore(AppPaths paths) : IKeyStore
 
     public string? Hint => Read() is { } key ? key[^4..] : null;
 
-    /// <summary>Throws <see cref="FormatException"/> with a Danish message when the text is not shaped like a key.</summary>
+    /// <summary>Throws <see cref="FormatException"/> with a message when the text is not shaped like a key.</summary>
     public void Save(string key)
     {
         ArgumentNullException.ThrowIfNull(key);
         var trimmed = key.Trim();
         if (!KeyShape().IsMatch(trimmed))
         {
-            throw new FormatException("Det ligner ikke en nøgle fra Anthropic. Den begynder med sk-ant- og skal kopieres i hele sin længde.");
+            throw new FormatException(Say(
+                "Det ligner ikke en nøgle fra Anthropic. Den begynder med sk-ant- og skal kopieres i hele sin længde.",
+                "This does not look like a key from Anthropic. It begins with sk-ant- and has to be copied in full."));
         }
 
         var plain = Encoding.UTF8.GetBytes(trimmed);

@@ -6,6 +6,7 @@ using Stifinder.App.Navigation;
 using Stifinder.App.Platform;
 using Stifinder.App.Shell;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -121,7 +122,9 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
     {
         if (_parts.Services.Settings.AreLost)
         {
-            Tell("Dine indstillinger kunne ikke læses og er sat tilbage. Se efter, hvilke mapper der er med.", "Se efter", () => Go(Location.Settings));
+            Tell(Say(
+                "Dine indstillinger kunne ikke læses og er sat tilbage. Se efter, hvilke mapper der er med.",
+                "Your settings could not be read and have been reset. Check which folders are included."), Say("Se efter", "Check"), () => Go(Location.Settings));
         }
 
         try
@@ -131,7 +134,9 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         catch (Exception e)
         {
             Log.Error("Indekset", e);
-            Tell("Søgningen kunne ikke starte. Se efter, om disken er fuld, og åbn Stifinder igen.");
+            Tell(Say(
+                "Søgningen kunne ikke starte. Se efter, om disken er fuld, og åbn Stifinder igen.",
+                "The search could not start. Check whether the disk is full, and open Stifinder again."));
         }
     }
 
@@ -177,7 +182,7 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
                 await Actions.OpenFileAsync(path);
                 break;
             default:
-                Tell($"“{Path.GetFileName(path)}” findes ikke længere.");
+                Tell(Say($"“{Path.GetFileName(path)}” findes ikke længere.", $"“{Path.GetFileName(path)}” no longer exists."));
                 break;
         }
     }
@@ -395,8 +400,8 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         {
             Page.Folder => $"{Crumbs[^1].Name} - Stifinder",
             Page.Search => $"{place.Question} - Stifinder",
-            Page.Tidy => "Ryd op - Stifinder",
-            Page.Settings => "Indstillinger - Stifinder",
+            Page.Tidy => Say("Ryd op - Stifinder", "Tidy up - Stifinder"),
+            Page.Settings => Say("Indstillinger - Stifinder", "Settings - Stifinder"),
             _ => "Stifinder",
         };
         BackCommand.NotifyCanExecuteChanged();
@@ -417,13 +422,13 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
                 Preview.Show(null, Folder.StatusText, isPicked: false);
                 break;
             case Page.Folder when Folder is { Folder: { } path, Error: null } && Crumbs.Count > 0:
-                Preview.Show(new(path, Crumbs[^1].Name, IsFolder: true, FriendlyPath(PathText.Parent(path) ?? path), "Mappe", Folder.StatusText, ""), null, isPicked: false);
+                Preview.Show(new(path, Crumbs[^1].Name, IsFolder: true, FriendlyPath(PathText.Parent(path) ?? path), Say("Mappe", "Folder"), Folder.StatusText, ""), null, isPicked: false);
                 break;
             case Page.Search when (Search.Selected ?? Search.Best ?? (Search.FitsBadly ? null : Search.Hits.FirstOrDefault())) is { } hit:
                 Preview.Show(new(hit.Hit.Entry, hit.FolderText), null, Search.IsPicked);
                 break;
             case Page.Search when Search.Hits.Count > 0:
-                Preview.Show(null, "Vælg en fil for at se den her", isPicked: false);
+                Preview.Show(null, Say("Vælg en fil for at se den her", "Choose a file to see it here"), isPicked: false);
                 break;
             case Page.Folder or Page.Search:
                 Preview.Show(null, null, isPicked: false);

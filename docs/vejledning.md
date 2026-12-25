@@ -37,6 +37,12 @@ mapper ude under **Indstillinger**. Filer, der kun ligger i skyen, bliver ikke h
 Vælger du et helt drev som `C:\`, springer den Windows, programmer og mapper som `.vscode` over. De kan fylde en million
 filer, som du aldrig leder efter. Vil du søge i en af dem, så tilføj den mappe for sig.
 
+## Dansk eller engelsk
+
+Stifinder er på dansk fra start. Vil du have det på engelsk, så vælg **English** øverst under **Indstillinger**, og tryk på
+**Open again now**. Så er vinduerne, højreklikmenuen og Claudes svar på engelsk. Du skifter tilbage samme sted. Du kan søge
+på begge sprog, uanset hvad du har valgt.
+
 ## Find en fil
 
 Tryk **Win+Shift+F** fra et hvilket som helst program, og skriv, som du ville sige det:

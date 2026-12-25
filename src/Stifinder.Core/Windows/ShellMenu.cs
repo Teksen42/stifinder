@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Windows;
 
@@ -155,19 +156,19 @@ public sealed partial class ShellMenu : IShellMenu
                 // Nobody sets Claude to work on a whole drive.
                 if (installed.FirstOrDefault(editor => editor.Id == id) is { } editor && (place is Folders or Background || !editor.WantsFolder))
                 {
-                    yield return Make(verb, $"Åbn i {editor.Name}", editor.ExecutablePath, $"{StartArgumentsParser.Editor} {id} {item}", false);
+                    yield return Make(verb, Say($"Åbn i {editor.Name}", $"Open in {editor.Name}"), editor.ExecutablePath, $"{StartArgumentsParser.Editor} {id} {item}", false);
                 }
             }
 
             if (place != Files)
             {
                 var show = place == Folders ? $"{StartArgumentsParser.Show} {item}" : item;
-                yield return Make(ShowVerb, "Vis i programmet Stifinder", application, show, true);
+                yield return Make(ShowVerb, Say("Vis i programmet Stifinder", "Show in Stifinder"), application, show, true);
             }
 
             if (place is Folders or Background)
             {
-                yield return Make(TidyVerb, "Ryd op her", application, $"{StartArgumentsParser.Tidy} {item}", true);
+                yield return Make(TidyVerb, Say("Ryd op her", "Tidy up here"), application, $"{StartArgumentsParser.Tidy} {item}", true);
             }
 
             Entry Make(string verb, string title, string icon, string arguments, bool oneAtATime) =>
@@ -208,7 +209,7 @@ public sealed partial class ShellMenu : IShellMenu
         if (existing is null && _editors.Installed.FirstOrDefault(editor => editor.Id == IEditors.VsCode) is { } code)
         {
             using var key = _currentUser.CreateSubKey(CodeFirstMenu);
-            key.SetValue("Title", $"Åbn i {code.Name}");
+            key.SetValue("Title", Say($"Åbn i {code.Name}", $"Open in {code.Name}"));
             key.SetValue(Ours, 1);
         }
     }

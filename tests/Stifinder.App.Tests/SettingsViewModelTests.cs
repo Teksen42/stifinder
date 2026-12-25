@@ -21,6 +21,32 @@ public sealed class SettingsViewModelTests
     });
 
     [Fact]
+    public void A_new_language_is_saved_and_told_about_in_that_language() => UiThread.Run(() =>
+    {
+        using var setup = new DemoSetup();
+        var settings = setup.Main.Settings;
+        Assert.Equal(["Dansk", "English"], settings.Languages.Select(language => language.Name));
+        Assert.Equal("Dansk", settings.Language!.Name);
+        Assert.False(settings.HasNewLanguage);
+
+        settings.Language = settings.Languages[1];
+
+        Assert.Equal("en", setup.Settings.Load().Language);
+        Assert.True(settings.HasNewLanguage);
+        Assert.Equal("Stifinder speaks English the next time it opens.", settings.LanguageMessage);
+        Assert.Equal("Open again now", settings.RestartText);
+        Assert.Equal(0, setup.Shell.Restarts);
+
+        settings.RestartCommand.Execute(null);
+        Assert.Equal(1, setup.Shell.Restarts);
+
+        settings.Language = settings.Languages[0]; // back again, so there is nothing to wait for
+        Assert.False(settings.HasNewLanguage);
+        Assert.Equal("da", setup.Settings.Load().Language);
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void Excerpts_are_off_until_the_user_turns_them_on() => UiThread.Run(() =>
     {
         using var setup = new DemoSetup();

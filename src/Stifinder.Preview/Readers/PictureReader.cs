@@ -2,6 +2,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Stifinder.Core.Drawing;
 using Stifinder.Preview.Files;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Readers;
 
@@ -35,12 +36,12 @@ internal static class PictureReader
             throw e.Problem switch
             {
                 DrawingProblem.CloudOnly => new CloudOnlyException(),
-                DrawingProblem.Unknown => new PreviewProblemException("Windows kan ikke læse dette billedformat.", e),
-                DrawingProblem.TooLarge => new PreviewProblemException("Billedet er for stort til at blive vist her.", e),
-                DrawingProblem.TookTooLong => new PreviewProblemException("Billedet tager for lang tid at læse.", e),
-                DrawingProblem.Passing => new PreviewProblemException("Billedet kan ikke læses lige nu.", e),
-                DrawingProblem.NoProcess => new PreviewProblemException("Billeder kan ikke vises lige nu.", e),
-                _ => new PreviewProblemException("Billedet kan ikke vises. Filen er måske ødelagt.", e),
+                DrawingProblem.Unknown => new PreviewProblemException(Say("Windows kan ikke læse dette billedformat.", "Windows cannot read this picture format."), e),
+                DrawingProblem.TooLarge => new PreviewProblemException(Say("Billedet er for stort til at blive vist her.", "The picture is too large to be shown here."), e),
+                DrawingProblem.TookTooLong => new PreviewProblemException(Say("Billedet tager for lang tid at læse.", "The picture takes too long to read."), e),
+                DrawingProblem.Passing => new PreviewProblemException(Say("Billedet kan ikke læses lige nu.", "The picture cannot be read right now."), e),
+                DrawingProblem.NoProcess => new PreviewProblemException(Say("Billeder kan ikke vises lige nu.", "Pictures cannot be shown right now."), e),
+                _ => new PreviewProblemException(Say("Billedet kan ikke vises. Filen er måske ødelagt.", "The picture cannot be shown. The file may be damaged."), e),
             };
         }
     }

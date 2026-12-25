@@ -16,7 +16,8 @@ internal static class Subject
 {
     public static string Mask(string text) => CprMasker.Mask(text);
 
-    public static IIndexControl Indexer(AppPaths paths, Func<AppSettings> settings) => new FileIndexer(paths, settings);
+    /// <summary>On a low battery the program lets pictures wait, and the tests must give the same answer then.</summary>
+    public static IIndexControl Indexer(AppPaths paths, Func<AppSettings> settings) => new FileIndexer(paths, settings, new IndexerOptions { IsBatteryLow = () => false });
 
     /// <summary>
     /// The tests have their folders in the temp folder, which the program rightly refuses as a part of AppData. So

@@ -29,7 +29,7 @@ public sealed class ReadingProcessTests : IAsyncDisposable
         // Without text recognition, except where a test asks for it: a PDF that cannot be read is otherwise handed to
         // Windows' own PDF reader, which is given a minute and a half before it is stopped.
         _settings = new AppSettings { IndexedFolders = [_files.Path], ReadTextInImages = false };
-        _index = new FileIndexer(new AppPaths(_data.Path), () => _settings, Program);
+        _index = new FileIndexer(new AppPaths(_data.Path), () => _settings, new IndexerOptions { IsBatteryLow = () => false }, new ReadingHost(Program));
     }
 
     private static CancellationToken Token => TestContext.Current.CancellationToken;

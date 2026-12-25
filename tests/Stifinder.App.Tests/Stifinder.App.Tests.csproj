@@ -18,6 +18,11 @@
   <ItemGroup>
     <Using Include="System.IO" />
     <Using Include="Xunit" />
+    <Using Include="Stifinder.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Stifinder.Core.Tests\InEnglish.cs" Link="InEnglish.cs" />
   </ItemGroup>
 
   <ItemGroup>

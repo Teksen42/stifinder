@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using Stifinder.App.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Files;
 
@@ -32,7 +33,7 @@ internal sealed partial record FolderSort(SortColumn Column, bool Descending) : 
         ? this with { Descending = !Descending }
         : new(column, Descending: column is SortColumn.Modified or SortColumn.Size);
 
-    private string StatusOf(SortColumn column) => column != Column ? "" : Descending ? "Sorteret faldende" : "Sorteret stigende";
+    private string StatusOf(SortColumn column) => column != Column ? "" : Descending ? Say("Sorteret faldende", "Sorted descending") : Say("Sorteret stigende", "Sorted ascending");
 
     public int Compare(FolderItem? x, FolderItem? y)
     {
@@ -47,7 +48,7 @@ internal sealed partial record FolderSort(SortColumn Column, bool Descending) : 
         {
             SortColumn.Modified => x.ModifiedUtc.CompareTo(y.ModifiedUtc),
             SortColumn.Size => x.Size.CompareTo(y.Size),
-            SortColumn.Type => Danish.Culture.CompareInfo.Compare(x.TypeText, y.TypeText, CompareOptions.IgnoreCase),
+            SortColumn.Type => Culture.CompareInfo.Compare(x.TypeText, y.TypeText, CompareOptions.IgnoreCase),
             _ => ByName(x.Name, y.Name),
         };
         if (order != 0)

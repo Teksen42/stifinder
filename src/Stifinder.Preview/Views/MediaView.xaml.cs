@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Stifinder.Preview.Content;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Views;
 
@@ -156,14 +157,14 @@ internal sealed partial class MediaView : UserControl
 
     private void ShowClock(TimeSpan position)
     {
-        var length = Length > TimeSpan.Zero ? DanishText.Duration(Length) : null;
-        Clock.Text = _player is null ? length ?? "" : DanishText.Duration(position) + (length is null ? "" : " / " + length);
+        var length = Length > TimeSpan.Zero ? OnScreen.Duration(Length) : null;
+        Clock.Text = _player is null ? length ?? "" : OnScreen.Duration(position) + (length is null ? "" : " / " + length);
     }
 
     private void ShowButton()
     {
         PlayGlyph.Text = _isPlaying ? PauseIcon : PlayIcon;
-        var name = _isPlaying ? "Sæt på pause" : "Afspil";
+        var name = _isPlaying ? Say("Sæt på pause", "Pause") : Say("Afspil", "Play");
         PlayButton.ToolTip = name;
         System.Windows.Automation.AutomationProperties.SetName(PlayButton, name);
     }

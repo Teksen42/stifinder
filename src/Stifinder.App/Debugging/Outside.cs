@@ -169,7 +169,7 @@ internal sealed class Outside(int seconds, string? folders, ThemeKind? theme)
 
         public string Rename(string path, string newName) => files.Rename(path, newName);
 
-        public string CreateFolder(string parent, string name = "Ny mappe") => files.CreateFolder(parent, name);
+        public string CreateFolder(string parent, string? name = null) => files.CreateFolder(parent, name);
 
         private static IOException Refusal() => new("Prøven smider ikke noget i papirkurven.");
     }

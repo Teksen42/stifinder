@@ -1,6 +1,7 @@
 using System.IO.Enumeration;
 using Stifinder.App.Navigation;
 using Stifinder.Core.Windows;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Files;
 
@@ -34,7 +35,7 @@ internal sealed class DiskFolderSource : IFolderSource
                 if (drive.IsReady)
                 {
                     var letter = drive.Name.TrimEnd('\\');
-                    var label = string.IsNullOrWhiteSpace(drive.VolumeLabel) ? (drive.DriveType == DriveType.Removable ? "USB-drev" : "Disk") : drive.VolumeLabel;
+                    var label = string.IsNullOrWhiteSpace(drive.VolumeLabel) ? (drive.DriveType == DriveType.Removable ? Say("USB-drev", "USB drive") : "Disk") : drive.VolumeLabel;
                     drives.Add(new($"{label} ({letter})", drive.Name, drive.AvailableFreeSpace));
                 }
             }

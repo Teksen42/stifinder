@@ -4,6 +4,7 @@ using Stifinder.App.Files;
 using Stifinder.App.Shell;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -11,7 +12,7 @@ namespace Stifinder.App.ViewModels;
 internal sealed record PreviewSubject(string Path, string Name, bool IsFolder, string FolderText, string TypeText, string SizeText, string DateText)
 {
     public PreviewSubject(FolderItem item, string folderText)
-        : this(item.Path, item.Name, item.IsFolder, folderText, item.TypeText, item.IsFolder ? "" : Danish.Size(item.Size), Danish.When(item.ModifiedUtc))
+        : this(item.Path, item.Name, item.IsFolder, folderText, item.TypeText, item.IsFolder ? "" : OnScreen.Size(item.Size), OnScreen.When(item.ModifiedUtc))
     {
     }
 
@@ -114,7 +115,7 @@ internal sealed partial class PreviewViewModel : ObservableObject
 
     /// <summary>A link in a file can go anywhere, so the message names the place, and nothing opens without a click on it.</summary>
     public void AskAboutLink(Uri address) =>
-        _host.Tell($"Linket i filen går til {address.IdnHost}", "Åbn i browseren", () => _ = _actions.OpenLinkAsync(address));
+        _host.Tell(Say($"Linket i filen går til {address.IdnHost}", $"The link in the file goes to {address.IdnHost}"), Say("Åbn i browseren", "Open in the browser"), () => _ = _actions.OpenLinkAsync(address));
 
     partial void OnIsPanelOpenChanged(bool value) => _state.Change(state => state with { PreviewClosed = !value });
 }

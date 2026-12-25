@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Windows;
 
@@ -61,7 +62,7 @@ public sealed class Editors : IEditors
         }
         catch (Win32Exception e)
         {
-            throw new InvalidOperationException($"{editor.Name} kunne ikke startes. Prøv at åbne det fra Start.", e);
+            throw new InvalidOperationException(Say($"{editor.Name} kunne ikke startes. Prøv at åbne det fra Start.", $"{editor.Name} could not be started. Try to open it from Start."), e);
         }
     }
 
@@ -93,7 +94,7 @@ public sealed class Editors : IEditors
         Directory.Exists(path) ? path : ProjectMarkers.FindRoot(ExistingFile(path), _usersOwnFolders) ?? Path.GetDirectoryName(path)!;
 
     private static string ExistingFile(string path) =>
-        File.Exists(path) ? path : throw new FileNotFoundException($"\"{Path.GetFileName(path)}\" findes ikke længere.", path);
+        File.Exists(path) ? path : throw new FileNotFoundException(Say($"\"{Path.GetFileName(path)}\" findes ikke længere.", $"\"{Path.GetFileName(path)}\" no longer exists."), path);
 
     private IEnumerable<string> Arguments(string editorId, string path)
     {
@@ -139,11 +140,13 @@ public sealed class Editors : IEditors
             IEditors.VsCode => "VS Code",
             IEditors.IntelliJ => "IntelliJ",
             IEditors.ClaudeApp => "Claude",
-            IEditors.ClaudeTerminal => "Claude Code til terminalen",
+            IEditors.ClaudeTerminal => Say("Claude Code til terminalen", "Claude Code for the terminal"),
             _ => null,
         };
         return name is null
-            ? $"Stifinder kender ikke programmet \"{editorId}\"."
-            : $"{name} er ikke installeret på denne computer, eller også ligger det et sted, Stifinder ikke kender.";
+            ? Say($"Stifinder kender ikke programmet \"{editorId}\".", $"Stifinder does not know the program \"{editorId}\".")
+            : Say(
+                $"{name} er ikke installeret på denne computer, eller også ligger det et sted, Stifinder ikke kender.",
+                $"{name} is not installed on this computer, or it is in a place Stifinder does not know.");
     }
 }

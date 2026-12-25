@@ -258,7 +258,7 @@ public sealed class PreviewViewModelTests
             return path;
         }
 
-        public string CreateFolder(string parent, string name = "Ny mappe") => throw new NotSupportedException();
+        public string CreateFolder(string parent, string? name = null) => throw new NotSupportedException();
 
         public void Move(string source, string target) => throw new NotSupportedException();
 

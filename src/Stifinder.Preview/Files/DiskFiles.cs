@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using Stifinder.Core.Model;
 using Stifinder.Core.Windows;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Files;
 
@@ -85,8 +86,8 @@ internal sealed partial class DiskFiles : IPreviewFiles
         handle.Dispose();
         const int accessDenied = 5;
         throw error == accessDenied
-            ? new UnauthorizedAccessException("Der er ikke adgang til filen.")
-            : new IOException("Filen kan ikke åbnes.", new Win32Exception(error));
+            ? new UnauthorizedAccessException(Say("Der er ikke adgang til filen.", "There is no access to the file."))
+            : new IOException(Say("Filen kan ikke åbnes.", "The file cannot be opened."), new Win32Exception(error));
     }
 
     /// <summary>Devices, pipes and relative paths are left alone: reading from them can hang or do something.</summary>

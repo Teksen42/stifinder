@@ -2,6 +2,7 @@ using Stifinder.App.Files;
 using Stifinder.App.Navigation;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Demo;
 
@@ -25,12 +26,12 @@ internal sealed class DemoWorld : IFolderSource, IDesktopFiles
 
     public event EventHandler? Changed;
 
-    public static IReadOnlyList<KnownFolder> KnownFolders { get; } =
+    public static IReadOnlyList<KnownFolder> KnownFolders =>
     [
-        new("Skrivebord", User + @"\Desktop"),
-        new("Overførsler", User + @"\Downloads"),
-        new("Dokumenter", User + @"\Documents"),
-        new("Billeder", User + @"\Pictures"),
+        new(Say("Skrivebord", "Desktop"), User + @"\Desktop"),
+        new(Say("Overførsler", "Downloads"), User + @"\Downloads"),
+        new(Say("Dokumenter", "Documents"), User + @"\Documents"),
+        new(Say("Billeder", "Pictures"), User + @"\Pictures"),
         new("GitHub", User + @"\Documents\GitHub"),
         new("OneDrive", User + @"\OneDrive"),
     ];
@@ -107,7 +108,7 @@ internal sealed class DemoWorld : IFolderSource, IDesktopFiles
         {
             if (_nodes.ContainsKey(destination))
             {
-                throw new IOException($"Der findes allerede noget med navnet “{Path.GetFileName(destination)}”.");
+                throw new IOException(Say($"Der findes allerede noget med navnet “{Path.GetFileName(destination)}”.", $"There is already something with the name “{Path.GetFileName(destination)}”."));
             }
 
             MoveTree(source, destination, remove: true);
@@ -145,7 +146,7 @@ internal sealed class DemoWorld : IFolderSource, IDesktopFiles
     {
         if (newName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            throw new IOException("Et navn må ikke indeholde \\ / : * ? \" < > |");
+            throw new IOException(Say("Et navn må ikke indeholde \\ / : * ? \" < > |", "A name cannot contain \\ / : * ? \" < > |"));
         }
 
         var renamed = Path.Combine(Path.GetDirectoryName(path)!, newName);
@@ -153,12 +154,12 @@ internal sealed class DemoWorld : IFolderSource, IDesktopFiles
         return renamed;
     }
 
-    public string CreateFolder(string parent, string name = "Ny mappe")
+    public string CreateFolder(string parent, string? name = null)
     {
         string path;
         lock (_gate)
         {
-            path = Free(Path.Combine(parent, name));
+            path = Free(Path.Combine(parent, name ?? Say("Ny mappe", "New folder")));
             _nodes[path] = new DemoNode(path, true, 0, DateTime.UtcNow);
         }
 

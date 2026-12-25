@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Stifinder.Preview.Content;
 using Stifinder.Preview.Readers;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Views;
 
@@ -45,7 +46,9 @@ internal sealed partial class PdfView : UserControl
 
     private void OnOpen(object sender, RoutedEventArgs e) => PreviewPane.Of(this)?.RequestOpen();
 
-    private void ShowNumber(int page) => CounterText.Text = $"Side {DanishText.Number(page + 1)} af {DanishText.Number(Pages.Count)}";
+    private void ShowNumber(int page) => CounterText.Text = Say(
+        $"Side {OnScreen.Number(page + 1)} af {OnScreen.Number(Pages.Count)}",
+        $"Page {OnScreen.Number(page + 1)} of {OnScreen.Number(Pages.Count)}");
 
     private static VirtualizingStackPanel? FindPanel(DependencyObject parent)
     {

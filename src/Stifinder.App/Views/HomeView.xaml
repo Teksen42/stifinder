@@ -1,6 +1,7 @@
 <UserControl x:Class="Stifinder.App.Views.HomeView" x:ClassModifier="internal"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="clr-namespace:Stifinder.Preview.Text;assembly=Stifinder.Preview"
              xmlns:c="clr-namespace:Stifinder.App.Controls"
              xmlns:t="clr-namespace:Stifinder.App.Theme"
              xmlns:v="clr-namespace:Stifinder.App.Views"
@@ -11,7 +12,7 @@
             <!-- The search field itself lives in the window and comes to rest here. -->
             <Border x:Name="SearchSpot" Height="62" MaxWidth="700" Margin="0,48,0,0" />
             <WrapPanel HorizontalAlignment="Center" Margin="0,12,0,0">
-                <TextBlock Style="{StaticResource Caption}" FontSize="13" Text="Prøv" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBlock Style="{StaticResource Caption}" FontSize="13" Text="{s:Say 'Prøv', 'Try'}" VerticalAlignment="Center" Margin="0,0,6,0" />
                 <ItemsControl ItemsSource="{x:Static vm:HomeViewModel.Examples}" Focusable="False">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -38,8 +39,8 @@
                                 Visibility="{Binding HasInterrupted, Converter={x:Static c:ShowWhen.Instance}}" />
 
             <StackPanel Visibility="{Binding HasProjects, Converter={x:Static c:ShowWhen.Instance}}">
-                <TextBlock Style="{StaticResource Section}" Text="Projekter" Margin="2,20,0,10" />
-                <ItemsControl ItemsSource="{Binding Projects}" Focusable="False" AutomationProperties.Name="Projekter">
+                <TextBlock Style="{StaticResource Section}" Text="{s:Say 'Projekter', 'Projects'}" Margin="2,20,0,10" />
+                <ItemsControl ItemsSource="{Binding Projects}" Focusable="False" AutomationProperties.Name="{s:Say 'Projekter', 'Projects'}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <c:CardGrid MinCardWidth="312" Gap="12" MaxColumns="3" />
@@ -71,9 +72,9 @@
 
             <c:CardGrid MinCardWidth="400" Gap="12" MaxColumns="2" Margin="0,26,0,0" KeepHeights="True">
                 <StackPanel Visibility="{Binding HasRecentFiles, Converter={x:Static c:ShowWhen.Instance}}">
-                    <TextBlock Style="{StaticResource Section}" Text="Seneste filer" Margin="2,0,0,10" />
+                    <TextBlock Style="{StaticResource Section}" Text="{s:Say 'Seneste filer', 'Recent files'}" Margin="2,0,0,10" />
                     <c:GlassCard Corner="14" Padding="6" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}">
-                        <ItemsControl ItemsSource="{Binding RecentFiles}" Focusable="False" AutomationProperties.Name="Seneste filer">
+                        <ItemsControl ItemsSource="{Binding RecentFiles}" Focusable="False" AutomationProperties.Name="{s:Say 'Seneste filer', 'Recent files'}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate DataType="{x:Type vm:RecentFileViewModel}">
                                     <Button Style="{StaticResource RowButton}" Height="44" Command="{Binding DataContext.OpenFileCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
@@ -98,8 +99,8 @@
                     </c:GlassCard>
                 </StackPanel>
                 <StackPanel>
-                    <TextBlock Style="{StaticResource Section}" Text="Mapper" Margin="2,0,0,10" />
-                    <ItemsControl ItemsSource="{Binding Folders}" Focusable="False" AutomationProperties.Name="Mapper">
+                    <TextBlock Style="{StaticResource Section}" Text="{s:Say 'Mapper', 'Folders'}" Margin="2,0,0,10" />
+                    <ItemsControl ItemsSource="{Binding Folders}" Focusable="False" AutomationProperties.Name="{s:Say 'Mapper', 'Folders'}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <c:CardGrid MinCardWidth="150" Gap="10" MaxColumns="3" />

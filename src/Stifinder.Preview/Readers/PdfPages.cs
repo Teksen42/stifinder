@@ -3,6 +3,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Stifinder.Core.Drawing;
 using Stifinder.Preview.Files;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Readers;
 
@@ -41,12 +42,14 @@ internal sealed class PdfPages
             throw e.Problem switch
             {
                 DrawingProblem.CloudOnly => new CloudOnlyException(),
-                DrawingProblem.Passing => new PreviewProblemException("PDF-filen kan ikke læses lige nu.", e),
-                DrawingProblem.Password => new PreviewProblemException("Filen er beskyttet med adgangskode. Åbn filen for at se den.", e),
-                DrawingProblem.Empty => new PreviewProblemException("PDF-filen har ingen sider.", e),
-                DrawingProblem.TookTooLong => new PreviewProblemException("PDF-filen tager for lang tid at læse.", e),
-                DrawingProblem.NoProcess => new PreviewProblemException("PDF-filer kan ikke vises lige nu.", e),
-                _ => new PreviewProblemException("PDF-filen kan ikke vises. Den er måske ødelagt.", e),
+                DrawingProblem.Passing => new PreviewProblemException(Say("PDF-filen kan ikke læses lige nu.", "The PDF cannot be read right now."), e),
+                DrawingProblem.Password => new PreviewProblemException(Say(
+                    "Filen er beskyttet med adgangskode. Åbn filen for at se den.",
+                    "The file is protected with a password. Open the file to see it."), e),
+                DrawingProblem.Empty => new PreviewProblemException(Say("PDF-filen har ingen sider.", "The PDF has no pages."), e),
+                DrawingProblem.TookTooLong => new PreviewProblemException(Say("PDF-filen tager for lang tid at læse.", "The PDF takes too long to read."), e),
+                DrawingProblem.NoProcess => new PreviewProblemException(Say("PDF-filer kan ikke vises lige nu.", "PDFs cannot be shown right now."), e),
+                _ => new PreviewProblemException(Say("PDF-filen kan ikke vises. Den er måske ødelagt.", "The PDF cannot be shown. It may be damaged."), e),
             };
         }
     }

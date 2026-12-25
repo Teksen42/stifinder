@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Xml;
 using Stifinder.Preview.Content;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Readers;
 
@@ -19,7 +20,7 @@ internal static class PowerPointReader
         var main = package.MainPart();
         var relations = package.Relations(main);
         var slides = new List<string>();
-        using (var reader = package.OpenPart(main) ?? throw new InvalidDataException("Præsentationen mangler sit indhold."))
+        using (var reader = package.OpenPart(main) ?? throw new InvalidDataException(Say("Præsentationen mangler sit indhold.", "The presentation has no contents.")))
         {
             while (package.Next(reader) && slides.Count < 10_000)
             {
@@ -53,12 +54,12 @@ internal static class PowerPointReader
             }
             catch (Exception e) when (e is XmlException or LimitReachedException or InvalidDataException)
             {
-                blocks.Add(new DocBlock(BlockKind.Paragraph, [new DocSpan("Sliden kan ikke læses.", SpanStyle.Italic)]));
+                blocks.Add(new DocBlock(BlockKind.Paragraph, [new DocSpan(Say("Sliden kan ikke læses.", "The slide cannot be read."), SpanStyle.Italic)]));
             }
 
             if (blocks.Count == before)
             {
-                blocks.Add(new DocBlock(BlockKind.Paragraph, [new DocSpan("Ingen tekst", SpanStyle.Italic)]));
+                blocks.Add(new DocBlock(BlockKind.Paragraph, [new DocSpan(Say("Ingen tekst", "No text"), SpanStyle.Italic)]));
             }
         }
 

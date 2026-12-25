@@ -37,7 +37,7 @@ internal sealed record IndexSummary(
         to.WriteLine("Slags");
         foreach (var (kind, count) in Kinds)
         {
-            Line("  " + FileKinds.DanishName(kind), Danish.Count(count));
+            Line("  " + FileKinds.NameOf(kind), Danish.Count(count));
         }
 
         to.WriteLine();

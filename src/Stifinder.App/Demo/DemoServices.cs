@@ -2,6 +2,7 @@ using Stifinder.App.Files;
 using Stifinder.App.ViewModels;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Text;
 using Stifinder.Core.Windows;
 
 namespace Stifinder.App.Demo;
@@ -25,18 +26,18 @@ internal sealed class DemoAssistant(IKeyStore keys, SettingsStore settings) : IA
 {
     public bool IsReady => keys.HasKey && settings.Load().AiEnabled;
 
-    public Task<Interpretation> InterpretAsync(string question, DateOnly today, CancellationToken cancellationToken = default) => throw new AssistantException("Demoen spørger ikke Claude.");
+    public Task<Interpretation> InterpretAsync(string question, DateOnly today, CancellationToken cancellationToken = default) => throw new AssistantException(Speech.Say("Demoen spørger ikke Claude.", "The demo does not ask Claude."));
 
-    public Task<RankedAnswer> RankAsync(string question, IReadOnlyList<RankCandidate> candidates, CancellationToken cancellationToken = default) => throw new AssistantException("Demoen spørger ikke Claude.");
+    public Task<RankedAnswer> RankAsync(string question, IReadOnlyList<RankCandidate> candidates, CancellationToken cancellationToken = default) => throw new AssistantException(Speech.Say("Demoen spørger ikke Claude.", "The demo does not ask Claude."));
 
-    public Task<TidySuggestion> SuggestTidyAsync(string folderName, IReadOnlyList<TidyFile> files, IReadOnlyList<string> existingFolders, CancellationToken cancellationToken = default) => throw new AssistantException("Demoen spørger ikke Claude.");
+    public Task<TidySuggestion> SuggestTidyAsync(string folderName, IReadOnlyList<TidyFile> files, IReadOnlyList<string> existingFolders, CancellationToken cancellationToken = default) => throw new AssistantException(Speech.Say("Demoen spørger ikke Claude.", "The demo does not ask Claude."));
 
     public async Task TestAsync(CancellationToken cancellationToken = default)
     {
         await Task.Delay(900, cancellationToken);
         if (!keys.HasKey)
         {
-            throw new AssistantException(AssistantError.NoKey, "Der er ikke gemt en nøgle.");
+            throw new AssistantException(AssistantError.NoKey, Speech.Say("Der er ikke gemt en nøgle.", "No key has been saved."));
         }
     }
 }
@@ -54,21 +55,21 @@ internal sealed class DemoShell(Action<string> tell) : IShellActions, IEditors
         new(IEditors.ClaudeTerminal, "Claude Code (terminal)", RealPath(IEditors.ClaudeTerminal)),
     ];
 
-    public void Open(string path) => Say($"“{Path.GetFileName(path)}” åbner i sit eget program");
+    public void Open(string path) => Tell($"“{Path.GetFileName(path)}” åbner i sit eget program", $"“{Path.GetFileName(path)}” opens in its own program");
 
-    public void Open(string editorId, string path) => Say($"“{Path.GetFileName(path)}” åbner i {ItemMenu.ShortName(Installed.First(editor => editor.Id == editorId))}");
+    public void Open(string editorId, string path) => Tell($"“{Path.GetFileName(path)}” åbner i {ItemMenu.ShortName(Installed.First(editor => editor.Id == editorId))}", $"“{Path.GetFileName(path)}” opens in {ItemMenu.ShortName(Installed.First(editor => editor.Id == editorId))}");
 
-    public void OpenWith(string path) => Say("Windows spørger, hvilket program der skal bruges");
+    public void OpenWith(string path) => Tell("Windows spørger, hvilket program der skal bruges", "Windows asks which program to use");
 
-    public void ShowInExplorer(string path) => Say($"“{Path.GetFileName(path)}” vises i Windows' egen Stifinder");
+    public void ShowInExplorer(string path) => Tell($"“{Path.GetFileName(path)}” vises i Windows' egen Stifinder", $"“{Path.GetFileName(path)}” is shown in File Explorer");
 
-    public void OpenTerminal(string folder) => Say($"Terminalen åbner i “{Path.GetFileName(folder)}”");
+    public void OpenTerminal(string folder) => Tell($"Terminalen åbner i “{Path.GetFileName(folder)}”", $"The terminal opens in “{Path.GetFileName(folder)}”");
 
-    public void ShowProperties(string path, IntPtr owner) => Say($"Windows viser egenskaber for “{Path.GetFileName(path)}”");
+    public void ShowProperties(string path, IntPtr owner) => Tell($"Windows viser egenskaber for “{Path.GetFileName(path)}”", $"Windows shows the properties of “{Path.GetFileName(path)}”");
 
-    public void Browse(Uri address) => Say($"Browseren åbner {address.IdnHost}");
+    public void Browse(Uri address) => Tell($"Browseren åbner {address.IdnHost}", $"The browser opens {address.IdnHost}");
 
-    private void Say(string text) => tell(text + " (demo)");
+    private void Tell(string danish, string english) => tell(Speech.Say(danish, english) + " (demo)");
 
     private static string FirstExisting(params string[] paths) => Array.Find(paths, File.Exists) ?? paths[0];
 

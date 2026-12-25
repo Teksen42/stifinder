@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Stifinder.App.Navigation;
 using Stifinder.App.Text;
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -95,7 +96,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     public partial bool CanUndo { get; private set; }
 
     [ObservableProperty]
-    public partial string UndoText { get; private set; } = "Fortryd";
+    public partial string UndoText { get; private set; } = Say("Fortryd", "Undo");
 
     public bool HasPlan => Groups.Count > 0;
 
@@ -107,10 +108,12 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             var recycle = Chosen(TidyAction.Recycle);
             return (move, recycle) switch
             {
-                (0, 0) => "Vælg noget at flytte",
-                (_, 0) => $"Flyt {Danish.Files(move)}",
-                (0, _) => $"Læg {Danish.Files(recycle)} i papirkurven",
-                _ => $"Flyt {Danish.Files(move)} og læg {Danish.Number(recycle)} i papirkurven",
+                (0, 0) => Say("Vælg noget at flytte", "Choose something to move"),
+                (_, 0) => Say($"Flyt {OnScreen.Files(move)}", $"Move {OnScreen.Files(move)}"),
+                (0, _) => Say($"Læg {OnScreen.Files(recycle)} i papirkurven", $"Put {OnScreen.Files(recycle)} in the Recycle Bin"),
+                _ => Say(
+                    $"Flyt {OnScreen.Files(move)} og læg {OnScreen.Number(recycle)} i papirkurven",
+                    $"Move {OnScreen.Files(move)} and put {OnScreen.Number(recycle)} in the Recycle Bin"),
             };
         }
     }
@@ -211,7 +214,7 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             Reset();
             ShowFailures(outcome.Failures);
             OutcomeText = Describe(outcome);
-            UndoText = "Fortryd";
+            UndoText = Say("Fortryd", "Undo");
             LoadHistory();
 
             // A file Windows never answered about is not counted as moved, but the undo looks for it too.
@@ -220,7 +223,9 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
         catch (Exception e)
         {
             Log.Error("Oprydning", e);
-            _host.Tell("Oprydningen stoppede. Ingen filer er slettet, og det, der nåede at blive flyttet, kan lægges tilbage under Historik.");
+            _host.Tell(Say(
+                "Oprydningen stoppede. Ingen filer er slettet, og det, der nåede at blive flyttet, kan lægges tilbage under Historik.",
+                "The tidy-up stopped. No files are deleted, and what was moved can be put back under History."));
             LoadHistory();
         }
         finally
@@ -272,22 +277,22 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             ShowFailures(outcome.Failures);
             OutcomeText = (isUndone, outcome.Failures.Count) switch
             {
-                (true, 0) => "Fortrudt. Filerne ligger, hvor de lå før.",
-                (true, _) => "Fortrudt, men læs lige det her:",
-                _ => "Ikke alt er lagt tilbage endnu",
+                (true, 0) => Say("Fortrudt. Filerne ligger, hvor de lå før.", "Undone. The files are where they were before."),
+                (true, _) => Say("Fortrudt, men læs lige det her:", "Undone, but please read this:"),
+                _ => Say("Ikke alt er lagt tilbage endnu", "Not everything has been put back yet"),
             };
-            UndoText = "Fortryd igen";
+            UndoText = Say("Fortryd igen", "Undo again");
             CanUndo = !isUndone;
             ShowInterrupted(answered: journalId);
             if (outcome.Restored > 0)
             {
-                _host.Tell($"{Danish.Count(outcome.Restored, "fil er", "filer er")} lagt tilbage");
+                _host.Tell(Say($"{OnScreen.Count(outcome.Restored, "fil er", "filer er")} lagt tilbage", $"{OnScreen.Count(outcome.Restored, "file is", "files are")} back in place"));
             }
         }
         catch (Exception e)
         {
             Log.Error("Fortryd", e);
-            _host.Tell("Det gik ikke at fortryde. Ingen filer er slettet. Prøv igen om lidt.");
+            _host.Tell(Say("Det gik ikke at fortryde. Ingen filer er slettet. Prøv igen om lidt.", "The undo did not work. No files are deleted. Try again in a moment."));
             CanUndo = couldUndo;
             LoadHistory();
         }
@@ -325,7 +330,9 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
             Log.Error("Oprydningsplan", e);
             if (!token.IsCancellationRequested)
             {
-                Refusal = "Der kunne ikke laves et forslag til mappen. Filerne er ikke rørt. Prøv igen om lidt.";
+                Refusal = Say(
+                    "Der kunne ikke laves et forslag til mappen. Filerne er ikke rørt. Prøv igen om lidt.",
+                    "A suggestion for the folder could not be made. The files have not been touched. Try again in a moment.");
             }
         }
         finally
@@ -403,8 +410,12 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
                 .Select(item => new InterruptedTidyViewModel(
                     item.JournalId,
                     item.Root,
-                    $"Oprydningen i {_host.FriendlyPath(item.Root)} blev afbrudt, og Stifinder ved ikke, hvor {Danish.Files(item.Uncertain)} ligger. "
-                    + "Kig i mappen, i dens undermapper og i papirkurven. Fortryd lægger resten tilbage.")),
+                    Say(
+                        $"Oprydningen i {_host.FriendlyPath(item.Root)} blev afbrudt, og Stifinder ved ikke, hvor {OnScreen.Files(item.Uncertain)} ligger. ",
+                        $"The tidy-up of {_host.FriendlyPath(item.Root)} was interrupted, and Stifinder does not know where {OnScreen.Files(item.Uncertain)} ended up. ")
+                    + Say(
+                        "Kig i mappen, i dens undermapper og i papirkurven. Fortryd lægger resten tilbage.",
+                        "Look in the folder, in its subfolders and in the Recycle Bin. Undo puts the rest back."))),
         ];
         if (!notes.SequenceEqual(Interrupted)) // the same lines must not blink each time the page is opened
         {
@@ -424,23 +435,23 @@ internal sealed partial class TidyViewModel : ObservableObject, IDisposable
     private static string Describe(TidyOutcome outcome)
     {
         var parts = new List<string>();
-        string Some(int count) => parts.Count == 0 ? Danish.Files(count) : Danish.Number(count);
+        string Some(int count) => parts.Count == 0 ? OnScreen.Files(count) : OnScreen.Number(count);
         if (outcome.Moved > 0)
         {
-            parts.Add($"{Danish.Count(outcome.Moved, "fil er", "filer er")} flyttet");
+            parts.Add(Say($"{OnScreen.Count(outcome.Moved, "fil er", "filer er")} flyttet", $"{OnScreen.Count(outcome.Moved, "file is", "files are")} moved"));
         }
 
         if (outcome.Recycled > 0)
         {
-            parts.Add($"{Some(outcome.Recycled)} ligger i papirkurven");
+            parts.Add(Say($"{Some(outcome.Recycled)} ligger i papirkurven", $"{Some(outcome.Recycled)} in the Recycle Bin"));
         }
 
         if (outcome.Failures.Count > 0)
         {
             // Not "blev liggende": Windows may have failed to say where one of them is.
-            parts.Add($"{Some(outcome.Failures.Count)} kom ikke med");
+            parts.Add(Say($"{Some(outcome.Failures.Count)} kom ikke med", $"{Some(outcome.Failures.Count)} left out"));
         }
 
-        return parts.Count == 0 ? "Ingen filer blev flyttet" : string.Join(", ", parts);
+        return parts.Count == 0 ? Say("Ingen filer blev flyttet", "No files were moved") : string.Join(", ", parts);
     }
 }

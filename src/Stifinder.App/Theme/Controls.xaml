@@ -1,5 +1,6 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:s="clr-namespace:Stifinder.Preview.Text;assembly=Stifinder.Preview"
                     xmlns:c="clr-namespace:Stifinder.App.Controls"
                     xmlns:t="clr-namespace:Stifinder.App.Theme">
 
@@ -280,10 +281,10 @@
     <!-- Text fields -->
     <!-- WPF's own menu for a text field is in English on a Danish computer. -->
     <ContextMenu x:Key="TextMenu">
-        <MenuItem Header="Klip" Command="ApplicationCommands.Cut" InputGestureText="Ctrl+X" />
-        <MenuItem Header="Kopiér" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C" />
-        <MenuItem Header="Sæt ind" Command="ApplicationCommands.Paste" InputGestureText="Ctrl+V" />
-        <MenuItem Header="Markér alt" Command="ApplicationCommands.SelectAll" InputGestureText="Ctrl+A" />
+        <MenuItem Header="{s:Say 'Klip', 'Cut'}" Command="ApplicationCommands.Cut" InputGestureText="Ctrl+X" />
+        <MenuItem Header="{s:Say 'Kopiér', 'Copy'}" Command="ApplicationCommands.Copy" InputGestureText="Ctrl+C" />
+        <MenuItem Header="{s:Say 'Sæt ind', 'Paste'}" Command="ApplicationCommands.Paste" InputGestureText="Ctrl+V" />
+        <MenuItem Header="{s:Say 'Markér alt', 'Select all'}" Command="ApplicationCommands.SelectAll" InputGestureText="Ctrl+A" />
     </ContextMenu>
     <Style x:Key="PlainTextBox" TargetType="TextBoxBase">
         <Setter Property="ContextMenu" Value="{StaticResource TextMenu}" />
@@ -404,7 +405,14 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <ContentPresenter VerticalAlignment="Center" Margin="0,0,16,0" RecognizesAccessKey="True" />
+                        <ContentPresenter VerticalAlignment="Center" Margin="0,0,16,0" RecognizesAccessKey="True">
+                            <ContentPresenter.Resources>
+                                <!-- Large text in a small window: a second line instead of a cut one. -->
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="TextWrapping" Value="Wrap" />
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                         <Border x:Name="Track" Grid.Column="1" Width="42" Height="22" CornerRadius="11" BorderThickness="1.4" VerticalAlignment="Center"
                                 Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Ink3}">
                             <Ellipse x:Name="Knob" Width="12" Height="12" HorizontalAlignment="Left" Margin="4,0" Fill="{DynamicResource Ink2}"

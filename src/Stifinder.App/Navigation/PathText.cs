@@ -1,4 +1,5 @@
 using Stifinder.Core.Settings;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Navigation;
 
@@ -30,7 +31,7 @@ internal static class PathText
         var typed = text.Trim().Trim('"').Trim();
         if (typed.Length == 0)
         {
-            return new(null, null, "Skriv stien til en mappe.");
+            return new(null, null, Say("Skriv stien til en mappe.", "Type the path to a folder."));
         }
 
         string full;
@@ -56,7 +57,7 @@ internal static class PathText
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
         {
-            return new(null, null, "Det ligner ikke en sti.");
+            return new(null, null, Say("Det ligner ikke en sti.", "That does not look like a path."));
         }
 
         return look(full) switch
@@ -93,7 +94,7 @@ internal static class PathText
     public static string Friendly(string path, IReadOnlyList<KnownFolder> roots) =>
         string.Join(" › ", Crumbs(path, roots).Where(crumb => !crumb.IsAbove).Select(crumb => crumb.Name));
 
-    private static PathTarget Missing() => new(null, null, "Den sti findes ikke.");
+    private static PathTarget Missing() => new(null, null, Say("Den sti findes ikke.", "That path does not exist."));
 
     public static bool SamePath(string? a, string b) =>
         a is not null && string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);

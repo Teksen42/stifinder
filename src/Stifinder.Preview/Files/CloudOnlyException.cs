@@ -1,4 +1,5 @@
 using System.IO;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Files;
 
@@ -6,7 +7,7 @@ namespace Stifinder.Preview.Files;
 internal sealed class CloudOnlyException : IOException
 {
     public CloudOnlyException()
-        : base("Filen ligger kun i OneDrive.")
+        : base(Say("Filen ligger kun i OneDrive.", "The file is only in OneDrive."))
     {
     }
 }

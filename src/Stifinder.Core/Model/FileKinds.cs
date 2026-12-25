@@ -1,3 +1,5 @@
+using static Stifinder.Core.Text.Speech;
+
 namespace Stifinder.Core.Model;
 
 public static class FileKinds
@@ -11,21 +13,21 @@ public static class FileKinds
         return ByExtension.GetValueOrDefault(extension.TrimStart('.').ToLowerInvariant(), FileKind.Other);
     }
 
-    public static string DanishName(FileKind kind) => kind switch
+    public static string NameOf(FileKind kind) => kind switch
     {
-        FileKind.Folder => "Mappe",
+        FileKind.Folder => Say("Mappe", "Folder"),
         FileKind.Pdf => "PDF",
-        FileKind.Document => "Dokument",
-        FileKind.Spreadsheet => "Regneark",
-        FileKind.Presentation => "Præsentation",
-        FileKind.Text => "Tekst",
-        FileKind.Code => "Kode",
-        FileKind.Image => "Billede",
+        FileKind.Document => Say("Dokument", "Document"),
+        FileKind.Spreadsheet => Say("Regneark", "Spreadsheet"),
+        FileKind.Presentation => Say("Præsentation", "Presentation"),
+        FileKind.Text => Say("Tekst", "Text"),
+        FileKind.Code => Say("Kode", "Code"),
+        FileKind.Image => Say("Billede", "Picture"),
         FileKind.Video => "Video",
-        FileKind.Audio => "Lyd",
-        FileKind.Archive => "Zip-fil",
+        FileKind.Audio => Say("Lyd", "Audio"),
+        FileKind.Archive => Say("Zip-fil", "Zip file"),
         FileKind.Installer => "Program",
-        _ => "Fil",
+        _ => Say("Fil", "File"),
     };
 
     private static Dictionary<string, FileKind> Build()

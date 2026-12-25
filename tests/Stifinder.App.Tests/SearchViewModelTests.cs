@@ -510,7 +510,7 @@ public sealed class SearchViewModelTests
         search.Question = "de mindste pdf'er mellem 5 MB og 1 GB";
         await search.Idle;
 
-        Assert.Equal($"{FileKinds.DanishName(FileKind.Pdf)}  ·  mellem 5 MB og 1 GB  ·  mindste først", search.Understood);
+        Assert.Equal($"{FileKinds.NameOf(FileKind.Pdf)}  ·  mellem 5 MB og 1 GB  ·  mindste først", search.Understood);
     });
 
     [Theory]

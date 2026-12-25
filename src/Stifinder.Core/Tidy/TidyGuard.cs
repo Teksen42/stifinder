@@ -1,5 +1,6 @@
 using Stifinder.Core.Settings;
 using Stifinder.Core.Windows;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Tidy;
 
@@ -12,8 +13,12 @@ internal sealed record ProtectedPlace(string Path, string Reason);
 /// </summary>
 internal sealed record ProtectedPlaces(IReadOnlyList<ProtectedPlace> Inside, IReadOnlyList<ProtectedPlace> Exactly, IReadOnlyList<string> Personal)
 {
-    private const string Programs = "Her ligger programmerne på computeren. Flyttes deres filer, holder de op med at virke.";
-    private const string ProgramData = "Her gemmer programmerne deres egne filer. Flyttes de, kan programmerne gå i stykker.";
+    private static string Programs => Say(
+        "Her ligger programmerne på computeren. Flyttes deres filer, holder de op med at virke.",
+        "The programs on the computer are here. If their files are moved, they stop working.");
+    private static string ProgramData => Say(
+        "Her gemmer programmerne deres egne filer. Flyttes de, kan programmerne gå i stykker.",
+        "Programs keep their own files here. If they are moved, the programs may break.");
 
     public static ProtectedPlaces OnThisComputer(AppPaths paths)
     {
@@ -25,9 +30,11 @@ internal sealed record ProtectedPlaces(IReadOnlyList<ProtectedPlace> Inside, IRe
         {
             Inside =
             [
-                new(paths.Root, "Her gemmer Stifinder sine egne filer."),
+                new(paths.Root, Say("Her gemmer Stifinder sine egne filer.", "Stifinder keeps its own files here.")),
                 .. user.Inside,
-                .. Special(Environment.SpecialFolder.Windows, "Det er Windows' egne filer. De skal blive, hvor de er."),
+                .. Special(Environment.SpecialFolder.Windows, Say(
+                    "Det er Windows' egne filer. De skal blive, hvor de er.",
+                    "These are Windows' own files. They have to stay where they are.")),
                 .. Special(Environment.SpecialFolder.ProgramFiles, Programs),
                 .. Special(Environment.SpecialFolder.ProgramFilesX86, Programs),
                 .. Special(Environment.SpecialFolder.CommonApplicationData, ProgramData),
@@ -40,9 +47,13 @@ internal sealed record ProtectedPlaces(IReadOnlyList<ProtectedPlace> Inside, IRe
     public static ProtectedPlaces ForUser(string profile, IReadOnlyList<string> oneDriveRoots, IReadOnlyList<string> personal) => new(
         [new(Path.Combine(profile, "AppData"), ProgramData)],
         [
-            new(profile, "Det er din brugermappe. Vælg en af mapperne i den, for eksempel Overførsler."),
-            new(Path.GetDirectoryName(profile) ?? profile, "Her ligger alle brugernes mapper. Vælg en af dine egne."),
-            .. oneDriveRoots.Select(root => new ProtectedPlace(root, "Det er hele dit OneDrive. Vælg en af mapperne i det.")),
+            new(profile, Say(
+                "Det er din brugermappe. Vælg en af mapperne i den, for eksempel Overførsler.",
+                "This is your user folder. Choose one of the folders in it, such as Downloads.")),
+            new(Path.GetDirectoryName(profile) ?? profile, Say("Her ligger alle brugernes mapper. Vælg en af dine egne.", "Everybody's folders are here. Choose one of your own.")),
+            .. oneDriveRoots.Select(root => new ProtectedPlace(root, Say(
+                "Det er hele dit OneDrive. Vælg en af mapperne i det.",
+                "This is your whole OneDrive. Choose one of the folders in it."))),
         ],
         personal);
 
@@ -102,7 +113,7 @@ internal sealed class TidyGuard(ProtectedPlaces protectedPlaces)
 
     private static readonly EnumerationOptions Everything = new() { AttributesToSkip = 0, IgnoreInaccessible = true };
 
-    /// <summary>A Danish reason why this folder must be left alone, or null when it is fine. The folder does not have to exist.</summary>
+    /// <summary>The reason why this folder must be left alone, or null when it is fine. The folder does not have to exist.</summary>
     public string? Refuse(string folder)
     {
         var given = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
@@ -111,7 +122,7 @@ internal sealed class TidyGuard(ProtectedPlaces protectedPlaces)
         {
             if (IsDriveRoot(path))
             {
-                return "Et helt drev kan ikke ryddes op. Vælg en mappe på det.";
+                return Say("Et helt drev kan ikke ryddes op. Vælg en mappe på det.", "A whole drive cannot be tidied. Choose a folder on it.");
             }
 
             if (_places.Inside.FirstOrDefault(place => IsSameOrInside(path, place.Path)) is { } inside)
@@ -126,20 +137,26 @@ internal sealed class TidyGuard(ProtectedPlaces protectedPlaces)
 
             if (path.Split(Path.DirectorySeparatorChar).Any(part => part.Equals("$Recycle.Bin", StringComparison.OrdinalIgnoreCase) || part.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)))
             {
-                return "Det er Windows' egne filer. De skal blive, hvor de er.";
+                return Say("Det er Windows' egne filer. De skal blive, hvor de er.", "These are Windows' own files. They have to stay where they are.");
             }
         }
 
         if (Around(real, (path, isPersonal) => HasMarker(path, repositoryOnly: isPersonal) ? Path.GetFileName(path) : null) is { } project)
         {
-            return $"Mappen hører til kodeprojektet \"{project.Name}\". Filerne i et projekt skal blive, hvor de er.";
+            return Say(
+                $"Mappen hører til kodeprojektet \"{project.Name}\". Filerne i et projekt skal blive, hvor de er.",
+                $"The folder belongs to the code project \"{project.Name}\". The files in a project have to stay where they are.");
         }
 
         // A program in the downloads folder says nothing about the folders beside it.
         return Around(real, (path, isPersonal) => isPersonal && !IsSame(path, real) ? null : ProgramIn(path, ignoreInstallers: isPersonal)) is { } program
             ? IsSame(program.Folder, real)
-                ? $"Her ligger programmet \"{program.Name}\" sammen med de filer, det skal bruge. Flyttes de, holder det op med at virke. Læg programmet i en mappe for sig selv, hvis resten skal ryddes op."
-                : $"Mappen hører til programmet \"{program.Name}\". Flyttes filerne, kan det holde op med at virke."
+                ? Say(
+                    $"Her ligger programmet \"{program.Name}\" sammen med de filer, det skal bruge. Flyttes de, holder det op med at virke. Læg programmet i en mappe for sig selv, hvis resten skal ryddes op.",
+                    $"The program \"{program.Name}\" is here with the files it needs. If they are moved, it stops working. Put the program in a folder of its own if you want the rest tidied.")
+                : Say(
+                    $"Mappen hører til programmet \"{program.Name}\". Flyttes filerne, kan det holde op med at virke.",
+                    $"The folder belongs to the program \"{program.Name}\". If its files are moved, it may stop working.")
             : null;
     }
 

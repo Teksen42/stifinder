@@ -1,4 +1,5 @@
 using Stifinder.Core.Model;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Files;
 
@@ -21,8 +22,8 @@ internal sealed record FolderItem(
             var kind = Kind;
             var extension = System.IO.Path.GetExtension(Name).TrimStart('.');
             return kind == FileKind.Other && extension.Length is > 0 and <= 8
-                ? extension.ToUpperInvariant() + "-fil"
-                : FileKinds.DanishName(kind);
+                ? extension.ToUpperInvariant() + Say("-fil", " file")
+                : FileKinds.NameOf(kind);
         }
     }
 }

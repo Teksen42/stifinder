@@ -4,6 +4,7 @@ using Stifinder.Core.Drawing;
 using Stifinder.Core.Model;
 using Stifinder.Preview.Files;
 using Stifinder.Preview.Readers;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Content;
 
@@ -14,7 +15,7 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
     public const int MostZipItems = 2000;
     private const int MostText = 200 * 1024;
     private const int MostFolderItems = 200_000;
-    private const string BrokenMessage = "Filen kan ikke vises. Den er måske ødelagt.";
+    private static string BrokenMessage => Say("Filen kan ikke vises. Den er måske ødelagt.", "The file cannot be shown. It may be damaged.");
     private static readonly TimeSpan LongestFolderScan = TimeSpan.FromSeconds(3);
 
     /// <summary>Only throws when it is cancelled. Everything else that can go wrong becomes a message.</summary>
@@ -31,7 +32,7 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
 
         if (!item.IsFolder && item.Size == 0)
         {
-            return new IconContent("Filen er tom.");
+            return new IconContent(Say("Filen er tom.", "The file is empty."));
         }
 
         try
@@ -52,7 +53,7 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
         }
         catch (UnauthorizedAccessException)
         {
-            return new IconContent(item.IsFolder ? "Du har ikke adgang til mappen." : "Du har ikke adgang til filen.");
+            return new IconContent(item.IsFolder ? Say("Du har ikke adgang til mappen.", "You do not have access to the folder.") : Say("Du har ikke adgang til filen.", "You do not have access to the file."));
         }
         catch (IOException e)
         {
@@ -66,7 +67,7 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
     }
 
     private static CloudContent Cloud(PreviewItem item) =>
-        new(item.IsFolder ? "Mappen ligger kun i OneDrive" : "Filen ligger kun i OneDrive");
+        new(item.IsFolder ? Say("Mappen ligger kun i OneDrive", "The folder is only in OneDrive") : Say("Filen ligger kun i OneDrive", "The file is only in OneDrive"));
 
     private static string MessageFor(IOException e)
     {
@@ -77,13 +78,15 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
         return e switch
         {
             FileNotFoundException or DirectoryNotFoundException => MissingMessage,
-            { InnerException: Win32Exception { NativeErrorCode: sharingViolation or lockViolation } } => "Filen er i brug af et andet program.",
+            { InnerException: Win32Exception { NativeErrorCode: sharingViolation or lockViolation } } => Say(
+                "Filen er i brug af et andet program.",
+                "The file is in use by another program."),
             { InnerException: Win32Exception { NativeErrorCode: fileNotFound or pathNotFound } } => MissingMessage,
             _ => BrokenMessage,
         };
     }
 
-    public const string MissingMessage = "Filen findes ikke længere.";
+    public static string MissingMessage => Say("Filen findes ikke længere.", "The file no longer exists.");
 
     private async Task<PreviewContent> ReadAsync(PreviewItem item, PreviewSize size, CancellationToken cancellationToken)
     {
@@ -94,9 +97,9 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
             case PreviewChoice.Pdf:
                 CheckOpens(item);
                 var pages = await PdfPages.OpenAsync(drawing, item.Path, cancellationToken).ConfigureAwait(false);
-                return new PdfContent(pages) { Facts = [new Fact("Sider", DanishText.Number(pages.Count))] };
+                return new PdfContent(pages) { Facts = [new Fact(Say("Sider", "Pages"), OnScreen.Number(pages.Count))] };
             case PreviewChoice.Word:
-                return Read(item, stream => ToContent(WordReader.Read(stream, cancellationToken), "Sider"));
+                return Read(item, stream => ToContent(WordReader.Read(stream, cancellationToken), Say("Sider", "Pages")));
             case PreviewChoice.PowerPoint:
                 return Read(item, stream => ToContent(PowerPointReader.Read(stream, cancellationToken), "Slides"));
             case PreviewChoice.Excel:
@@ -127,10 +130,10 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
     {
         CheckOpens(item);
         var picture = await PictureReader.ReadAsync(drawing, item.Path, size.Width, size.Height, cancellationToken).ConfigureAwait(false);
-        List<Fact> facts = [new Fact("Mål", $"{picture.Width} × {picture.Height}")];
+        List<Fact> facts = [new Fact(Say("Mål", "Dimensions"), $"{picture.Width} × {picture.Height}")];
         if (picture.Pages > 1)
         {
-            facts.Add(new Fact("Sider", DanishText.Number(picture.Pages)));
+            facts.Add(new Fact(Say("Sider", "Pages"), OnScreen.Number(picture.Pages)));
         }
 
         return new PictureContent(picture, Glow.Of(picture.Image)) { Facts = facts };
@@ -156,7 +159,7 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
                 var sheet = CsvReader.Read(text, isCut);
                 return new TableContent([sheet])
                 {
-                    Facts = [new Fact("Rækker", (sheet.IsCut ? "over " : "") + DanishText.Number(sheet.Rows.Count)), new Fact("Kolonner", DanishText.Number(sheet.Header.Count))],
+                    Facts = [new Fact(Say("Rækker", "Rows"), (sheet.IsCut ? Say("over ", "over ") : "") + OnScreen.Number(sheet.Rows.Count)), new Fact(Say("Kolonner", "Columns"), OnScreen.Number(sheet.Header.Count))],
                 };
             case PreviewChoice.Markdown:
                 return new DocumentContent(ForScreen.Blocks(MarkdownReader.Read(text)), isCut);
@@ -165,7 +168,7 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
                 var lines = CodeLines.From(text, Languages.ForExtension(item.Extension));
                 return new TextContent(lines, isCode, isCut)
                 {
-                    Facts = isCut ? [] : [new Fact("Linjer", DanishText.Number(lines.Count(line => line.Number > 0)))],
+                    Facts = isCut ? [] : [new Fact(Say("Linjer", "Lines"), OnScreen.Number(lines.Count(line => line.Number > 0)))],
                 };
         }
     }
@@ -193,12 +196,12 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
         var facts = new List<Fact>();
         if (media.Duration is { } duration)
         {
-            facts.Add(new Fact("Varighed", DanishText.Duration(duration)));
+            facts.Add(new Fact(Say("Varighed", "Length"), OnScreen.Duration(duration)));
         }
 
         if (media is { Width: > 0, Height: > 0 })
         {
-            facts.Add(new Fact("Mål", $"{media.Width} × {media.Height}"));
+            facts.Add(new Fact(Say("Mål", "Dimensions"), $"{media.Width} × {media.Height}"));
         }
 
         return new MediaContent(item.Path, isVideo, media, Glow.Of(media.Still), CanPlay: true) { Facts = facts };
@@ -208,25 +211,25 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
     {
         if (document.Blocks.Count == 0)
         {
-            return new IconContent("Der er ingen tekst i dokumentet.");
+            return new IconContent(Say("Der er ingen tekst i dokumentet.", "There is no text in the document."));
         }
 
         return new DocumentContent(ForScreen.Blocks(document.Blocks), document.IsCut)
         {
-            Facts = document.Pages is { } pages ? [new Fact(pagesLabel, DanishText.Number(pages))] : [],
+            Facts = document.Pages is { } pages ? [new Fact(pagesLabel, OnScreen.Number(pages))] : [],
         };
     }
 
     private static PreviewContent ToContent(Workbook workbook) =>
         workbook.Sheets.Count == 0
-            ? new IconContent("Der er ingen ark at vise.")
-            : new TableContent(workbook.Sheets) { Facts = [new Fact("Ark", DanishText.Number(workbook.TotalSheets))] };
+            ? new IconContent(Say("Der er ingen ark at vise.", "There are no sheets to show."))
+            : new TableContent(workbook.Sheets) { Facts = [new Fact(Say("Ark", "Sheets"), OnScreen.Number(workbook.TotalSheets))] };
 
     private static PreviewContent ToContent(ZipPackage zip)
     {
         if (zip.Items.Count == 0)
         {
-            return new IconContent("Zip-filen er tom.");
+            return new IconContent(Say("Zip-filen er tom.", "The zip file is empty."));
         }
 
         var isCut = zip.TotalItems > zip.Items.Count;
@@ -236,10 +239,10 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
         }
 
         var listed = zip.Items.Where(item => !item.IsFolder).ToList();
-        var facts = new List<Fact> { new("Indhold", isCut ? "over " + DanishText.Number(zip.Items.Count) + " filer" : DanishText.Count(listed.Count, "fil", "filer")) };
+        var facts = new List<Fact> { new(Say("Indhold", "Contents"), isCut ? Say("over ", "over ") + OnScreen.Number(zip.Items.Count) + Say(" filer", " files") : OnScreen.Count(listed.Count, Say("fil", "file"), Say("filer", "files"))) };
         if (!isCut)
         {
-            facts.Add(new Fact("Pakket ud", DanishText.Size(listed.Sum(item => Math.Max(0, item.Size)))));
+            facts.Add(new Fact(Say("Pakket ud", "Unpacked"), OnScreen.Size(listed.Sum(item => Math.Max(0, item.Size)))));
         }
 
         return new ArchiveContent(zip.Items, isCut) { Facts = facts };

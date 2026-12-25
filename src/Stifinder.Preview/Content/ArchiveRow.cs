@@ -15,7 +15,7 @@ internal sealed class ArchiveRow(ZipItem item)
 
     public string Folder => _slash > 0 ? "   " + ForScreen.Name(item.Name[.._slash]) : "";
 
-    public string Size => item.IsFolder ? "" : DanishText.Size(Math.Max(0, item.Size));
+    public string Size => item.IsFolder ? "" : OnScreen.Size(Math.Max(0, item.Size));
 
     /// <summary>Asked for when the row comes on screen, so a long list does not ask for them all.</summary>
     public BitmapSource? Icon => WindowsIcon.For(item.IsFolder ? "" : ExtensionOf(item.Name), item.IsFolder);

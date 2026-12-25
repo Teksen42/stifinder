@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Windows;
 
@@ -138,7 +139,6 @@ internal sealed class RecycleGuard(
 {
     // The tidying recycles one file at a time, and Windows takes a moment to count what is in the bin.
     private static readonly TimeSpan Remembered = TimeSpan.FromSeconds(10);
-    private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
     private readonly Lock _gate = new();
@@ -152,7 +152,7 @@ internal sealed class RecycleGuard(
     {
     }
 
-    /// <summary>Why the items cannot be recycled together, in Danish, or null when they can. One bad item stops them all.</summary>
+    /// <summary>Why the items cannot be recycled together, or null when they can. One bad item stops them all.</summary>
     public string? Refusal(IReadOnlyList<string> paths)
     {
         var bins = new Dictionary<string, (long Room, long Bytes)>(StringComparer.OrdinalIgnoreCase);
@@ -172,14 +172,20 @@ internal sealed class RecycleGuard(
             {
                 if (bytes > room)
                 {
-                    return $"Tingene fylder {Size(bytes)} tilsammen, og papirkurven kan kun rumme {Size(room)}, så de første ville blive slettet for altid. Intet er rørt. Tag færre ad gangen, og tøm papirkurven ind imellem.";
+                    return Say(
+                        $"Tingene fylder {Size(bytes)} tilsammen, og papirkurven kan kun rumme {Size(room)}, så de første ville blive slettet for altid. Intet er rørt. Tag færre ad gangen, og tøm papirkurven ind imellem.",
+                        $"Together they take up {Size(bytes)}, and the Recycle Bin only holds {Size(room)}, so the first ones would be deleted for good. Nothing has been touched. Take fewer at a time, and empty the Recycle Bin in between.");
                 }
 
                 var free = Math.Max(0, room - Used(root));
                 if (bytes > free)
                 {
-                    var what = paths.Count == 1 ? $"\"{Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0]))}\" fylder" : "tingene fylder";
-                    return $"Papirkurven er for fuld. Der er plads til {Size(free)} mere, og {what} {Size(bytes)}, så Windows ville slette noget af det, der ligger i den, for altid. Intet er rørt. Tøm papirkurven, og prøv igen.";
+                    var what = paths.Count == 1 ? Say(
+                        $"\"{Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0]))}\" fylder",
+                        $"\"{Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0]))}\" takes up") : Say("tingene fylder", "these take up");
+                    return Say(
+                        $"Papirkurven er for fuld. Der er plads til {Size(free)} mere, og {what} {Size(bytes)}, så Windows ville slette noget af det, der ligger i den, for altid. Intet er rørt. Tøm papirkurven, og prøv igen.",
+                        $"The Recycle Bin is too full. There is room for {Size(free)} more, and {what} {Size(bytes)}, so Windows would delete some of what is in it for good. Nothing has been touched. Empty the Recycle Bin and try again.");
                 }
             }
 
@@ -207,7 +213,7 @@ internal sealed class RecycleGuard(
 
     private static string Size(long bytes)
     {
-        string[] units = ["byte", "KB", "MB", "GB", "TB"];
+        string[] units = [Say("byte", bytes == 1 ? "byte" : "bytes"), "KB", "MB", "GB", "TB"];
         var number = (double)bytes;
         var unit = 0;
         for (; number >= 1024 && unit < units.Length - 1; unit++)
@@ -215,7 +221,7 @@ internal sealed class RecycleGuard(
             number /= 1024;
         }
 
-        return string.Create(Danish, $"{number:0.#} {units[unit]}");
+        return string.Create(Culture, $"{number:0.#} {units[unit]}");
     }
 
     private string? Refusal(string path, out RecycleBinInfo? bin, out long bytes)
@@ -225,13 +231,13 @@ internal sealed class RecycleGuard(
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (Path.GetDirectoryName(full) is null)
         {
-            return "Et helt drev kan ikke lægges i papirkurven.";
+            return Say("Et helt drev kan ikke lægges i papirkurven.", "A whole drive cannot be put in the Recycle Bin.");
         }
 
         var name = $"\"{Path.GetFileName(full)}\"";
         if ((full + Path.DirectorySeparatorChar).Contains(@"\$Recycle.Bin\", StringComparison.OrdinalIgnoreCase))
         {
-            return $"{name} ligger allerede i papirkurven.";
+            return Say($"{name} ligger allerede i papirkurven.", $"{name} is already in the Recycle Bin.");
         }
 
         bin = binFor(full);
@@ -239,16 +245,18 @@ internal sealed class RecycleGuard(
         {
             var place = bin.Type switch
             {
-                DriveType.Network => "et netværksdrev",
-                DriveType.Removable => "et USB-stik eller et hukommelseskort",
-                _ => "et drev, hvor papirkurven ikke kan bruges,",
+                DriveType.Network => Say("et netværksdrev", "a network drive"),
+                DriveType.Removable => Say("et USB-stik eller et hukommelseskort", "a USB stick or a memory card"),
+                _ => Say("et drev, hvor papirkurven ikke kan bruges,", "a drive where the Recycle Bin cannot be used,"),
             };
-            return $"{name} ligger på {place} og ville blive slettet for altid. Den er ikke rørt.";
+            return Say($"{name} ligger på {place} og ville blive slettet for altid. Den er ikke rørt.", $"{name} is on {place} and would be deleted for good. It has not been touched.");
         }
 
         if (bin.IsDisabled)
         {
-            return $"Papirkurven er slået fra på drevet, så {name} ville blive slettet for altid. Den er ikke rørt.";
+            return Say(
+                $"Papirkurven er slået fra på drevet, så {name} ville blive slettet for altid. Den er ikke rørt.",
+                $"The Recycle Bin is switched off on the drive, so {name} would be deleted for good. It has not been touched.");
         }
 
         try
@@ -257,7 +265,9 @@ internal sealed class RecycleGuard(
         }
         catch (UnauthorizedAccessException)
         {
-            return $"Stifinder må ikke se alt i {name} og kan derfor ikke love, at det hele kommer i papirkurven. Den er ikke rørt.";
+            return Say(
+                $"Stifinder må ikke se alt i {name} og kan derfor ikke love, at det hele kommer i papirkurven. Den er ikke rørt.",
+                $"Stifinder is not allowed to see everything in {name}, so it cannot promise that all of it reaches the Recycle Bin. It has not been touched.");
         }
     }
 
@@ -267,11 +277,17 @@ internal sealed class RecycleGuard(
         FileSystemInfo item = Directory.Exists(full) ? new DirectoryInfo(full) : new FileInfo(full);
         if (isCloudOnly(item.Attributes) && item is FileInfo)
         {
-            return $"{name} ligger kun i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.";
+            return Say(
+                $"{name} ligger kun i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.",
+                $"{name} is only in OneDrive and not on the computer, so it cannot go in the Recycle Bin. It has not been touched.");
         }
 
-        var tooLong = $"{name} har for lange navne til papirkurven og ville blive slettet for altid. Den er ikke rørt.";
-        var tooLarge = $"{name} er for stor til papirkurven og ville blive slettet for altid. Den er ikke rørt.";
+        var tooLong = Say(
+            $"{name} har for lange navne til papirkurven og ville blive slettet for altid. Den er ikke rørt.",
+            $"{name} has names too long for the Recycle Bin and would be deleted for good. It has not been touched.");
+        var tooLarge = Say(
+            $"{name} er for stor til papirkurven og ville blive slettet for altid. Den er ikke rørt.",
+            $"{name} is too large for the Recycle Bin and would be deleted for good. It has not been touched.");
         if (full.Length > LongestPath)
         {
             return tooLong;
@@ -294,7 +310,9 @@ internal sealed class RecycleGuard(
             total += length;
             if (isCloudOnly(attributes))
             {
-                return $"{name} har filer, der kun ligger i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.";
+                return Say(
+                    $"{name} har filer, der kun ligger i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.",
+                    $"{name} has files that are only in OneDrive and not on the computer, so it cannot go in the Recycle Bin. It has not been touched.");
             }
 
             if (pathLength > LongestPath)

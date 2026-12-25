@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Stifinder.App.Files;
 using Stifinder.App.Navigation;
 using Stifinder.App.Text;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.ViewModels;
 
@@ -166,7 +167,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
         var files = Selection.Where(item => !item.IsFolder).ToList();
         if (files.Count > 10)
         {
-            _host.Tell($"{Danish.Files(files.Count)} er for mange at åbne på én gang. Vælg færre.");
+            _host.Tell(Say($"{OnScreen.Files(files.Count)} er for mange at åbne på én gang. Vælg færre.", $"{OnScreen.Files(files.Count)} are too many to open at once. Choose fewer."));
             return;
         }
 
@@ -380,17 +381,23 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
         StatusText = "";
         Error = e switch
         {
-            DirectoryNotFoundException => "Mappen findes ikke længere. Den er måske flyttet eller har fået et andet navn.",
-            UnauthorizedAccessException => "Windows giver dig ikke adgang til mappen.",
-            _ => "Mappen kunne ikke åbnes lige nu. Filerne i den er ikke rørt.",
+            DirectoryNotFoundException => Say(
+                "Mappen findes ikke længere. Den er måske flyttet eller har fået et andet navn.",
+                "The folder no longer exists. It may have been moved or given another name."),
+            UnauthorizedAccessException => Say("Windows giver dig ikke adgang til mappen.", "Windows does not give you access to the folder."),
+            _ => Say("Mappen kunne ikke åbnes lige nu. Filerne i den er ikke rørt.", "The folder could not be opened right now. The files in it have not been touched."),
         };
     }
 
-    private void UpdateStatus() => StatusText = Selection.Count == 0
-        ? Danish.Count(Items.Count, "element", "elementer")
-        : Selection.All(item => item.IsFolder)
-            ? $"{Danish.Number(Selection.Count)} af {Danish.Number(Items.Count)} valgt"
-            : $"{Danish.Number(Selection.Count)} af {Danish.Number(Items.Count)} valgt  ·  {Danish.Size(Selection.Sum(item => item.Item.Size))}";
+    private void UpdateStatus()
+    {
+        var selected = Say(
+            $"{OnScreen.Number(Selection.Count)} af {OnScreen.Number(Items.Count)} valgt",
+            $"{OnScreen.Number(Selection.Count)} of {OnScreen.Number(Items.Count)} selected");
+        StatusText = Selection.Count == 0 ? OnScreen.Count(Items.Count, Say("element", "item"), Say("elementer", "items"))
+            : Selection.All(item => item.IsFolder) ? selected
+            : $"{selected}  ·  {OnScreen.Size(Selection.Sum(item => item.Item.Size))}";
+    }
 
     private void UpdateFromDisk()
     {

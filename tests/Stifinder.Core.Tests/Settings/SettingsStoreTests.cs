@@ -32,6 +32,42 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal([_temp.Path], again.IndexedFolders);
     }
 
+    [Fact]
+    public void The_program_speaks_Danish_until_something_else_is_chosen()
+    {
+        var paths = new AppPaths(_temp.Path);
+        File.WriteAllText(paths.SettingsFile, """{ "Hotkey": "Win+Y" }"""); // from before there was a choice
+        var store = new SettingsStore(paths);
+        Assert.Equal("da", store.Load().Language);
+
+        store.Save(store.Load() with { Language = "en" });
+
+        Assert.Equal("en", new SettingsStore(paths).Load().Language);
+    }
+
+    /// <summary>The right-click menu starts the program for a moment, and only the language is needed there.</summary>
+    [Fact]
+    public void The_language_can_be_read_alone()
+    {
+        var paths = new AppPaths(_temp.Path);
+        Assert.Equal("da", new SettingsStore(paths).SavedLanguage());
+        Assert.False(File.Exists(paths.SettingsFile));
+
+        new SettingsStore(paths).Save(new AppSettings { IndexedFolders = [_temp.Path], Language = "en" });
+        Assert.Equal("en", new SettingsStore(paths).SavedLanguage());
+
+        File.WriteAllText(paths.SettingsFile, "{ ikke json");
+        Assert.Equal("en", new SettingsStore(paths).SavedLanguage()); // from the copy
+
+        File.Delete(paths.SettingsFile + ".kopi");
+        Assert.Equal("da", new SettingsStore(paths).SavedLanguage());
+
+        File.WriteAllText(paths.SettingsFile, "[]");
+        Assert.Equal("da", new SettingsStore(paths).SavedLanguage());
+        File.WriteAllText(paths.SettingsFile, """{ "Language": 7 }""");
+        Assert.Equal("da", new SettingsStore(paths).SavedLanguage());
+    }
+
     /// <summary>
     /// The settings say which folders are held out. Losing them quietly would read those folders, and could send the names
     /// of the files in them to Claude.

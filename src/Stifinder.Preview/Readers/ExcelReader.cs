@@ -3,6 +3,7 @@ using System.IO;
 using System.Text;
 using System.Xml;
 using Stifinder.Preview.Content;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Readers;
 
@@ -16,7 +17,6 @@ internal sealed class ExcelReader
     private const int MostSheets = 8;
     private const int LongestCell = 500;
 
-    private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
 
     private readonly OfficePackage _package;
     private readonly List<string> _formats = [];
@@ -63,7 +63,7 @@ internal sealed class ExcelReader
     private List<(string Name, string Id)> ReadSheetList(string main)
     {
         var sheets = new List<(string, string)>();
-        using var reader = _package.OpenPart(main) ?? throw new InvalidDataException("Regnearket mangler sit indhold.");
+        using var reader = _package.OpenPart(main) ?? throw new InvalidDataException(Say("Regnearket mangler sit indhold.", "The spreadsheet has no contents."));
         while (_package.Next(reader) && sheets.Count < 1000)
         {
             if (reader.NodeType != XmlNodeType.Element)
@@ -342,21 +342,21 @@ internal sealed class ExcelReader
         if ((hasDate || hasTime) && number is >= 0 and < 2_958_466)
         {
             var time = DateTime.FromOADate(number + (_from1904 ? 1462 : 0));
-            return time.ToString(hasDate && hasTime ? "dd-MM-yyyy HH\\:mm" : hasDate ? "dd-MM-yyyy" : "HH\\:mm", Danish);
+            return time.ToString(hasDate && hasTime ? "dd-MM-yyyy HH\\:mm" : hasDate ? "dd-MM-yyyy" : "HH\\:mm", Culture);
         }
 
         var decimals = Decimals(code);
         if (code.Contains('%', StringComparison.Ordinal))
         {
-            return (number * 100).ToString("N" + decimals, Danish) + " %";
+            return (number * 100).ToString("N" + decimals, Culture) + Say(" %", "%");
         }
 
         if (code.Contains('0', StringComparison.Ordinal))
         {
-            return number.ToString((code.Contains(',', StringComparison.Ordinal) ? "N" : "F") + decimals, Danish);
+            return number.ToString((code.Contains(',', StringComparison.Ordinal) ? "N" : "F") + decimals, Culture);
         }
 
-        return number.ToString("G15", Danish);
+        return number.ToString("G15", Culture);
     }
 
     private static int Decimals(string code)

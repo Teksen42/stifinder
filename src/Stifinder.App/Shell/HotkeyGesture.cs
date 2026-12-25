@@ -1,3 +1,5 @@
+using static Stifinder.Core.Text.Speech;
+
 namespace Stifinder.App.Shell;
 
 /// <summary>A key combination that works in the whole of Windows, written like "Win+Shift+F".</summary>
@@ -46,5 +48,5 @@ internal sealed record HotkeyGesture(uint Modifiers, uint Key)
         return key != 0 && (modifiers & ~Shift) != 0 ? new(modifiers, key) : null;
     }
 
-    public static string DisplayName(string text) => text.Replace("Space", "Mellemrum", StringComparison.Ordinal).Replace("+", " + ", StringComparison.Ordinal);
+    public static string DisplayName(string text) => text.Replace("Space", Say("Mellemrum", "Space"), StringComparison.Ordinal).Replace("+", " + ", StringComparison.Ordinal);
 }

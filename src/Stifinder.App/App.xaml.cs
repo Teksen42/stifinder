@@ -9,6 +9,7 @@ using Stifinder.App.Views;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
 using Stifinder.Core.Windows;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App;
 
@@ -51,6 +52,9 @@ internal sealed partial class App : Application, IAppShell, IDisposable
 
     public string ApplicationPath => Environment.ProcessPath!;
 
+    /// <summary>True when the program should be started again as soon as this one has let go of everything.</summary>
+    public bool OpensAgain { get; private set; }
+
     /// <summary>The demo leaves the hotkey and the tray to the real program.</summary>
 #if DEBUG
     private bool HasTray => !_arguments.Demo || Debugging.Outside.Requested is not null;
@@ -73,6 +77,18 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         }
 
         return _hotkey?.TryUse(gesture) == true;
+    }
+
+    public void Restart()
+    {
+        if (_main?.Tidy.IsWorking == true)
+        {
+            _main.Tell(Say("Vent, til oprydningen er færdig.", "Wait until the tidy-up is finished."));
+            return;
+        }
+
+        OpensAgain = true;
+        Quit();
     }
 
     public void Dispose()
@@ -117,7 +133,11 @@ internal sealed partial class App : Application, IAppShell, IDisposable
             _window.Show();
             if (ActiveHotkey is null)
             {
-                _main.Tell($"Genvejen {HotkeyGesture.DisplayName(_parts.Services.Settings.Load().Hotkey)} bruges af et andet program.", "Vælg en anden", () => _main.Go(Navigation.Location.Settings));
+                _main.Tell(Say(
+                    $"Genvejen {HotkeyGesture.DisplayName(_parts.Services.Settings.Load().Hotkey)} bruges af et andet program.",
+                    $"The shortcut {HotkeyGesture.DisplayName(_parts.Services.Settings.Load().Hotkey)} is used by another program."), Say(
+                    "Vælg en anden",
+                    "Choose another"), () => _main.Go(Navigation.Location.Settings));
             }
         }
 
@@ -222,12 +242,16 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         {
             // Nothing to show the message in, or an error that keeps coming back.
             e.Handled = true;
-            NativeMessage.Show("Stifinder er nødt til at lukke. Åbn programmet igen.\n\nBliver det ved, står årsagen i denne fil:\n" + (_parts?.Services.Paths.LogFile ?? "%LOCALAPPDATA%\\Stifinder\\log.txt"));
+            NativeMessage.Show(Say(
+                "Stifinder er nødt til at lukke. Åbn programmet igen.\n\nBliver det ved, står årsagen i denne fil:\n",
+                "Stifinder has to close. Open the program again.\n\nIf it goes on, the reason is in this file:\n") + (_parts?.Services.Paths.LogFile ?? "%LOCALAPPDATA%\\Stifinder\\log.txt"));
             Environment.Exit(1);
         }
 
         e.Handled = true;
-        _main?.Tell("Noget gik galt i Stifinder. Prøv igen. Bliver det ved, så luk programmet, og åbn det igen.");
+        _main?.Tell(Say(
+            "Noget gik galt i Stifinder. Prøv igen. Bliver det ved, så luk programmet, og åbn det igen.",
+            "Something went wrong in Stifinder. Try again. If it goes on, close the program and open it again."));
         Dispatcher.InvokeAsync(
             async () =>
             {

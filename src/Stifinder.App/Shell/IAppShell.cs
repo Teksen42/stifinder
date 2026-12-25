@@ -10,4 +10,7 @@ internal interface IAppShell
     string? ActiveHotkey { get; }
 
     string ApplicationPath { get; }
+
+    /// <summary>Closes the program and opens it again, for a choice that is only read at the start.</summary>
+    void Restart();
 }

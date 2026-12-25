@@ -1,4 +1,5 @@
 using Stifinder.Preview.Files;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Preview.Content;
 
@@ -60,7 +61,7 @@ internal sealed class PreviewSession(
             if (await Task.WhenAny(looking, Task.Delay(timing.Patience, token)) != looking)
             {
                 token.ThrowIfCancellationRequested();
-                screen.ShowMessage("Venter på drevet …");
+                screen.ShowMessage(Say("Venter på drevet …", "Waiting for the drive …"));
             }
 
             var item = await looking.WaitAsync(timing.Longest, token);
@@ -87,11 +88,11 @@ internal sealed class PreviewSession(
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested)
             {
-                content = new IconContent("Det tager for lang tid at vise filen her.");
+                content = new IconContent(Say("Det tager for lang tid at vise filen her.", "It takes too long to show the file here."));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                content = new IconContent("Filen kan ikke vises her. Åbn den for at se den.");
+                content = new IconContent(Say("Filen kan ikke vises her. Åbn den for at se den.", "The file cannot be shown here. Open it to see it."));
             }
 
             token.ThrowIfCancellationRequested();
@@ -105,7 +106,7 @@ internal sealed class PreviewSession(
         {
             if (!token.IsCancellationRequested)
             {
-                screen.ShowMessage("Drevet svarer ikke.");
+                screen.ShowMessage(Say("Drevet svarer ikke.", "The drive does not answer."));
             }
         }
     }

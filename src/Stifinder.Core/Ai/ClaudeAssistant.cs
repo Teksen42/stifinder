@@ -6,6 +6,7 @@ using Anthropic.Models.Messages;
 using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.Core.Ai;
 
@@ -13,7 +14,7 @@ namespace Stifinder.Core.Ai;
 public sealed record ClaudeUsage(int Requests, long InputTokens, long OutputTokens);
 
 /// <summary>
-/// Claude through the official SDK. Every failure becomes an <see cref="AssistantException"/> with a short Danish
+/// Claude through the official SDK. Every failure becomes an <see cref="AssistantException"/> with a short
 /// message, so the caller can go on without Claude. Nothing that is sent or received is logged or put in an exception.
 /// </summary>
 public sealed class ClaudeAssistant : IAssistant, IDisposable
@@ -200,7 +201,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
     {
         if (!_settings().AiEnabled)
         {
-            throw new AssistantException(AssistantError.Other, "Claude er slået fra i indstillingerne.");
+            throw new AssistantException(AssistantError.Other, Say("Claude er slået fra i indstillingerne.", "Claude is switched off in Settings."));
         }
 
         // Only what all three models accept: no sampling settings, no forced tool and no prefill. Effort is what holds
@@ -227,8 +228,10 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
         return StopReasonOf(message) switch
         {
             "end_turn" => Read<T>(message),
-            "refusal" => throw new AssistantException(AssistantError.Refused, "Claude ville ikke svare på det her."),
-            "max_tokens" => throw new AssistantException(AssistantError.BadAnswer, "Claudes svar blev for langt og nåede ikke at blive færdigt."),
+            "refusal" => throw new AssistantException(AssistantError.Refused, Say("Claude ville ikke svare på det her.", "Claude would not answer this.")),
+            "max_tokens" => throw new AssistantException(AssistantError.BadAnswer, Say(
+                "Claudes svar blev for langt og nåede ikke at blive færdigt.",
+                "Claude's answer was too long and did not finish.")),
             _ => throw BadAnswer(),
         };
     }
@@ -236,7 +239,9 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
     /// <summary>One call with one more try when the service is busy. The time limit covers both.</summary>
     private async Task<Message> SendAsync(MessageCreateParams request, TimeSpan limit, CancellationToken cancellationToken)
     {
-        var key = Key() ?? throw new AssistantException(AssistantError.NoKey, "Der er ingen nøgle til Claude. Sæt en ind under Indstillinger.");
+        var key = Key() ?? throw new AssistantException(AssistantError.NoKey, Say(
+            "Der er ingen nøgle til Claude. Sæt en ind under Indstillinger.",
+            "There is no key for Claude. Put one in under Settings."));
         using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timer.CancelAfter(_timeLimit ?? limit);
 
@@ -287,17 +292,33 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
     {
         AssistantException known => known,
         AnthropicApiException e when IsAboutMoney(e) =>
-            new AssistantException(AssistantError.NoCredit, "Der er ikke flere penge på din konto hos Anthropic, eller grænsen for forbrug er nået. Se din konto på console.anthropic.com."),
-        AnthropicUnauthorizedException => new AssistantException(AssistantError.InvalidKey, "Nøglen til Claude virker ikke. Sæt en ny ind under Indstillinger."),
-        AnthropicForbiddenException => new AssistantException(AssistantError.InvalidKey, "Nøglen til Claude har ikke lov til det her. Lav en ny, og sæt den ind under Indstillinger."),
-        AnthropicRateLimitException => new AssistantException(AssistantError.RateLimited, "Du har spurgt Claude for mange gange på kort tid. Vent et minut, og prøv igen."),
-        AnthropicNotFoundException => new AssistantException(AssistantError.Other, "Den udgave af Claude findes ikke længere. Vælg en anden under Indstillinger."),
-        Anthropic5xxException => new AssistantException(AssistantError.Other, "Claude har travlt lige nu. Prøv igen om lidt."),
-        AnthropicApiException e => new AssistantException(AssistantError.Other, $"Claude kunne ikke svare (fejl {(int)e.StatusCode}). Prøv igen om lidt."),
-        OperationCanceledException => new AssistantException(AssistantError.Offline, "Claude svarede ikke i tide. Prøv igen om lidt."),
-        AnthropicIOException or HttpRequestException or IOException => new AssistantException(AssistantError.Offline, "Der er ingen forbindelse til Claude. Se, om der er internet, og prøv igen."),
+            new AssistantException(AssistantError.NoCredit, Say(
+                "Der er ikke flere penge på din konto hos Anthropic, eller grænsen for forbrug er nået. Se din konto på console.anthropic.com.",
+                "There is no more money in your Anthropic account, or its spending limit has been reached. See your account at console.anthropic.com.")),
+        AnthropicUnauthorizedException => new AssistantException(AssistantError.InvalidKey, Say(
+            "Nøglen til Claude virker ikke. Sæt en ny ind under Indstillinger.",
+            "The key for Claude does not work. Put in a new one under Settings.")),
+        AnthropicForbiddenException => new AssistantException(AssistantError.InvalidKey, Say(
+            "Nøglen til Claude har ikke lov til det her. Lav en ny, og sæt den ind under Indstillinger.",
+            "The key for Claude is not allowed to do this. Make a new one and put it in under Settings.")),
+        AnthropicRateLimitException => new AssistantException(AssistantError.RateLimited, Say(
+            "Du har spurgt Claude for mange gange på kort tid. Vent et minut, og prøv igen.",
+            "You have asked Claude too many times in a short while. Wait a minute and try again.")),
+        AnthropicNotFoundException => new AssistantException(AssistantError.Other, Say(
+            "Den udgave af Claude findes ikke længere. Vælg en anden under Indstillinger.",
+            "That version of Claude is no longer there. Choose another one under Settings.")),
+        Anthropic5xxException => new AssistantException(AssistantError.Other, Say("Claude har travlt lige nu. Prøv igen om lidt.", "Claude is busy right now. Try again in a moment.")),
+        AnthropicApiException e => new AssistantException(AssistantError.Other, Say(
+            $"Claude kunne ikke svare (fejl {(int)e.StatusCode}). Prøv igen om lidt.",
+            $"Claude could not answer (error {(int)e.StatusCode}). Try again in a moment.")),
+        OperationCanceledException => new AssistantException(AssistantError.Offline, Say(
+            "Claude svarede ikke i tide. Prøv igen om lidt.",
+            "Claude did not answer in time. Try again in a moment.")),
+        AnthropicIOException or HttpRequestException or IOException => new AssistantException(AssistantError.Offline, Say(
+            "Der er ingen forbindelse til Claude. Se, om der er internet, og prøv igen.",
+            "There is no connection to Claude. Check the internet and try again.")),
         AnthropicException or JsonException => BadAnswer(),
-        _ => new AssistantException(AssistantError.Other, "Claude kunne ikke svare. Prøv igen om lidt."),
+        _ => new AssistantException(AssistantError.Other, Say("Claude kunne ikke svare. Prøv igen om lidt.", "Claude could not answer. Try again in a moment.")),
     };
 
     /// <summary>
@@ -336,7 +357,9 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
         }
     }
 
-    private static AssistantException BadAnswer() => new(AssistantError.BadAnswer, "Claudes svar kunne ikke læses. Prøv igen om lidt.");
+    private static AssistantException BadAnswer() => new(AssistantError.BadAnswer, Say(
+        "Claudes svar kunne ikke læses. Prøv igen om lidt.",
+        "Claude's answer could not be read. Try again in a moment."));
 
     /// <summary>The saved key first.</summary>
     private string? Key()
