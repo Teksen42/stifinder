@@ -12,17 +12,14 @@ namespace Stifinder.Core.Search;
 /// <param name="zone">The user's time zone, which "i går" is understood in. The computer's own when left out.</param>
 public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 {
-    // Weights below 0.7 tell the engine that a word helps the ranking but is not a demand.
+    // Below SoftWords.Demand: a year or a number says which one of several files, not what the file is.
     private const double PeriodWeight = 0.5;
     private const double NumberWeight = 0.5;
-    private const double QualifierWeight = 0.5;
+
+    /// <summary>The half of a compound that only says what kind of paper it is.</summary>
+    private const double LoosePart = 0.3;
     private const int LongestWord = 40;
     private const int MostGroups = 16;
-
-    /// <summary>Which edition of a thing, not what it is. "Den endelige rapport" is still the report when nothing is called final.</summary>
-    private static readonly HashSet<string> Qualifiers = new(
-        "endelig endelige final faerdig faerdige gammel gamle old kladde kladden udkast udkastet draft underskrevet underskrevne signed original originale kopi kopien copy scan scannet scanning".Split(' '),
-        StringComparer.Ordinal);
 
     private static readonly Dictionary<string, string> Ordinals = new(StringComparer.Ordinal)
     {
@@ -189,7 +186,13 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             var isFiller = Ordinals.ContainsKey(token.Text) ? next.Length == 0 || FillerWords.Contains(next) : FillerWords.Contains(token.Text);
             if (!isFiller)
             {
-                groups.Add(new TermGroup(Original(question, mapped, token.Start, token.Length), [.. Expand(token.Text), .. WithNoun(tokens, i)]));
+                var terms = Expand(token.Text);
+                if (SoftWords.Weight(token.Text) >= 1 && SoftWords.IsActionByPlace(token.Text, [.. tokens.Take(i).Select(before => before.Text)]))
+                {
+                    terms = Scale(terms, SoftWords.ActionWeight);
+                }
+
+                groups.Add(new TermGroup(Original(question, mapped, token.Start, token.Length), [.. terms, .. WithNoun(tokens, i)]) { IsOrigin = IsOrigin(tokens, i) });
             }
         }
 
@@ -197,6 +200,25 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         {
             kinds.UnionWith([FileKind.Document, FileKind.Pdf, FileKind.Text, FileKind.Spreadsheet, FileKind.Presentation]);
         }
+    }
+
+    /// <summary>The first real word after "fra": "kontrakten fra min klub". A year or a month is a time and not a place.</summary>
+    private static bool IsOrigin(List<Token> tokens, int at)
+    {
+        if (tokens[at].Text.All(char.IsAsciiDigit) || TimeWords.MonthNumber(tokens[at].Text) > 0)
+        {
+            return false;
+        }
+
+        for (var i = at - 1; i >= 0 && tokens[i + 1].NextToPrevious && FillerWords.Contains(tokens[i].Text); i--)
+        {
+            if (tokens[i].Text is "fra" or "from")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>"3. semester", "third semester" and "uge 47" are one thing, so the number is also looked for together with its noun.</summary>
@@ -257,8 +279,11 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     internal static IReadOnlyList<SearchTerm> Expand(string word)
     {
         var terms = ExpandFully(word);
-        return Qualifiers.Contains(word) ? [.. terms.Select(term => term with { Weight = term.Weight * QualifierWeight })] : terms;
+        return SoftWords.Weight(word) is < 1 and var weight ? Scale(terms, weight) : terms;
     }
+
+    private static List<SearchTerm> Scale(IEnumerable<SearchTerm> terms, double factor) =>
+        [.. terms.Select(term => term with { Weight = term.Weight * factor })];
 
     private static List<SearchTerm> ExpandFully(string word)
     {
@@ -271,7 +296,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         alternatives.Add(word, 1);
         if (word.Contains(' ', StringComparison.Ordinal))
         {
-            alternatives.Add(Synonyms.For(word), 1);
+            alternatives.Add(WithoutLooseParts(Synonyms.For(word), word[(word.LastIndexOf(' ') + 1)..]), 1);
             return alternatives.ToList();
         }
 
@@ -298,24 +323,65 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             alternatives.Add(stem, 0.95);
         }
 
-        var known = DanishWords.KnownBase(word);
-        alternatives.Add(Synonyms.For(known ?? word), 1);
+        var synonyms = Synonyms.For(DanishWords.KnownBase(word) ?? word);
         if (DanishWords.SplitCompound(word) is not { } parts)
         {
+            alternatives.Add(synonyms, 1);
             return alternatives.ToList();
         }
 
+        alternatives.Add(WithoutLooseParts(synonyms, parts.Head), 1);
         alternatives.Add(parts.Modifier + " " + parts.Head, 0.85);
-        if (known is null || Synonyms.For(known).Count == 0)
+        if (Halves(word) is { } halves)
         {
-            // The last word says what the thing is, so it counts more the more of the word it is.
-            var share = 0.35 + (0.45 * parts.Head.Length / word.Length);
-            alternatives.Add(parts.Head, share);
-            alternatives.Add(Synonyms.For(parts.Head), share);
-            alternatives.Add(parts.Modifier, 0.4);
+            alternatives.Add(halves.First, 1);
+            alternatives.Add(halves.Last, 1);
         }
 
         return alternatives.ToList();
+    }
+
+    /// <summary>"Håndbog" is related to "medarbejderhåndbog", but any handbook is not what was asked for, so it is only a loose part.</summary>
+    private static IEnumerable<SearchTerm> WithoutLooseParts(IReadOnlyList<SearchTerm> synonyms, string head)
+    {
+        var same = Synonyms.SameAs(head);
+        return same.Any(DanishWords.SaysOnlyWhatPaper)
+            ? synonyms.Select(term => same.Contains(term.Text) ? term with { Weight = Math.Min(term.Weight, LoosePart) } : term)
+            : synonyms;
+    }
+
+    /// <summary>What each half of a compound is worth alone, with other words for it. A file with both is worth more than either.</summary>
+    internal sealed record CompoundHalves(IReadOnlyList<SearchTerm> First, IReadOnlyList<SearchTerm> Last);
+
+    /// <summary>Null when the word is not a compound, or is one that has synonyms of its own and needs no guessing.</summary>
+    internal static CompoundHalves? Halves(string word)
+    {
+        if (word.Length > LongestWord || word.Contains(' ', StringComparison.Ordinal) ||
+            (DanishWords.KnownBase(word) is { } known && Synonyms.For(known).Count > 0) ||
+            DanishWords.SplitCompound(word) is not { } parts)
+        {
+            return null;
+        }
+
+        // A "pensionsaftale" is about pension, and "aftale" only says what kind of paper it is. But a "bilforsikring" is
+        // about insurance, and the more of the word that is the last half, the more so.
+        var (first, last) = DanishWords.SaysOnlyWhatPaper(parts.Head) ? (0.65, LoosePart) : (0.45, 0.4 + (0.4 * parts.Head.Length / word.Length));
+        if (KindWords.IsPaperWord(parts.Head))
+        {
+            return new(Half(parts.Modifier, 0.8), []); // everything is a paper
+        }
+
+        // "Husorden" is related to "regler", but in "husordensreglement" that word belongs to the last half and counts once.
+        var ofLast = Synonyms.SameAs(parts.Head);
+        return new([.. Half(parts.Modifier, first).Where(term => !ofLast.Contains(term.Text))], Half(parts.Head, last));
+
+        static List<SearchTerm> Half(string word, double weight)
+        {
+            var alternatives = new Alternatives();
+            alternatives.Add(word, weight);
+            alternatives.Add(Synonyms.For(word), weight);
+            return alternatives.ToList();
+        }
     }
 
     /// <summary>A year, a month or a small number says which one of several files, not what the file is.</summary>

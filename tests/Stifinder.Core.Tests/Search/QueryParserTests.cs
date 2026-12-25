@@ -428,6 +428,133 @@ public class QueryParserTests
         Assert.Equal(sort, query.Sort);
     }
 
+    // ---- What a word is worth ----
+
+    private const double Demand = 0.7; // from here a file must have the word
+
+    [Theory]
+    [InlineData("forny kørekort", "forny", "kørekort")]
+    [InlineData("hvornår skal jeg indsende selvangivelsen", "indsende", "selvangivelsen")]
+    [InlineData("den attest jeg sendte til skolen", null, "attest")]
+    [InlineData("garantien der dækker telefonen", "dækker", "telefonen")]
+    [InlineData("renew my passport", "renew", "passport")]
+    [InlineData("det jeg betalte for vaskemaskinen", "betalte", "vaskemaskinen")]
+    public void What_you_do_with_a_thing_counts_less_than_the_thing(string question, string? verb, string thing)
+    {
+        var groups = Parse(question).Groups.ToDictionary(group => group.Label);
+
+        Assert.True(groups[thing].Alternatives.Max(term => term.Weight) >= Demand);
+        if (verb is not null)
+        {
+            Assert.InRange(groups[verb].Alternatives.Max(term => term.Weight), 0.3, Demand - 0.01);
+        }
+    }
+
+    [Theory]
+    [InlineData("hvor kan jeg vulkanisere dæk", "vulkanisere")]
+    [InlineData("tid til at galvanisere rør", "galvanisere")]
+    public void A_verb_nobody_put_on_a_list_is_known_by_its_place(string question, string verb) =>
+        Assert.True(Parse(question).Groups.Single(group => group.Label == verb).Alternatives.Max(term => term.Weight) < Demand);
+
+    [Theory]
+    [InlineData("hvornår skal jeg arbejde", "arbejde")] // a thing as much as something one does
+    [InlineData("rejse", "rejse")]
+    [InlineData("svar fra skolen", "svar")]
+    [InlineData("hvor skal vi på ferie", "ferie")]
+    public void Words_that_are_things_too_keep_their_weight(string question, string word) =>
+        Assert.True(Parse(question).Groups.Single(group => group.Label == word).Alternatives.Max(term => term.Weight) >= Demand);
+
+    [Theory]
+    [InlineData("noter til kemi", "noter", "kemi")]
+    [InlineData("brevet fra skolen", "brevet", "skolen")]
+    [InlineData("oversigt over abonnementer", "oversigt", "abonnementer")]
+    [InlineData("den nye telefon", "nye", "telefon")]
+    public void The_form_of_a_paper_counts_less_than_its_subject(string question, string form, string subject)
+    {
+        var groups = Parse(question).Groups.ToDictionary(group => group.Label);
+
+        Assert.True(groups[form].Alternatives.Max(term => term.Weight) < Demand);
+        Assert.True(groups[subject].Alternatives.Max(term => term.Weight) >= Demand);
+    }
+
+    [Theory]
+    [InlineData("pensionspapirer", "pension", "papir")]
+    [InlineData("skoleaftale", "skole", "aftale")]
+    [InlineData("elkontrakt", "el", "kontrakt")]
+    [InlineData("klatreoversigt", "klatre", "oversigt")]
+    public void The_first_half_of_a_compound_says_what_a_paper_is_about(string word, string first, string last)
+    {
+        var group = Assert.Single(Parse(word).Groups);
+
+        Assert.InRange(Weight(group, first), 0.5, 0.85);
+        Assert.True(Weight(group, last) < Weight(group, first) - 0.2);
+    }
+
+    [Fact]
+    public void The_first_half_of_a_compound_is_also_found_by_other_words() =>
+        Assert.True(Weight(Assert.Single(Parse("bilpapirer").Groups), "car") > 0.4);
+
+    [Theory]
+    [InlineData("kontrakt fra novafikt", "novafikt")]
+    [InlineData("min kontrakt fra min klub", "klub")]
+    [InlineData("the contract from the club", "club")]
+    public void Where_a_thing_is_from_is_marked(string question, string origin) =>
+        Assert.Equal([origin], Parse(question).Groups.Where(group => group.IsOrigin).Select(group => group.Label));
+
+    [Theory]
+    [InlineData("kontrakt med novafikt")]
+    [InlineData("fra")]
+    [InlineData("kontrakt fra oktober 2025")]
+    public void Other_words_are_not_marked_as_where_it_is_from(string question) =>
+        Assert.DoesNotContain(Parse(question).Groups, group => group.IsOrigin);
+
+    [Fact]
+    public void A_whole_kind_of_papers_is_only_a_loose_part_of_a_compound()
+    {
+        var group = Assert.Single(Parse("medarbejderhåndbogen").Groups);
+
+        Assert.True(Weight(group, "employee handbook") > 0.8);
+        Assert.InRange(Weight(group, "håndbog"), 0.2, 0.35);
+        Assert.InRange(Weight(group, "handbook"), 0.2, 0.35);
+    }
+
+    // ---- A time that is still to come ----
+
+    [Theory]
+    [InlineData("eksamen i december", "december")]
+    [InlineData("vagter i januar", "januar")]
+    [InlineData("hvad skal jeg nå i februar", "februar")]
+    [InlineData("kamp i januar 2027", "januar")]
+    [InlineData("middag i julen", "julen")]
+    [InlineData("fly den 3. december", "december")]
+    [InlineData("hvornår skal jeg til eksamen i november", "november")] // this month, and it is about a plan
+    public void A_time_just_ahead_is_what_the_file_is_about_and_not_when_it_was_saved(string question, string word)
+    {
+        var query = Parse(question);
+
+        Assert.Null(query.FromUtc);
+        Assert.Null(query.ToUtc);
+        Assert.Contains(word, Labels(query));
+    }
+
+    [Theory]
+    [InlineData("noter fra december", "2025-12-01", "2026-01-01")] // "fra" is where it comes from
+    [InlineData("hvad lavede jeg i december", "2025-12-01", "2026-01-01")] // it has happened
+    [InlineData("photos i took in january", "2026-01-01", "2026-02-01")]
+    [InlineData("noter i november", "2026-11-01", "2026-12-01")]
+    [InlineData("noter i juli", "2026-07-01", "2026-08-01")] // too far ahead to be meant
+    [InlineData("rejser i december 2025", "2025-12-01", "2026-01-01")]
+    [InlineData("billeder fra julen", "2025-12-20", "2026-01-03")]
+    public void A_time_that_has_been_is_still_when_the_file_is_from(string question, string from, string to)
+    {
+        var query = Parse(question);
+
+        Assert.Equal(Utc(DateOnly.Parse(from, System.Globalization.CultureInfo.InvariantCulture)), query.FromUtc);
+        Assert.Equal(Utc(DateOnly.Parse(to, System.Globalization.CultureInfo.InvariantCulture)), query.ToUtc);
+    }
+
+    private static DateTime Utc(DateOnly day) => Utc(day.Year, day.Month, day.Day);
+
     [Fact]
     public void Interpretation_becomes_a_query()
     {

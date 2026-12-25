@@ -16,13 +16,20 @@ internal sealed class Ranking : IDisposable
     private const double InTextRange = 0.12; // from the worst to the best hit in the text
     private const double DateFits = 0.45; // the file is from the year or month asked for
     private const double NameDateFits = 0.9; // the name says it in numbers
+    private const double OtherYear = 0.3; // the right month, but not the one closest to now
 
-    /// <summary>A group whose best word weighs less than this helps the ranking but is not something a file must have.</summary>
-    private const double DemandWeight = 0.7;
+    /// <summary>For having both halves of a compound, on top of what each is worth, and the most that can be.</summary>
+    private const double BothHalves = 0.1;
+    private const double MostForHalves = 0.92;
 
     private const double MissingPower = 1.5;
     private const double GoodMatch = 0.75; // of the best score, to be sorted by date among the best
     private const double NoMatch = 0.0001;
+
+    /// <summary>How long a word must be, and how many names may have it, to be the name of the file more or less.</summary>
+    private const int KeyLength = 10;
+    private const int FewNames = 5;
+    private const double Excused = 0.5; // a word the file may do without
 
     private readonly NameIndex _names;
     private readonly IFileIndex _index;
@@ -33,6 +40,7 @@ internal sealed class Ranking : IDisposable
     private readonly List<Evidence> _evidence = [];
     private bool[]? _allowedFolders;
     private bool _wantsCode;
+    private Evidence? _key;
 
     public Ranking(NameIndex names, IFileIndex index, SearchQuery query, DateTime now, CancellationToken cancellationToken)
     {
@@ -61,7 +69,12 @@ internal sealed class Ranking : IDisposable
 
         public bool IsPhrase { get; } = group.Label.StartsWith('"');
 
-        public bool IsDemand => TopWeight >= DemandWeight;
+        public bool IsOrigin => Group.IsOrigin;
+
+        public bool IsDemand => TopWeight >= SoftWords.Demand;
+
+        /// <summary>For each entry what it is worth to have both halves of a compound, when the word is one.</summary>
+        public float[]? Both { get; private set; }
 
         public short Year { get; set; }
 
@@ -71,6 +84,19 @@ internal sealed class Ranking : IDisposable
         public double Weight { get; set; }
 
         public HashSet<string> Mistakes { get; } = new(StringComparer.Ordinal);
+
+        public float[] AddBoth() => Both ??= Rent(entries);
+
+        public void Return()
+        {
+            foreach (var array in (float[]?[])[Name, Text, Folder, Both])
+            {
+                if (array is not null)
+                {
+                    ArrayPool<float>.Shared.Return(array);
+                }
+            }
+        }
 
         private static float[] Rent(int length)
         {
@@ -84,9 +110,7 @@ internal sealed class Ranking : IDisposable
     {
         foreach (var evidence in _evidence)
         {
-            ArrayPool<float>.Shared.Return(evidence.Name);
-            ArrayPool<float>.Shared.Return(evidence.Text);
-            ArrayPool<float>.Shared.Return(evidence.Folder);
+            evidence.Return();
         }
 
         _evidence.Clear();
@@ -130,8 +154,11 @@ internal sealed class Ranking : IDisposable
     {
         var evidence = new Evidence(group, _count, _names.Folders.Length);
         var typed = group.Alternatives[0].Text;
+        var halves = evidence.IsPhrase ? null : QueryParser.Halves(typed);
+        var inHalves = halves is null ? [] : halves.First.Concat(halves.Last).Select(term => term.Text).ToHashSet(StringComparer.Ordinal);
+        var whole = halves is null ? group.Alternatives : [.. group.Alternatives.Where(term => term.Text == typed || !inHalves.Contains(term.Text))];
         var bestAsWritten = 0.0;
-        foreach (var term in group.Alternatives)
+        foreach (var term in whole)
         {
             var best = FindInNames(evidence, term, typed);
             if (term.Weight >= 0.85)
@@ -140,16 +167,78 @@ internal sealed class Ranking : IDisposable
             }
         }
 
-        var foundInText = FindInText(evidence, group.Alternatives);
+        var foundInText = FindInText(evidence, whole);
         if (bestAsWritten < WordMatch.Inside && !foundInText && !evidence.IsPhrase)
         {
             FindMistakes(evidence, group);
         }
 
+        if (halves is not null)
+        {
+            FindHalves(evidence, halves, group.Alternatives[0].Weight);
+        }
+
         FindPeriod(evidence, typed);
         SpreadToSubfolders(evidence.Folder);
-        evidence.Weight = Rarity(evidence) * evidence.TopWeight;
+        evidence.Weight = Rarity(evidence, halves is not null) * evidence.TopWeight;
         return evidence;
+    }
+
+    /// <summary>
+    /// Looks for each half of a compound by itself. The halves may be in different places: "studiepapirer" are the papers
+    /// in the folder Studie, and a "skoleaftale" may be called "Aftale" and have the school in the text.
+    /// </summary>
+    private void FindHalves(Evidence evidence, QueryParser.CompoundHalves halves, double weight)
+    {
+        var first = FindHalf(halves.First);
+        var last = halves.Last.Count == 0 ? null : FindHalf(halves.Last);
+        for (var i = 0; i < _count; i++)
+        {
+            var one = Best(first, i);
+            var other = last is null ? 0 : Best(last, i);
+            if (one > 0 && other > 0)
+            {
+                evidence.AddBoth()[i] = (float)Math.Min(MostForHalves * weight, one + other + (BothHalves * weight));
+            }
+        }
+
+        Join(first);
+        if (last is not null)
+        {
+            Join(last);
+        }
+
+        Evidence FindHalf(IReadOnlyList<SearchTerm> terms)
+        {
+            var half = new Evidence(new TermGroup("", [.. terms.Select(term => term with { Weight = term.Weight * weight })]), _count, _names.Folders.Length);
+            foreach (var term in half.Terms)
+            {
+                FindInNames(half, term, term.Text);
+            }
+
+            FindInText(half, half.Terms);
+            SpreadToSubfolders(half.Folder);
+            return half;
+        }
+
+        double Best(Evidence half, int entry) =>
+            Math.Max(half.Name[entry], Math.Max(half.Text[entry], half.Folder[_names.FolderOf[entry]] * InFolder));
+
+        void Join(Evidence half)
+        {
+            Raise(evidence.Name, half.Name, _count);
+            Raise(evidence.Text, half.Text, _count);
+            Raise(evidence.Folder, half.Folder, _names.Folders.Length);
+            half.Return();
+        }
+
+        static void Raise(float[] values, float[] others, int length)
+        {
+            for (var i = 0; i < length; i++)
+            {
+                values[i] = Math.Max(values[i], others[i]);
+            }
+        }
     }
 
     /// <summary>Marks the names and folders that have the term, and returns how well the best one fits.</summary>
@@ -290,7 +379,7 @@ internal sealed class Ranking : IDisposable
     {
         // Two questions to the index instead of one for each word: the word itself, and the looser ways to say it.
         var words = alternatives.Where(term => !term.Text.StartsWith('.') && (term.Text.Length > 1 || term.Weight >= 1)).ToList();
-        if (words.Count == 0 || (evidence.TopWeight < DemandWeight && words[0].Text.Length < 4))
+        if (words.Count == 0 || (evidence.TopWeight < SoftWords.Demand && words[0].Text.Length < 4))
         {
             return false; // "3" is in every text
         }
@@ -331,7 +420,7 @@ internal sealed class Ranking : IDisposable
         var corrections = new HashSet<string>(StringComparer.Ordinal);
         var closest = int.MaxValue;
         var written = group.Alternatives.TakeWhile(term => term.Weight >= 0.9).Select(term => term.Text).ToList();
-        if (written.Any(DanishWords.IsKnown))
+        if (written.Count == 0 || written.Any(DanishWords.IsKnown) || (DanishWords.SplitCompound(written[0]) is { } parts && DanishWords.IsKnown(parts.Modifier)))
         {
             return; // spelled right, there just is no such file
         }
@@ -402,9 +491,9 @@ internal sealed class Ranking : IDisposable
             return;
         }
 
-        if (typed.Length == 4 && int.TryParse(typed, out var year) && year is >= 1990 and <= 2099)
+        if (IsYear(typed))
         {
-            evidence.Year = (short)year;
+            evidence.Year = short.Parse(typed, System.Globalization.CultureInfo.InvariantCulture);
         }
         else
         {
@@ -416,6 +505,8 @@ internal sealed class Ranking : IDisposable
             return;
         }
 
+        // With a year in the question it is clear which one is meant: "eksamen januar 2025".
+        var hasYear = _query.Groups.Any(group => IsYear(group.Alternatives[0].Text));
         for (var i = 0; i < _count; i++)
         {
             var date = _names.Documents[i].Date;
@@ -423,8 +514,35 @@ internal sealed class Ranking : IDisposable
             var said = evidence.Year > 0 ? date.Year == evidence.Year : date.Month == evidence.Month;
             var other = evidence.Year > 0 ? date.Year > 0 : date.Month > 0;
             var fits = evidence.Year > 0 ? modified.Year == evidence.Year : modified.Month == evidence.Month;
+            if (evidence.Month > 0 && !hasYear && !IsClosest(evidence.Month, said ? date.Year : 0, modified))
+            {
+                // It is about that month, but another year.
+                evidence.Name[i] = said ? (float)(OtherYear * evidence.TopWeight) : evidence.Name[i];
+                evidence.Text[i] *= (float)OtherYear;
+                continue;
+            }
+
             var value = said ? NameDateFits : fits && !other ? DateFits : 0;
             evidence.Name[i] = Math.Max(evidence.Name[i], (float)(value * evidence.TopWeight));
+        }
+    }
+
+    private static bool IsYear(string word) => word.Length == 4 && int.TryParse(word, out var year) && year is >= 1990 and <= 2099;
+
+    /// <summary>
+    /// In November "december" is the one next month and "oktober" the one last month, not those of the year before. A file
+    /// that does not say the year is about the one closest to when it was saved.
+    /// </summary>
+    private bool IsClosest(int month, int year, DateTime modified)
+    {
+        var asked = Closest(month, _now);
+        return (year > 0 ? (year * 12) + month : Closest(month, modified)) == asked;
+
+        static int Closest(int month, DateTime time)
+        {
+            var now = (time.Year * 12) + time.Month;
+            var inYear = (time.Year * 12) + month;
+            return inYear - now > 6 ? inYear - 12 : now - inYear > 5 ? inYear + 12 : inYear;
         }
     }
 
@@ -440,17 +558,19 @@ internal sealed class Ranking : IDisposable
         }
     }
 
-    private double Rarity(Evidence evidence)
+    private double Rarity(Evidence evidence, bool isCompound)
     {
         var found = 0;
+        var whole = 0;
         for (var i = 0; i < _count; i++)
         {
-            if (Match(evidence, i) >= 0.2)
-            {
-                found++;
-            }
+            var match = Match(evidence, i);
+            found += match >= 0.2 ? 1 : 0;
+            whole += match >= 0.7 ? 1 : 0;
         }
 
+        // Half of a compound may be common without the word being so.
+        found = isCompound && whole > 0 ? whole : found;
         return found == 0 ? 0 : Math.Max(0.08, Math.Log((_count + 1.0) / found) / Math.Log(_count + 1.0));
     }
 
@@ -467,7 +587,8 @@ internal sealed class Ranking : IDisposable
         }
 
         var rest = name + text + folder - best;
-        return Math.Min(1, (1 - ((1 - best) * (1 - (0.25 * Math.Min(1, rest))))) / Math.Max(evidence.TopWeight, 0.01));
+        var all = 1 - ((1 - best) * (1 - (0.25 * Math.Min(1, rest))));
+        return Math.Min(1, Math.Max(all, evidence.Both?[entry] ?? 0) / Math.Max(evidence.TopWeight, 0.01));
     }
 
     // ---- Filters ----
@@ -661,6 +782,7 @@ internal sealed class Ranking : IDisposable
 
         var evidences = _evidence.Where(evidence => evidence.Weight > 0).ToArray();
         var demands = evidences.Count(evidence => evidence.IsDemand);
+        _key = FindKey();
         var scores = new double[_count];
         for (var i = 0; i < _count; i++)
         {
@@ -672,6 +794,12 @@ internal sealed class Ranking : IDisposable
             foreach (var evidence in evidences)
             {
                 var match = Match(evidence, i);
+                if (match <= 0 && evidence.IsDemand && IsExcused(evidence, i))
+                {
+                    sum += Excused * evidence.Weight;
+                    continue;
+                }
+
                 if (match <= 0)
                 {
                     missing += evidence.IsDemand ? evidence.Weight : 0;
@@ -718,6 +846,36 @@ internal sealed class Ranking : IDisposable
         top.AddRange(Top(rest, limit - top.Count, Compare));
         return (top, ranked.Count + rest.Count);
     }
+
+    /// <summary>
+    /// The longest word asked for, when a few names have all of it: "samarbejdskontrakt" is as good as the name of the
+    /// file. Null when there is no such word.
+    /// </summary>
+    private Evidence? FindKey()
+    {
+        var longest = _evidence.Where(evidence => evidence.IsDemand && !evidence.IsOrigin).MaxBy(evidence => evidence.Group.Alternatives[0].Text.Length);
+        if (longest is null || longest.Group.Alternatives[0].Text.Length < KeyLength)
+        {
+            return null;
+        }
+
+        var whole = 0;
+        for (var i = 0; i < _count && whole <= FewNames; i++)
+        {
+            whole += HasWholeWord(longest, i) ? 1 : 0;
+        }
+
+        return whole is > 0 and <= FewNames ? longest : null;
+    }
+
+    private static bool HasWholeWord(Evidence evidence, int entry) => evidence.Name[entry] >= WordMatch.Inflected * 0.95 * evidence.TopWeight;
+
+    /// <summary>
+    /// Whether a file with the key word in its name may do without another word: a short one such as "p3", or where the
+    /// file is from. Then the word counts by half, so a file that has it is still better.
+    /// </summary>
+    private bool IsExcused(Evidence missing, int entry) =>
+        _key is not null && missing != _key && HasWholeWord(_key, entry) && (missing.IsOrigin || missing.Group.Alternatives[0].Text.Length <= 3);
 
     /// <summary>The first <paramref name="limit"/> in order, without sorting the thousands behind them.</summary>
     private static List<Ranked> Top(List<Ranked> items, int limit, Comparison<Ranked> compare)
@@ -829,6 +987,29 @@ internal sealed class Ranking : IDisposable
 
     // ---- Showing a hit ----
 
+    /// <summary>What <see cref="SearchHit.Fit"/> says: how much of the question the file answers.</summary>
+    private double HowWell(Ranked hit)
+    {
+        var asked = _evidence.Exists(evidence => evidence.IsDemand) ? _evidence.Where(evidence => evidence.IsDemand).ToList() : _evidence;
+        if (asked.Count == 0)
+        {
+            return 1; // only filters, and the file is within them
+        }
+
+        double total = 0, answered = 0, there = 0;
+        foreach (var evidence in asked)
+        {
+            var weight = evidence.Weight > 0 ? evidence.Weight : evidence.TopWeight; // found nowhere, so as rare as can be
+            var match = Match(evidence, hit.Entry);
+            var mayBeTrue = match <= 0 && IsExcused(evidence, hit.Entry) ? Excused : 0;
+            total += weight;
+            answered += weight * Math.Max(match, mayBeTrue);
+            there += weight * (match > 0 ? 1 : mayBeTrue);
+        }
+
+        return answered / total * (there / total) * (hit.Relaxed ? 0.35 : 1);
+    }
+
     public SearchHit Describe(Ranked hit, bool withSnippet)
     {
         var entry = _names.Entries[hit.Entry];
@@ -841,7 +1022,7 @@ internal sealed class Ranking : IDisposable
             (snippet, snippetHighlights) = made;
         }
 
-        return new SearchHit(entry, hit.Score, HighlightName(hit.Entry), snippet, snippetHighlights, Reason(hit));
+        return new SearchHit(entry, hit.Score, HighlightName(hit.Entry), snippet, snippetHighlights, Reason(hit)) { Fit = HowWell(hit) };
     }
 
     private List<TextSpan> HighlightName(int i)
@@ -888,7 +1069,7 @@ internal sealed class Ranking : IDisposable
             return FilterReason(hit.Entry);
         }
 
-        bool name = false, text = false, mistake = false;
+        bool name = false, text = false, mistake = false, partly = false;
         string? folder = null;
         var missed = new List<string>();
         foreach (var evidence in _evidence)
@@ -907,6 +1088,7 @@ internal sealed class Ranking : IDisposable
             {
                 name = true;
                 mistake |= evidence.Mistakes.Count > 0;
+                partly |= evidence.Terms.Count > 0 && QueryParser.Halves(evidence.Terms[0].Text) is not null && !evidence.IsPhrase && inName < 0.7 * evidence.TopWeight && (evidence.Both?[hit.Entry] ?? 0) <= 0;
             }
             else if (inFolder >= inText)
             {
@@ -921,7 +1103,7 @@ internal sealed class Ranking : IDisposable
         var parts = new List<string>();
         if (name)
         {
-            parts.Add(mistake ? "Navnet ligner" : "Navnet passer");
+            parts.Add(mistake ? "Navnet ligner" : partly ? "Navnet passer delvist" : "Navnet passer");
         }
 
         if (text)

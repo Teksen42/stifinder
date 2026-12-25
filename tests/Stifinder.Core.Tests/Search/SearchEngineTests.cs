@@ -506,6 +506,224 @@ public class SearchEngineTests
         Assert.Equal("Navnet passer, men ikke novafikt", hit.Reason);
     }
 
+    // ---- What counts most ----
+
+    [Theory]
+    [InlineData("indbetale kontingent")]
+    [InlineData("hvad skal jeg indbetale i kontingent")]
+    [InlineData("kontingent jeg indbetalte")]
+    public void A_verb_does_not_drown_the_thing(string question)
+    {
+        var files = new FakeFiles()
+            .Add("Klub.pdf", text: "Kontingent for sæsonen er 900 kr.")
+            .Add("Indbetale.pdf", text: "Du kan indbetale på kortet.")
+            .Add("Noter.txt", text: "Husk at indbetale.");
+        for (var i = 0; i < 30; i++)
+        {
+            files.Add($"Kontingent og andet {i}.txt", text: "Kontingent."); // the verb is much rarer than the thing
+        }
+
+        var names = Names(Search(files, question));
+
+        Assert.StartsWith("Kontingent", names[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("Indbetale.pdf", names);
+        Assert.DoesNotContain("Noter.txt", names);
+    }
+
+    [Fact]
+    public void A_verb_still_picks_between_files_about_the_same_thing()
+    {
+        var files = new FakeFiles().Add("Abonnement.pdf").Add("Opsigelse af abonnement.pdf").Add("Abonnement priser.pdf");
+
+        Assert.Equal("Opsigelse af abonnement.pdf", Names(Search(files, "opsige abonnement"))[0]);
+    }
+
+    [Fact]
+    public void A_verb_alone_is_searched_like_any_word() =>
+        Assert.Equal(["Regler.pdf"], Names(Search(new FakeFiles().Add("Regler.pdf", text: "Her må man parkere.").Add("Andet.pdf"), "hvor må jeg parkere")));
+
+    [Fact]
+    public void Both_halves_of_a_compound_beat_one_and_the_first_beats_the_last()
+    {
+        var files = new FakeFiles()
+            .Add("Skoleaftale.pdf")
+            .Add("Aftale om skolen.pdf")
+            .Add("Skolen.pdf")
+            .Add("Aftale.pdf");
+
+        Assert.Equal(["Skoleaftale.pdf", "Aftale om skolen.pdf", "Skolen.pdf", "Aftale.pdf"], Names(Search(files, "skoleaftale")));
+    }
+
+    [Fact]
+    public void The_halves_may_be_in_the_name_the_folder_and_the_text()
+    {
+        var files = new FakeFiles()
+            .Add(@"Skole")
+            .Add(@"Andet\Aftale.pdf")
+            .Add(@"Skole\Aftale (underskrevet).pdf")
+            .Add(@"Andet\Aftale 2.pdf", text: "Aftale med skolen om et forløb.");
+
+        var names = Names(Search(files, "skoleaftale"));
+
+        Assert.Equal("Aftale.pdf", names[^1]);
+        Assert.Contains("Aftale (underskrevet).pdf", names[..3]);
+        Assert.Contains("Aftale 2.pdf", names[..3]);
+    }
+
+    [Fact]
+    public void When_the_last_half_is_the_subject_it_counts_more_than_the_first()
+    {
+        // A "skoleferie" is a holiday. A paper on a school is no answer.
+        var files = new FakeFiles().Add("Skole.pdf").Add("Ferie.pdf").Add("Ferie i skolen.pdf");
+
+        Assert.Equal(["Ferie i skolen.pdf", "Ferie.pdf", "Skole.pdf"], Names(Search(files, "skoleferie")));
+    }
+
+    [Fact]
+    public void One_word_is_not_both_halves()
+    {
+        // "Regler" is another word for "reglement" and related to "husorden", but a file about anything has rules.
+        var files = new FakeFiles().Add("Regler.pdf").Add("Husorden.pdf");
+
+        Assert.Equal(["Husorden.pdf", "Regler.pdf"], Names(Search(files, "husordensreglement")));
+    }
+
+    [Fact]
+    public void A_year_in_the_question_says_which_month_is_meant()
+    {
+        var files = new FakeFiles().Add("Kontoudtog januar 2025.pdf", "2025-02-01").Add("Kontoudtog januar.pdf", "2026-02-01").Add("Kontoudtog marts 2025.pdf", "2025-04-01");
+
+        Assert.Equal("Kontoudtog januar 2025.pdf", Names(Search(files, "kontoudtog januar 2025"))[0]);
+    }
+
+    [Fact]
+    public void The_reason_says_when_only_a_part_of_the_word_fits() =>
+        Assert.Equal("Navnet passer delvist", Search(new FakeFiles().Add("Aftale.pdf").Add("Andet.pdf"), "skoleaftale").Hits[0].Reason);
+
+    [Fact]
+    public void The_plan_for_the_coming_month_beats_the_one_from_last_year()
+    {
+        var files = new FakeFiles()
+            .Add("Vagter december 2025.xlsx", "2025-11-28", "Vagter i december 2025.")
+            .Add("Vagter vinter.xlsx", "2026-11-18", "Vagter i december og januar.")
+            .Add("Vagter sommer.xlsx", "2026-05-18", "Vagter i juni og juli.");
+
+        Assert.Equal("Vagter vinter.xlsx", Names(Search(files, "hvilke vagter har jeg i december"))[0]);
+        Assert.Equal("Vagter december 2025.xlsx", Names(Search(files, "vagter fra december"))[0]);
+    }
+
+    [Theory]
+    [InlineData("min klubsamarbejdskontrakt fra k9", "klubsamarbejdskontrakt.pdf")] // a short word that many names have
+    [InlineData("klubsamarbejdskontrakt fra foreningen", "klubsamarbejdskontrakt.pdf")] // where it is from may be nowhere in the file
+    public void The_whole_word_in_a_name_beats_where_it_is_from_and_a_part_of_the_word(string question, string expected)
+    {
+        var files = new FakeFiles()
+            .Add(@"Diverse\klubsamarbejdskontrakt.pdf")
+            .Add(@"K9\K9 kontrakt.pdf", text: "Kontrakt med foreningen.")
+            .Add(@"K9\K9 rapport.pdf", text: "Om samarbejdet i foreningen og den kontrakt, vi skrev.")
+            .Add(@"K9\K9 kladde.docx", text: "Foreningen, klubben og kontrakten.")
+            .Add(@"K9\K9 plan.docx", text: "Samarbejde i foreningen.");
+
+        var result = Search(files, question);
+
+        Assert.Equal(expected, result.Hits[0].Entry.Name);
+        Assert.False(result.NothingFits, $"{result.BestFit}");
+    }
+
+    [Fact]
+    public void A_file_with_the_word_and_where_it_is_from_still_wins()
+    {
+        var files = new FakeFiles()
+            .Add(@"Diverse\samarbejdskontrakt.pdf")
+            .Add(@"K9\samarbejdskontrakt 2.pdf")
+            .Add(@"K9\K9 rapport.pdf");
+
+        Assert.Equal("samarbejdskontrakt 2.pdf", Names(Search(files, "samarbejdskontrakt fra k9"))[0]);
+    }
+
+    [Fact]
+    public void A_short_word_still_picks_between_files_with_the_same_ordinary_word()
+    {
+        var files = new FakeFiles().Add("K8 rapport.pdf").Add("K9 rapport.pdf").Add("Rapport.pdf").Add("K9 plan.pdf");
+
+        Assert.Equal("K9 rapport.pdf", Names(Search(files, "rapporten fra k9"))[0]);
+    }
+
+    // ---- How well the best file fits ----
+
+    private static double Fit(FakeFiles files, string question) => Search(files, question).BestFit ?? throw new InvalidOperationException("Not measured.");
+
+    private static FakeFiles Household() => new FakeFiles()
+        .Add("Lejekontrakt.pdf", text: "Lejekontrakt for lejligheden på Birkevej. Husleje 4.600 kr.")
+        .Add("scan_01.pdf", text: "Kvittering for en støvsuger.")
+        .Add("Internet aftale.pdf", text: "Aftale om bredbånd.")
+        .Add("Ferie 2026.docx", text: "Pakkeliste til fjeldet.");
+
+    [Theory]
+    [InlineData("find min lejekontrakt")]
+    [InlineData("husleje på birkevej")]
+    [InlineData("kvitteringen for min støvsuger")]
+    [InlineData("pakkeliste")]
+    [InlineData("hvor er pdf'erne")]
+    public void A_file_that_has_what_was_asked_for_fits(string question)
+    {
+        var result = Search(Household(), question);
+
+        Assert.False(result.NothingFits, $"{result.BestFit}");
+    }
+
+    [Theory]
+    [InlineData("vielsesattest")] // no hits at all
+    [InlineData("kvittering for et fjernsyn")] // a receipt, but not that one
+    [InlineData("hundeaftale")] // only the last half
+    [InlineData("lejekontrakt for garagen i nykøbing")]
+    [InlineData("excel-ark med lejekontrakt")] // not that kind of file
+    public void A_file_that_only_has_some_of_it_does_not(string question)
+    {
+        var result = Search(Household(), question);
+
+        Assert.True(result.NothingFits, $"{result.BestFit}");
+    }
+
+    /// <summary>Without a staff handbook, a textbook called "Handbook" is the nearest there is, but no answer.</summary>
+    [Theory]
+    [InlineData("find medarbejderhåndbogen")]
+    [InlineData("employee handbook")]
+    [InlineData("klubkontrakten")]
+    public void A_loose_part_of_the_word_is_not_an_answer(string question)
+    {
+        var files = new FakeFiles()
+            .Add("The Oxbridge Handbook of Birds.pdf", text: "A handbook for everybody who likes birds.")
+            .Add("Håndbog i strik.pdf", text: "Håndbog med opskrifter.")
+            .Add("Kontrakt.pdf", text: "Kontrakt om levering.")
+            .Add("Noter.pdf", text: "En medarbejder ringede.");
+
+        var result = Search(files, question);
+
+        Assert.True(result.NothingFits, $"{result.BestFit}");
+        Assert.All(result.Hits, hit => Assert.True(hit.Fit < SearchResult.LowestFit, $"{hit.Entry.Name} {hit.Fit}"));
+    }
+
+    [Fact]
+    public void Every_hit_says_how_well_it_fits()
+    {
+        var hits = Search(new FakeFiles().Add("Kontrakt Novafikt.pdf").Add("Kontrakt.pdf"), "kontrakt novafikt").Hits;
+
+        Assert.True(hits[0].Fit > 0.9);
+        Assert.True(hits[1].Fit < SearchResult.LowestFit);
+    }
+
+    [Fact]
+    public void Fit_goes_from_nothing_to_everything()
+    {
+        Assert.Equal(0, Fit(Household(), "vielsesattest"));
+        Assert.InRange(Fit(Household(), "lejekontrakt"), 0.95, 1);
+        Assert.True(Fit(Household(), "støvsuger") < Fit(Household(), "lejekontrakt")); // only in the text
+    }
+
+    [Fact]
+    public void Fit_is_not_measured_when_nothing_was_asked() => Assert.Null(Search(Household(), "").BestFit);
+
     [Fact]
     public void Can_be_cancelled()
     {
