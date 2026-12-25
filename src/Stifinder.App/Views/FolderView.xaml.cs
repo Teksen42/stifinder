@@ -24,14 +24,6 @@ internal sealed partial class FolderView : UserControl
 
     private ListColumns Columns => (ListColumns)Resources["Columns"];
 
-    public void FocusList()
-    {
-        if (List.SelectedItem is null && List.Items.Count > 0 && List.IsKeyboardFocusWithin == false)
-        {
-            List.Focus();
-        }
-    }
-
 #if DEBUG
     internal void Mark(params int[] rows)
     {
@@ -40,6 +32,14 @@ internal sealed partial class FolderView : UserControl
         {
             List.SelectedItems.Add(List.Items[row]);
         }
+    }
+
+    /// <summary>Makes a row look as if the cursor is on it.</summary>
+    internal void HoverForPicture(int row)
+    {
+        var container = (FileRow)List.ItemContainerGenerator.ContainerFromIndex(row);
+        ((UIElement)container.Template.FindName("Editors", container)).Visibility = Visibility.Visible;
+        ((Border)container.Template.FindName("Root", container)).SetResourceReference(Border.BackgroundProperty, "Hover");
     }
 
     /// <summary>The menu for the chosen rows, without opening it: an open menu is always moved to where the user can see it.</summary>
@@ -71,19 +71,33 @@ internal sealed partial class FolderView : UserControl
                     List.SelectedItems.Add(item);
                 }
 
-                if (request.Items is not [var first, ..])
+                var row = request.Items is [var first, ..] ? first : request.At;
+                if (row is not null)
                 {
-                    return;
+                    List.ScrollIntoView(row);
                 }
 
-                List.ScrollIntoView(first);
-                if (request.Focus && !first.IsRenaming)
+                if (request.Focus && row?.IsRenaming != true && IsVisible && !IsPathBeingWritten)
                 {
                     List.UpdateLayout();
-                    (List.ItemContainerGenerator.ContainerFromItem(first) as UIElement)?.Focus();
+                    FocusRow(row);
                 }
             },
             DispatcherPriority.Loaded);
+
+    private bool IsPathBeingWritten => (Window.GetWindow(this)?.DataContext as MainViewModel)?.IsEditingPath == true;
+
+    private void FocusRow(FolderItemViewModel? row)
+    {
+        if (row is not null && List.ItemContainerGenerator.ContainerFromItem(row) is UIElement container)
+        {
+            container.Focus();
+        }
+        else
+        {
+            List.Focus();
+        }
+    }
 
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => _folder?.SetSelection([.. List.SelectedItems.Cast<FolderItemViewModel>()]);
 
@@ -148,12 +162,12 @@ internal sealed partial class FolderView : UserControl
             case Key.Enter:
                 e.Handled = true;
                 await _folder!.CommitRenameAsync(row);
-                List.Focus();
+                FocusRow(row);
                 break;
             case Key.Escape:
                 e.Handled = true;
                 FolderViewModel.CancelRename(row);
-                (List.ItemContainerGenerator.ContainerFromItem(row) as UIElement)?.Focus();
+                FocusRow(row);
                 break;
         }
     }

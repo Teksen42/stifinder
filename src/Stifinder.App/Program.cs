@@ -10,7 +10,7 @@ internal static class Program
     public static int Main(string[] args)
     {
 #if DEBUG
-        args = Debugging.Pictures.TakeArguments(args);
+        args = Debugging.Outside.TakeArguments(Debugging.Pictures.TakeArguments(args));
 #endif
         var arguments = CommandLine.Parse(args);
         return arguments.Mode == StartMode.Editor ? OpenEditor(arguments) : RunWindow(arguments, args);
@@ -37,7 +37,7 @@ internal static class Program
     {
         var name = arguments.Demo ? "Stifinder-demo" : "Stifinder";
 #if DEBUG
-        name += Debugging.Pictures.Requested is null ? "" : "-billeder-" + Environment.ProcessId;
+        name += Debugging.Pictures.Requested is null && Debugging.Outside.Requested is null ? "" : "-billeder-" + Environment.ProcessId;
 #endif
         using var instance = SingleInstance.TryBecomeFirst(name);
         if (instance is null)

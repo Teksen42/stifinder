@@ -39,10 +39,16 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         InitializeComponent();
     }
 
-    /// <summary>The demo leaves the hotkey to the real program but acts as if it had one.</summary>
-    public string? ActiveHotkey => _arguments.Demo ? _demoHotkey : _hotkey?.Active;
+    public string? ActiveHotkey => HasTray ? _hotkey?.Active : _demoHotkey;
 
     public string ApplicationPath => Environment.ProcessPath!;
+
+    /// <summary>The demo leaves the hotkey and the tray to the real program.</summary>
+#if DEBUG
+    private bool HasTray => !_arguments.Demo || Debugging.Outside.Requested is not null;
+#else
+    private bool HasTray => !_arguments.Demo;
+#endif
 
     internal MainWindow? Shown => _window;
 
@@ -52,7 +58,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
 
     public bool TryUseHotkey(string gesture)
     {
-        if (_arguments.Demo)
+        if (!HasTray)
         {
             _demoHotkey = gesture;
             return true;
@@ -79,9 +85,8 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         _messages = new MessageWindow();
         _hotkey = new GlobalHotkey(_messages);
         _hotkey.Pressed += (_, _) => _window?.BringToFront(focusSearch: true);
-        if (!_arguments.Demo)
+        if (HasTray)
         {
-            // The demo leaves the tray to the real program.
             _hotkey.TryUse(_parts.Services.Settings.Load().Hotkey);
             _tray = new TrayIcon(_messages, "Stifinder");
             _tray.Opened += (_, _) => _window?.BringToFront(focusSearch: false);
@@ -96,11 +101,12 @@ internal sealed partial class App : Application, IAppShell, IDisposable
         SessionEnding += (_, _) => Quit();
 #if DEBUG
         Debugging.Pictures.Requested?.Prepare(_window);
+        Debugging.Outside.Requested?.Prepare(this, _window);
 #endif
         if (_arguments.Mode != StartMode.Background)
         {
             _window.Show();
-            if (ActiveHotkey is null && !_arguments.Demo)
+            if (ActiveHotkey is null)
             {
                 _main.Tell($"{HotkeyGesture.DisplayName(_parts.Services.Settings.Load().Hotkey)} bruges af et andet program.", "Vælg en anden", () => _main.Go(Navigation.Location.Settings));
             }
@@ -142,7 +148,7 @@ internal sealed partial class App : Application, IAppShell, IDisposable
 
     private void OnWindowClosed()
     {
-        if (_arguments.Demo || !_parts!.Services.Settings.Load().KeepInTray)
+        if (!HasTray || !_parts!.Services.Settings.Load().KeepInTray)
         {
             Quit();
             return;

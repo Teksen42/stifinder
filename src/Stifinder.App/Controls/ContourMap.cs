@@ -107,7 +107,7 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
         drawingContext.Pop();
 
         var summit = new Point(landscape.Summit.X * scale, landscape.Summit.Y * scale);
-        if (summit.X > ActualWidth - 90 || summit.Y > ActualHeight - 40)
+        if (LightColor.A == 0 || summit.X > ActualWidth - 90 || summit.Y > ActualHeight * 0.7) // no lines in high contrast
         {
             return;
         }

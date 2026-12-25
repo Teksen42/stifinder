@@ -179,9 +179,14 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(HasSelection))]
     private async Task RecycleAsync()
     {
+        var place = Items.IndexOf(Selection[0]);
         if (await _actions.RecycleAsync(SelectedPaths()))
         {
             await RefreshAsync();
+
+            // The keyboard goes on from the next row. It is not marked, so Delete twice does not take one more.
+            var next = Items.Count == 0 ? null : Items[Math.Clamp(place, 0, Items.Count - 1)];
+            SelectionRequested?.Invoke(this, new SelectionRequest([], Focus: true, next));
         }
     }
 
@@ -239,7 +244,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
             _all = all;
             Replace(shown);
             _watch = _source.Watch(folder, OnFolderChanged);
-            RequestSelection(select);
+            SelectionRequested?.Invoke(this, new SelectionRequest(select is null ? [] : Find([select]), Focus: true));
         }
         catch (OperationCanceledException)
         {
@@ -425,5 +430,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
     private static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 }
 
-/// <param name="Focus">True when the keyboard focus should move to the item as well.</param>
-internal sealed record SelectionRequest(IReadOnlyList<FolderItemViewModel> Items, bool Focus);
+/// <param name="Items">The rows to mark. None lets go of the marking.</param>
+/// <param name="Focus">True when the keyboard focus should move as well.</param>
+/// <param name="At">Where the keyboard focus goes when nothing is marked.</param>
+internal sealed record SelectionRequest(IReadOnlyList<FolderItemViewModel> Items, bool Focus, FolderItemViewModel? At = null);

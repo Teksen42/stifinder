@@ -65,8 +65,12 @@ internal sealed partial class MainWindow : Window
             WindowState = WindowState.Normal;
         }
 
-        Activate();
-        ForegroundWindow.Bring(new WindowInteropHelper(this).Handle);
+        if (ShowActivated)
+        {
+            Activate();
+            ForegroundWindow.Bring(new WindowInteropHelper(this).Handle);
+        }
+
         if (focusSearch)
         {
             Search.FocusText(selectAll: true);
@@ -146,8 +150,7 @@ internal sealed partial class MainWindow : Window
                         Search.FocusText(selectAll: false);
                         break;
                     case Page.Folder:
-                        FolderPage.FocusList();
-                        break;
+                        break; // the list takes it when the files are there
                     default:
                         Pages.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
                         break;

@@ -245,6 +245,39 @@ public sealed class FolderViewModelTests
     });
 
     [Fact]
+    public void The_keyboard_is_ready_in_the_list_after_every_arrival() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        var folder = setup.Main.Folder;
+        var requests = new List<SelectionRequest>();
+        folder.SelectionRequested += (_, e) => requests.Add(e);
+
+        await folder.OpenAsync(Downloads);
+        await folder.RefreshAsync();
+
+        var request = Assert.Single(requests);
+        Assert.True(request.Focus);
+        Assert.Empty(request.Items);
+    });
+
+    [Fact]
+    public void After_the_bin_the_keyboard_is_at_the_next_row_but_nothing_is_marked() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        var folder = setup.Main.Folder;
+        SelectionRequest? request = null;
+        folder.SelectionRequested += (_, e) => request = e;
+        await folder.OpenAsync(Projects);
+        folder.SetSelection([folder.Items[1]]);
+
+        await folder.RecycleCommand.ExecuteAsync(null);
+
+        Assert.Equal(["P1 Vejrstation", "P3 Bookingsystem", "P10 Kladde"], Names(folder));
+        Assert.Empty(request!.Items);
+        Assert.Equal("P3 Bookingsystem", request.At?.Name);
+    });
+
+    [Fact]
     public void Another_sorting_is_remembered_by_the_window() => UiThread.Run(async () =>
     {
         using var setup = new DemoSetup();

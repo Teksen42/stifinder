@@ -1,8 +1,6 @@
 #if DEBUG
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -17,9 +15,9 @@ namespace Stifinder.App.Debugging;
 /// <summary>
 /// Takes pictures of the window in the demo, one for each scene, without touching the mouse or the keyboard:
 /// <c>Stifinder.exe --billeder C:\mappe [--scene hjem,mappe] [--tema light] [--str 900x700] [--skala 1.5]</c>.
-/// Only in debug builds. The window is placed outside the screen.
+/// Only in debug builds. A window takes the keyboard focus even outside the screen, so run it on a desktop of its own.
 /// </summary>
-internal sealed partial class Pictures(string folder, string[]? scenes, ThemeKind theme, Size size, double scale)
+internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme, Size size, double scale)
 {
     private App _app = null!;
     private System.Windows.Controls.ContextMenu? _menu;
@@ -122,6 +120,13 @@ internal sealed partial class Pictures(string folder, string[]? scenes, ThemeKin
             await Settle();
             Window.FolderPage.Mark(1, 2);
         });
+        yield return ("mappe-peg", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
+            await Main.Folder.Idle;
+            await Settle();
+            Window.FolderPage.HoverForPicture(2);
+        });
         yield return ("omdoeb", async () =>
         {
             Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\Projekter"));
@@ -213,12 +218,48 @@ internal sealed partial class Pictures(string folder, string[]? scenes, ThemeKin
             await Settle();
             Window.SettingsPage.ScrollForPicture(1);
         });
+        yield return ("mange", MeasureManyFilesAsync);
         yield return ("besked", async () =>
         {
             Main.Go(Location.Home);
             await Settle();
             Main.Tell("“boligradar” åbner i VS Code (demo)");
         });
+    }
+
+    /// <summary>Opens a folder with 12.000 files and writes how long the window was busy at a time.</summary>
+    private async Task MeasureManyFilesAsync()
+    {
+        const string Folder = DemoWorld.User + @"\Mange";
+        var world = (DemoWorld)_app.Parts!.Folders;
+        for (var i = 0; i < 12_000; i++)
+        {
+            world.Add(new DemoNode($@"{Folder}\måling {i}.csv", false, 1000 + i, DateTime.UtcNow.AddMinutes(-i)));
+        }
+
+        var longest = TimeSpan.Zero;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var last = clock.Elapsed;
+        var beat = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(5) };
+        beat.Tick += (_, _) =>
+        {
+            longest = clock.Elapsed - last > longest ? clock.Elapsed - last : longest;
+            last = clock.Elapsed;
+        };
+        beat.Start();
+        Main.Go(Location.Folder(Folder));
+        await Main.Folder.Idle;
+        await _app.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+        var shown = clock.Elapsed;
+        await Task.Delay(500);
+        var open = longest;
+        longest = TimeSpan.Zero;
+        Main.Folder.SortBy(Files.SortColumn.Size);
+        await Task.Delay(500);
+        beat.Stop();
+        await File.WriteAllTextAsync(
+            Path.Combine(folder, "tal.txt"),
+            $"12.000 filer: vist efter {shown.TotalMilliseconds:0} ms, længste stop {open.TotalMilliseconds:0} ms, længste stop ved ny sortering {longest.TotalMilliseconds:0} ms");
     }
 
     private async Task Settle()
@@ -234,95 +275,45 @@ internal sealed partial class Pictures(string folder, string[]? scenes, ThemeKin
     private void Save(string name)
     {
         var suffix = $"{(theme == ThemeKind.Dark ? "" : "-" + theme.ToString().ToLowerInvariant())}{(size.Width == 1240 ? "" : $"-{size.Width:0}")}{(scale == 1 ? "" : $"-{scale * 100:0}pct")}";
-        BitmapSource picture = Print(new WindowInteropHelper(Window).Handle);
-        if (_menu is not null)
-        {
-            picture = WithMenu(picture, _menu);
-            _menu = null;
-        }
-
+        var picture = Draw();
         var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
         using var file = File.Create(Path.Combine(folder, name + suffix + ".png"));
         encoder.Save(file);
     }
 
-    /// <summary>Lays the menu on top of the picture. It is drawn on its own, because an open menu would show up on the user's screen.</summary>
-    private RenderTargetBitmap WithMenu(BitmapSource picture, System.Windows.Controls.ContextMenu menu)
+    /// <summary>
+    /// Draws the window without the screen, so it also works on a desktop nobody looks at. What is missing is the wallpaper
+    /// that Mica lets through; its usual grey is put in instead. An open menu would be a window of its own, so it is laid on top.
+    /// </summary>
+    private RenderTargetBitmap Draw()
     {
-        menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        menu.Arrange(new Rect(menu.DesiredSize));
-        menu.UpdateLayout();
-        var drawn = new RenderTargetBitmap((int)(menu.ActualWidth * scale) + 1, (int)(menu.ActualHeight * scale) + 1, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
-        drawn.Render(menu);
+        var root = (FrameworkElement)Window.Content;
+        var area = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
-            context.DrawImage(picture, new Rect(0, 0, picture.PixelWidth, picture.PixelHeight));
-            context.DrawImage(drawn, new Rect(380 * scale, 150 * scale, drawn.PixelWidth, drawn.PixelHeight));
+            context.DrawRectangle(theme == ThemeKind.Dark ? new SolidColorBrush(Color.FromRgb(0x20, 0x21, 0x24)) : Brushes.WhiteSmoke, null, area);
+            context.DrawImage(DrawElement(root), area);
+            if (_menu is { } menu)
+            {
+                menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                menu.Arrange(new Rect(menu.DesiredSize));
+                menu.UpdateLayout();
+                context.DrawImage(DrawElement(menu), new Rect(380, 150, menu.ActualWidth, menu.ActualHeight));
+                _menu = null;
+            }
         }
 
-        var target = new RenderTargetBitmap(picture.PixelWidth, picture.PixelHeight, 96, 96, PixelFormats.Pbgra32);
+        return DrawVisual(visual, area.Width, area.Height);
+    }
+
+    private RenderTargetBitmap DrawElement(FrameworkElement element) => DrawVisual(element, element.ActualWidth, element.ActualHeight);
+
+    private RenderTargetBitmap DrawVisual(Visual visual, double width, double height)
+    {
+        var target = new RenderTargetBitmap((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         target.Render(visual);
         return target;
     }
-
-    private static FormatConvertedBitmap Print(nint handle)
-    {
-        GetWindowRect(handle, out var area);
-        var (width, height) = (area.Right - area.Left, area.Bottom - area.Top);
-        var screen = GetDC(0);
-        var memory = CreateCompatibleDC(screen);
-        var bitmap = CreateCompatibleBitmap(screen, width, height);
-        var before = SelectObject(memory, bitmap);
-        PrintWindow(handle, memory, 2); // PW_RENDERFULLCONTENT
-        SelectObject(memory, before);
-        var picture = Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
-        var opaque = new FormatConvertedBitmap(picture, PixelFormats.Bgr32, null, 0);
-        opaque.Freeze();
-        DeleteObject(bitmap);
-        DeleteDC(memory);
-        _ = ReleaseDC(0, screen);
-        return opaque;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct Area
-    {
-        public int Left;
-        public int Top;
-        public int Right;
-        public int Bottom;
-    }
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GetWindowRect(nint window, out Area area);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool PrintWindow(nint window, nint context, uint flags);
-
-    [LibraryImport("user32.dll")]
-    private static partial nint GetDC(nint window);
-
-    [LibraryImport("user32.dll")]
-    private static partial int ReleaseDC(nint window, nint context);
-
-    [LibraryImport("gdi32.dll")]
-    private static partial nint CreateCompatibleDC(nint context);
-
-    [LibraryImport("gdi32.dll")]
-    private static partial nint CreateCompatibleBitmap(nint context, int width, int height);
-
-    [LibraryImport("gdi32.dll")]
-    private static partial nint SelectObject(nint context, nint item);
-
-    [LibraryImport("gdi32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool DeleteObject(nint item);
-
-    [LibraryImport("gdi32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool DeleteDC(nint context);
 }
 #endif

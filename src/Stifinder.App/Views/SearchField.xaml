@@ -15,7 +15,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="Lens" Style="{StaticResource Glyph}" Text="&#xE721;" FontSize="16" />
             <TextBlock x:Name="Hint" Grid.Column="1" Style="{StaticResource Body}" Text="Hvad leder du efter?" Foreground="{DynamicResource Ink3}"
-                       FontSize="{Binding FontSize, ElementName=Box}" Margin="15,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                       FontSize="{Binding FontSize, ElementName=Box}" Margin="17,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"
                        Visibility="{Binding Question, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
             <TextBox x:Name="Box" Grid.Column="1" Style="{StaticResource PlainTextBox}" Margin="12,0,0,0" FontSize="19" MaxLength="400"
                      Text="{Binding Question, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Søg i dine filer"
