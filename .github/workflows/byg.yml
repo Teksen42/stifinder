@@ -1,0 +1,86 @@
+# Byg, format og test. Kører ved push til main, ved pull requests og som første skridt i udgiv.yml.
+#
+# Det samme kan køres på egen maskine med tools/tjek.ps1, så fejl findes, før der skubbes.
+# Windows er nødvendigt: programmet er WPF, og testene bruger rigtige filer, SQLite og Windows' tekstgenkendelse.
+#
+# Skallen er Windows PowerShell 5.1 (shell: powershell), fordi skripterne i tools/ er skrevet til og prøvet i den.
+# Handlingerne er låst til en commit-SHA. En version som v7 kan flyttes til anden kode bagefter, en SHA kan ikke.
+
+name: Byg og test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions: {}
+
+# En ny commit i en pull request afløser den gamle kørsel. På main får hver commit sit eget svar.
+concurrency:
+  group: byg-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: powershell
+
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: 'true'
+  # Sikkerhedshuller i pakker har deres eget job i sikkerhed.yml. Et nyt hul må ikke betyde, at koden ikke kan bygges.
+  NuGetAudit: 'false'
+
+jobs:
+  byg:
+    name: Byg, format og test
+    runs-on: windows-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Hent koden
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Læg byggefiler uden for kildemappen
+        run: '"STIFINDER_ARTIFACTS=$env:RUNNER_TEMP\stifinder" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+
+      - name: Installér .NET efter global.json
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            tools/.config/dotnet-tools.json
+            **/packages.lock.json
+
+      # Med låsefiler skal hver pakke have den hash, der står i filen. Uden låsefiler gør --locked-mode ingen forskel.
+      - name: Hent pakker
+        run: dotnet restore Stifinder.slnx --locked-mode
+
+      - name: Byg (advarsler er fejl)
+        id: byg
+        run: dotnet build Stifinder.slnx --configuration Release --no-restore -warnaserror
+
+      # Format og test kører begge, også når den anden fejler, så én kørsel viser det hele.
+      - name: Format
+        if: ${{ !cancelled() && steps.byg.outcome == 'success' }}
+        run: dotnet format Stifinder.slnx --verify-no-changes --no-restore
+
+      - name: Test og dækning
+        if: ${{ !cancelled() && steps.byg.outcome == 'success' }}
+        run: .\tools\test.ps1
+
+      - name: Gem testresultater
+        if: ${{ !cancelled() && steps.byg.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: testresultater
+          path: ${{ runner.temp }}/stifinder/testresultater/
+          if-no-files-found: warn
+          retention-days: 14

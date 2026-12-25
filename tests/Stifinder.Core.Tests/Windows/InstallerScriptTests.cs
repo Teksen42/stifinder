@@ -1,6 +1,3 @@
-using System.Diagnostics;
-using System.Runtime.CompilerServices;
-using System.Text;
 using System.Xml.Linq;
 using Stifinder.Core.Windows;
 
@@ -9,7 +6,7 @@ namespace Stifinder.Core.Tests.Windows;
 /// <summary>Reads the scripts and runs them with -Proev, which only tells what would happen.</summary>
 public sealed class InstallerScriptTests : IDisposable
 {
-    private static readonly string Root = FindRoot();
+    private static readonly string Root = InstallerScript.Root;
     private readonly TempFolder _temp = new();
 
     public void Dispose() => _temp.Dispose();
@@ -19,7 +16,7 @@ public sealed class InstallerScriptTests : IDisposable
     {
         var scripts = Directory.GetFiles(Path.Combine(Root, "installer"), "*.ps1", SearchOption.AllDirectories);
 
-        Assert.Equal(5, scripts.Length);
+        Assert.Equal(6, scripts.Length);
         Assert.All(scripts, script => Assert.Equal([0xEF, 0xBB, 0xBF], File.ReadAllBytes(script).Take(3)));
     }
 
@@ -51,7 +48,7 @@ public sealed class InstallerScriptTests : IDisposable
     [Fact]
     public async Task A_dry_run_of_the_first_menu_does_nothing()
     {
-        var (code, output) = await Run(Path.Combine("foerste-menu", "foerste-menu.ps1"), "-Proev", "-Maalmappe", _temp.Combine("menu"));
+        var (code, output) = await InstallerScript.Run(Path.Combine("foerste-menu", "foerste-menu.ps1"), "-Proev", "-Maalmappe", _temp.Combine("menu"));
 
         Assert.Equal(0, code);
         Assert.Contains("Intet er ændret.", output, StringComparison.Ordinal);
@@ -75,7 +72,7 @@ public sealed class InstallerScriptTests : IDisposable
     {
         var target = _temp.Combine("Åse & Co");
 
-        var (code, output) = await Run("installer.ps1", "-Proev", "-Maalmappe", target);
+        var (code, output) = await InstallerScript.Run("installer.ps1", "-Proev", "-Maalmappe", target);
 
         Assert.Equal(0, code);
         Assert.Contains($"[prøve] Ville nu: lægge programmet i {target}", output, StringComparison.Ordinal);
@@ -89,8 +86,9 @@ public sealed class InstallerScriptTests : IDisposable
     public async Task A_dry_run_of_the_uninstaller_does_nothing()
     {
         var program = _temp.Write(@"Stifinder\Stifinder.exe");
+        _temp.Write(@"Stifinder\stifinder-filer.txt", "# Stifinder filliste 1\r\n");
 
-        var (code, output) = await Run("afinstaller.ps1", "-Proev", "-Maalmappe", _temp.Combine("Stifinder"));
+        var (code, output) = await InstallerScript.Run("afinstaller.ps1", "-Proev", "-Maalmappe", _temp.Combine("Stifinder"));
 
         Assert.Equal(0, code);
         Assert.Contains($"[prøve] Ville nu: fjerne programmet i {_temp.Combine("Stifinder")}", output, StringComparison.Ordinal);
@@ -102,33 +100,9 @@ public sealed class InstallerScriptTests : IDisposable
     {
         _temp.Write(@"billeder\ferie.jpg");
 
-        var (code, output) = await Run("installer.ps1", "-Proev", "-Maalmappe", _temp.Combine("billeder"));
+        var (code, output) = await InstallerScript.Run("installer.ps1", "-Proev", "-Maalmappe", _temp.Combine("billeder"));
 
         Assert.Equal(1, code);
-        Assert.Contains("er i brug af noget andet end Stifinder", output, StringComparison.Ordinal);
+        Assert.Contains("ikke Stifinders filliste", output, StringComparison.Ordinal);
     }
-
-    private static async Task<(int Code, string Output)> Run(string script, params string[] arguments)
-    {
-        // The console code page decides how PowerShell writes to us, so it is told to write UTF-8.
-        var path = Path.Combine(Root, "installer", script).Replace("'", "''", StringComparison.Ordinal);
-        var given = string.Join(' ', arguments.Select(argument => argument.StartsWith('-') ? argument : $"'{argument}'"));
-        var command = $"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{path}' {given}; exit $LASTEXITCODE";
-        var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
-        {
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardInput = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            ArgumentList = { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command },
-        };
-        using var process = Process.Start(info)!;
-        process.StandardInput.Close();
-        var output = await process.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-        await process.WaitForExitAsync(TestContext.Current.CancellationToken);
-        return (process.ExitCode, output);
-    }
-
-    private static string FindRoot([CallerFilePath] string here = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
 }

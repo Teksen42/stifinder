@@ -1,0 +1,336 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
+using System.Windows.Media;
+using Stifinder.Core.Model;
+using Stifinder.Preview.Content;
+using Stifinder.Preview.Files;
+using Stifinder.Preview.Views;
+
+namespace Stifinder.Preview.Tests.Views;
+
+public sealed class PreviewPaneTests : IDisposable
+{
+    private readonly TempFolder _folder = new();
+
+    public void Dispose() => _folder.Dispose();
+
+    private static void Press(ButtonBase button) => button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+
+    private static Button ButtonWith(DependencyObject parent, string text) =>
+        Ui.All<Button>(parent).First(button => button.IsVisible && (button.Content as string == text || Ui.TextOf(button).Contains(text, StringComparison.Ordinal)));
+
+    [Fact]
+    public Task Nothing_chosen_and_a_file_that_is_gone() => Ui.RunAsync(() => Ui.WithPaneAsync(null, async pane =>
+    {
+        Assert.Contains("Vælg en fil", Ui.TextOf(pane), StringComparison.Ordinal);
+        pane.Path = _folder.Combine("væk.txt");
+        await Ui.SettleAsync(pane);
+        Assert.Contains("findes ikke længere", Ui.TextOf(pane), StringComparison.Ordinal);
+    }));
+
+    [Theory]
+    [InlineData(300)]
+    [InlineData(1000)]
+    public Task Name_facts_and_content_are_on_screen(double width) => Ui.RunAsync(async () =>
+    {
+        var path = _folder.Write("Brev til udlejer.txt", "Kære Mette\n\nVandhanen drypper.");
+        await Ui.WithPaneAsync(path, pane =>
+        {
+            var text = Ui.TextOf(pane);
+            foreach (var expected in new[] { "Brev til udlejer.txt", "Tekstfil", "Vandhanen drypper.", "Linjer", "Ændret", "Oprettet", "i dag kl.", "Kopiér sti" })
+            {
+                Assert.Contains(expected, text, StringComparison.Ordinal);
+            }
+
+            return Task.CompletedTask;
+        }, width);
+    });
+
+    [Fact]
+    public Task Every_kind_can_be_shown_after_each_other_and_none_is_locked() => Ui.RunAsync(async () =>
+    {
+        string[] paths =
+        [
+            SampleFiles.Picture(_folder.Combine("a.png"), 800, 600, alpha: 90),
+            SampleFiles.Pdf(_folder.Combine("a.pdf"), "en", "to"),
+            OfficeFiles.Word(_folder.Combine("a.docx"), OfficeFiles.Paragraph("hej", "<w:pStyle w:val=\"Titel\"/>")),
+            OfficeFiles.Excel(_folder.Combine("a.xlsx"), ("a", "<row r=\"1\"><c r=\"A1\"><v>1</v></c></row>"), ("b", "")),
+            OfficeFiles.PowerPoint(_folder.Combine("a.pptx"), OfficeFiles.Shape("title", "hej")),
+            _folder.Write("a.csv", "a;b\n1;2\n"),
+            _folder.Write("a.md", "# hej\n\n- [x] a\n\n> b\n\n```cs\nvar a = 1;\n```\n\n---\n\n|a|b|\n|--|--|\n|1|2|\n"),
+            _folder.Write("a.cs", "class A;"),
+            OfficeFiles.Zip(_folder.Combine("a.zip"), ("b.txt", "x")),
+            SampleFiles.Sound(_folder.Combine("a.wav"), 1),
+            _folder.Write("a.pdf.pdf", "ikke en pdf"),
+            _folder.Write("tom.txt"),
+            _folder.Write("program.exe", "x"),
+        ];
+        await Ui.WithPaneAsync(_folder.Path, async pane =>
+        {
+            foreach (var path in paths)
+            {
+                pane.Path = path;
+                await Ui.SettleAsync(pane);
+                Assert.Contains(Path.GetFileName(path), Ui.TextOf(pane), StringComparison.Ordinal);
+
+                var elsewhere = path + ".flyttet";
+                File.Move(path, elsewhere);
+                using (new FileStream(elsewhere, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                }
+
+                File.Delete(elsewhere);
+            }
+        });
+    });
+
+    [Fact]
+    public Task Only_what_is_on_screen_is_drawn() => Ui.RunAsync(async () =>
+    {
+        var pdf = SampleFiles.Pdf(_folder.Combine("a.pdf"), [.. Enumerable.Range(1, 300).Select(i => $"Side {i}")]);
+        await Ui.WithPaneAsync(pdf, async pane =>
+        {
+            Assert.InRange(Ui.All<PdfPageView>(pane).Count(), 1, 5);
+            Assert.Contains("Side 1 af 300", Ui.TextOf(pane), StringComparison.Ordinal);
+
+            pane.Path = _folder.Write("a.cs", string.Concat(Enumerable.Repeat("var x = 1;\n", 15_000)));
+            await Ui.SettleAsync(pane);
+            Assert.InRange(Ui.All<CodeText>(pane).Count(), 5, 200);
+
+            pane.Path = _folder.Write("a.md", string.Concat(Enumerable.Repeat("Et afsnit.\n\n", 5000)));
+            await Ui.SettleAsync(pane);
+            Assert.InRange(Ui.All<DocBlockView>(pane).Count(), 5, 200);
+
+            pane.Path = _folder.Write("a.csv", string.Concat(Enumerable.Repeat("a;b;c\n", 1000)));
+            await Ui.SettleAsync(pane);
+            Assert.InRange(Ui.All<TableRowView>(pane).Count(), 5, 200);
+        });
+    });
+
+    [Fact]
+    public Task Pdf_pages_are_drawn_and_counted_while_scrolling() => Ui.RunAsync(async () =>
+    {
+        var pdf = SampleFiles.Pdf(_folder.Combine("a.pdf"), [.. Enumerable.Range(1, 40).Select(i => $"Side {i}")]);
+        await Ui.WithPaneAsync(pdf, async pane =>
+        {
+            await Ui.WaitForAsync(() => Ui.All<PdfPageView>(pane).Any(page => page is { Page: 0, IsDrawn: true }));
+            Ui.All<ScrollViewer>(pane).First(scroll => scroll.ScrollableHeight > 0).ScrollToEnd();
+            await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Side 40 af 40", StringComparison.Ordinal));
+            await Ui.WaitForAsync(() => Ui.All<PdfPageView>(pane).Any(page => page is { Page: 39, IsDrawn: true }));
+        });
+    });
+
+    [Fact]
+    public Task A_cloud_file_has_a_button_and_is_not_opened() => Ui.RunAsync(async () =>
+    {
+        var files = new CloudOnly();
+        await Ui.WithPaneAsync(@"C:\sky\Eksamensplan.pdf", pane =>
+        {
+            string? opened = null;
+            pane.OpenRequested += (_, e) => opened = e.Path;
+            Assert.Contains("Filen ligger kun i OneDrive", Ui.TextOf(pane), StringComparison.Ordinal);
+
+            Press(ButtonWith(pane, "Hent og åbn"));
+
+            Assert.Equal(@"C:\sky\Eksamensplan.pdf", opened);
+            Assert.Equal(0, files.Opened);
+            return Task.CompletedTask;
+        }, files: files);
+    });
+
+    [Fact]
+    public Task Open_and_copy_path() => Ui.RunAsync(async () =>
+    {
+        var path = _folder.Write("a.txt", "x");
+        await Ui.WithPaneAsync(path, pane =>
+        {
+            string? copied = null, opened = null;
+            pane.Copy = text => copied = text;
+            pane.OpenRequested += (_, e) => opened = e.Path;
+
+            Press(ButtonWith(pane, "Kopiér sti"));
+            Press(ButtonWith(pane, "Åbn"));
+
+            Assert.Equal(path, copied);
+            Assert.Equal(path, opened);
+            Assert.Contains("Kopieret", Ui.TextOf(pane), StringComparison.Ordinal);
+            return Task.CompletedTask;
+        });
+    });
+
+    [Fact]
+    public Task A_click_on_a_link_asks_the_window_first() => Ui.RunAsync(async () =>
+    {
+        await Ui.WithPaneAsync(_folder.Write("a.md", "[net](https://example.com/a)"), pane =>
+        {
+            var asked = new List<Uri>();
+            pane.LinkRequested += (_, e) =>
+            {
+                asked.Add(e.Address);
+                e.Handled = true; // or the test would open a browser
+            };
+            var link = Ui.All<TextBlock>(pane).SelectMany(text => text.Inlines).OfType<Hyperlink>().Single();
+            Assert.Equal("https://example.com/a", link.ToolTip);
+
+            link.RaiseEvent(new RoutedEventArgs(Hyperlink.ClickEvent, link));
+
+            Assert.Equal([new Uri("https://example.com/a")], asked);
+            return Task.CompletedTask;
+        });
+    });
+
+    [Fact]
+    public Task A_hidden_pane_reads_nothing_until_it_is_shown() => Ui.RunAsync(async () =>
+    {
+        var files = new CloudOnly();
+        await Ui.WithPaneAsync(null, async pane =>
+        {
+            pane.Visibility = Visibility.Collapsed;
+            pane.Path = @"C:\sky\a.txt";
+            await Ui.SettleAsync(pane);
+            Assert.Equal(0, files.Looked);
+
+            pane.Visibility = Visibility.Visible;
+            await Ui.SettleAsync(pane);
+            Assert.Equal(1, files.Looked);
+        }, files: files);
+    });
+
+    [Fact]
+    public Task A_slow_file_says_that_it_is_being_read() => Ui.RunAsync(async () =>
+    {
+        var files = new Slow();
+        var path = _folder.Write("a.ukendt-endelse", "Vandhanen drypper.");
+        await Ui.WithPaneAsync(null, async pane =>
+        {
+            pane.Path = path;
+            await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Læser filen", StringComparison.Ordinal));
+            Assert.Contains("a.ukendt-endelse", Ui.TextOf(pane), StringComparison.Ordinal);
+            Assert.Contains(Ui.All<ProgressBar>(pane), bar => bar is { IsVisible: true, IsIndeterminate: true, ActualHeight: > 0 });
+
+            files.Go.Set();
+            await Ui.SettleAsync(pane);
+            await Ui.WaitForAsync(() => !Ui.TextOf(pane).Contains("Læser filen", StringComparison.Ordinal));
+            Assert.DoesNotContain(Ui.All<ProgressBar>(pane), bar => bar.IsVisible);
+        }, files: files);
+    });
+
+    [Fact]
+    public Task Playing_stops_and_lets_go_when_another_file_is_chosen() => Ui.RunAsync(async () =>
+    {
+        var sound = SampleFiles.Sound(_folder.Combine("a.wav"), 30);
+        await Ui.WithPaneAsync(sound, async pane =>
+        {
+            var play = Ui.All<Button>(pane).First(button => button.ToolTip as string == "Afspil");
+            Press(play);
+            await Ui.WaitForAsync(() => Ui.All<MediaElement>(pane).Any(player => player.NaturalDuration.HasTimeSpan));
+            Assert.Equal("Sæt på pause", play.ToolTip);
+
+            pane.Release();
+            await Ui.WaitForAsync(() => CanOpenAlone(sound));
+            Assert.Empty(Ui.All<MediaElement>(pane));
+
+            Press(play);
+            await Ui.WaitForAsync(() => Ui.All<MediaElement>(pane).Any(player => player.NaturalDuration.HasTimeSpan));
+            pane.Path = _folder.Write("a.txt", "x");
+            await Ui.SettleAsync(pane);
+            await Ui.WaitForAsync(() => CanOpenAlone(sound));
+        });
+    });
+
+    [Fact]
+    public Task Colours_follow_the_theme_and_can_be_replaced() => Ui.RunAsync(async () =>
+    {
+        try
+        {
+            await Ui.WithPaneAsync(_folder.Write("a.cs", "var a = \"x\";"), async pane =>
+            {
+                // The old view is still there while it fades out, and must be gone afterwards.
+                async Task SettleOnOneAsync()
+                {
+                    await Ui.SettleAsync(pane);
+                    await Ui.WaitForAsync(() => Ui.All<CodeText>(pane).Count() == 1);
+                }
+
+                Color ColourOfString() => ((SolidColorBrush)Ui.All<CodeText>(pane).Single().Inlines.Last(run => run is Run { Text: "\"x\"" }).Foreground).Color;
+                var light = ColourOfString();
+                Application.Current.ThemeMode = ThemeMode.Dark;
+                await SettleOnOneAsync();
+                var dark = ColourOfString();
+                Assert.True(dark.R + dark.G + dark.B > light.R + light.G + light.B + 100, $"{light} {dark}");
+
+                Application.Current.Resources[PreviewResources.CodeString] = Brushes.Plum;
+                Application.Current.ThemeMode = ThemeMode.Light;
+                await SettleOnOneAsync();
+                Assert.Equal(Colors.Plum, ColourOfString());
+            });
+        }
+        finally
+        {
+            Application.Current.Resources.Remove(PreviewResources.CodeString);
+            Application.Current.ThemeMode = ThemeMode.Light;
+        }
+    });
+
+    [Fact]
+    public Task A_picture_gets_sharper_when_the_pane_grows() => Ui.RunAsync(async () =>
+    {
+        await Ui.WithPaneAsync(SampleFiles.Picture(_folder.Combine("a.jpg"), 3000, 2000), async pane =>
+        {
+            var view = Ui.All<PictureView>(pane).Single();
+            var before = view.PixelWidth;
+            Window.GetWindow(pane).Width = 900;
+            await Ui.WaitForAsync(() => view.PixelWidth > before * 2);
+        }, width: 320);
+    });
+
+    private static bool CanOpenAlone(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>A drive that is only just waking up.</summary>
+    private sealed class Slow : IPreviewFiles
+    {
+        private readonly DiskFiles _disk = new();
+
+        public ManualResetEventSlim Go { get; } = new();
+
+        public PreviewItem? Look(string path) => _disk.Look(path);
+
+        public Stream OpenRead(string path)
+        {
+            Go.Wait(TimeSpan.FromSeconds(10));
+            return _disk.OpenRead(path);
+        }
+    }
+
+    private sealed class CloudOnly : IPreviewFiles
+    {
+        public int Opened { get; private set; }
+
+        public int Looked { get; private set; }
+
+        public PreviewItem Look(string path)
+        {
+            Looked++;
+            return new PreviewItem(path, Path.GetFileName(path), Path.GetDirectoryName(path)!, "pdf", FileKind.Pdf, 5000, DateTime.Now, DateTime.Now, IsCloudOnly: true);
+        }
+
+        public Stream OpenRead(string path)
+        {
+            Opened++;
+            return Stream.Null;
+        }
+    }
+}

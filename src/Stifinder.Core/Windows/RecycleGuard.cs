@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -7,8 +8,9 @@ namespace Stifinder.Core.Windows;
 /// <summary>What Windows has been told about the Recycle Bin on one drive.</summary>
 /// <param name="Type">Only drives of the type Fixed have a bin.</param>
 /// <param name="IsDisabled">The user or an administrator has chosen that files are deleted at once.</param>
-/// <param name="MaxBytes">The largest item the bin takes.</param>
-internal sealed partial record RecycleBinInfo(DriveType Type, bool IsDisabled, long MaxBytes)
+/// <param name="MaxBytes">How much the bin holds. When it is full, Windows deletes the oldest in it for good.</param>
+/// <param name="Root">The root of the drive, which has one bin.</param>
+internal sealed partial record RecycleBinInfo(DriveType Type, bool IsDisabled, long MaxBytes, string Root = "")
 {
     private const string Settings = @"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\";
     private const string Policies = @"Software\Microsoft\Windows\CurrentVersion\Policies\Explorer";
@@ -51,7 +53,14 @@ internal sealed partial record RecycleBinInfo(DriveType Type, bool IsDisabled, l
         var maxBytes = settings?.GetValue("MaxCapacity") is int megabytes
             ? (uint)megabytes * 1024L * 1024
             : new DriveInfo(root).TotalSize / 20;
-        return new(type, disabled, maxBytes);
+        return new(type, disabled, maxBytes, root);
+    }
+
+    /// <summary>How much lies in the bin now. 0 when Windows does not know, which is how it answers about a bin never used.</summary>
+    public static long UsedBytes(string root)
+    {
+        var info = new BinContent { Size = Marshal.SizeOf<BinContent>() };
+        return SHQueryRecycleBin(root, ref info) < 0 ? 0 : info.Bytes;
     }
 
     /// <summary>True when a folder above the item is a link to another drive.</summary>
@@ -100,26 +109,119 @@ internal sealed partial record RecycleBinInfo(DriveType Type, bool IsDisabled, l
 
     [LibraryImport("kernel32.dll", EntryPoint = "GetDriveTypeW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial uint GetDriveType(string root);
+
+    [LibraryImport("shell32.dll", EntryPoint = "SHQueryRecycleBinW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHQueryRecycleBin(string root, ref BinContent content);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BinContent
+    {
+        public int Size;
+        public long Bytes;
+        public long Items;
+    }
 }
 
 /// <summary>
 /// Says no before Windows is asked, in the cases where Windows would delete for good instead of using the bin. This is
 /// the lock that matters: asked in advance, Windows says "will be recycled" even about a file larger than the bin.
 /// The listener in <see cref="ShellFileOperation"/> is the second lock.
+///
+/// It also says no when the bin has no room for all of it. Windows would make room by deleting the oldest things in the
+/// bin for good, and those can be the first of the things just put there.
 /// </summary>
-internal sealed class RecycleGuard(Func<string, RecycleBinInfo> binFor, Func<FileAttributes, bool> isOnlineOnly)
+internal sealed class RecycleGuard(
+    Func<string, RecycleBinInfo> binFor,
+    Func<FileAttributes, bool> isOnlineOnly,
+    Func<string, long> usedBytes,
+    TimeProvider? time = null)
 {
+    // The tidying recycles one file at a time, and Windows takes a moment to count what is in the bin.
+    private static readonly TimeSpan Remembered = TimeSpan.FromSeconds(10);
+    private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, (long Bytes, DateTimeOffset Asked)> _used = new(StringComparer.OrdinalIgnoreCase);
+
     // The bin still lives by the old limit of 260 characters, and Windows offers to delete what does not fit.
     private const int LongestPath = 259;
 
     public RecycleGuard()
-        : this(RecycleBinInfo.For, CloudFiles.IsOnlineOnly)
+        : this(RecycleBinInfo.For, CloudFiles.IsOnlineOnly, RecycleBinInfo.UsedBytes)
     {
     }
 
-    /// <summary>Why the item cannot be recycled, in Danish, or null when it can.</summary>
-    public string? Refusal(string path)
+    /// <summary>Why the items cannot be recycled together, in Danish, or null when they can. One bad item stops them all.</summary>
+    public string? Refusal(IReadOnlyList<string> paths)
     {
+        var bins = new Dictionary<string, (long Room, long Bytes)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var path in paths)
+        {
+            if (Refusal(path, out var bin, out var bytes) is { } reason)
+            {
+                return reason;
+            }
+
+            bins[bin!.Root] = (bin.MaxBytes, bins.GetValueOrDefault(bin.Root).Bytes + bytes);
+        }
+
+        lock (_gate)
+        {
+            foreach (var (root, (room, bytes)) in bins)
+            {
+                if (bytes > room)
+                {
+                    return $"Tingene fylder {Size(bytes)} tilsammen, og papirkurven kan kun rumme {Size(room)}, så de første ville blive slettet for altid. Intet er rørt. Tag færre ad gangen, og tøm papirkurven ind imellem.";
+                }
+
+                var free = Math.Max(0, room - Used(root));
+                if (bytes > free)
+                {
+                    var what = paths.Count == 1 ? $"\"{Path.GetFileName(Path.TrimEndingDirectorySeparator(paths[0]))}\" fylder" : "tingene fylder";
+                    return $"Papirkurven er for fuld. Der er plads til {Size(free)} mere, og {what} {Size(bytes)}, så Windows ville slette noget af det, der ligger i den, for altid. Intet er rørt. Tøm papirkurven, og prøv igen.";
+                }
+            }
+
+            // They are on their way in now. If they do not get there, the bin is counted again in a moment.
+            foreach (var (root, (_, bytes)) in bins)
+            {
+                _used[root] = (_used[root].Bytes + bytes, _used[root].Asked);
+            }
+        }
+
+        return null;
+    }
+
+    private long Used(string root)
+    {
+        var now = _time.GetUtcNow();
+        if (!_used.TryGetValue(root, out var known) || now - known.Asked > Remembered)
+        {
+            known = (usedBytes(root), now);
+            _used[root] = known;
+        }
+
+        return known.Bytes;
+    }
+
+    private static string Size(long bytes)
+    {
+        string[] units = ["byte", "KB", "MB", "GB", "TB"];
+        var number = (double)bytes;
+        var unit = 0;
+        for (; number >= 1024 && unit < units.Length - 1; unit++)
+        {
+            number /= 1024;
+        }
+
+        return string.Create(Danish, $"{number:0.#} {units[unit]}");
+    }
+
+    private string? Refusal(string path, out RecycleBinInfo? bin, out long bytes)
+    {
+        bin = null;
+        bytes = 0;
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (Path.GetDirectoryName(full) is null)
         {
@@ -132,7 +234,7 @@ internal sealed class RecycleGuard(Func<string, RecycleBinInfo> binFor, Func<Fil
             return $"{name} ligger allerede i papirkurven.";
         }
 
-        var bin = binFor(full);
+        bin = binFor(full);
         if (bin.Type != DriveType.Fixed)
         {
             var place = bin.Type switch
@@ -151,7 +253,7 @@ internal sealed class RecycleGuard(Func<string, RecycleBinInfo> binFor, Func<Fil
 
         try
         {
-            return Contents(full, name, bin.MaxBytes);
+            return Contents(full, name, bin.MaxBytes, out bytes);
         }
         catch (UnauthorizedAccessException)
         {
@@ -159,8 +261,9 @@ internal sealed class RecycleGuard(Func<string, RecycleBinInfo> binFor, Func<Fil
         }
     }
 
-    private string? Contents(string full, string name, long maxBytes)
+    private string? Contents(string full, string name, long maxBytes, out long total)
     {
+        total = 0;
         FileSystemInfo item = Directory.Exists(full) ? new DirectoryInfo(full) : new FileInfo(full);
         if (isOnlineOnly(item.Attributes) && item is FileInfo)
         {
@@ -182,10 +285,10 @@ internal sealed class RecycleGuard(Func<string, RecycleBinInfo> binFor, Func<Fil
 
         if (item is FileInfo file)
         {
-            return file.Length > maxBytes ? tooLarge : null;
+            total = file.Length;
+            return total > maxBytes ? tooLarge : null;
         }
 
-        var total = 0L;
         foreach (var (length, pathLength, attributes) in Below(full))
         {
             total += length;
