@@ -13,7 +13,7 @@ public sealed class ClaudeAssistantTests : IDisposable
     private const string EmptyInterpretation = """{"groups":[],"kinds":[],"extensions":[],"from":null,"to":null,"folder":null,"sort":"relevance"}""";
     private static readonly DateOnly Today = new(2026, 12, 25);
     private static readonly string[] Forbidden =
-        ["temperature", "top_p", "top_k", "thinking", "tool_choice", "tools", "stop_sequences", "fallbacks", "stream"];
+        ["temperature", "top_p", "top_k", "tool_choice", "tools", "stop_sequences", "fallbacks", "stream"];
 
     private readonly FakeClaude _claude = new();
     private AppSettings _settings = new();
@@ -98,6 +98,11 @@ public sealed class ClaudeAssistantTests : IDisposable
             Assert.Equal("low", body.GetProperty("output_config").GetProperty("effort").GetString());
             Assert.InRange(body.GetProperty("max_tokens").GetInt32(), 100, 16000);
             Assert.All(Forbidden, field => Assert.False(body.TryGetProperty(field, out _), field));
+
+            // Only Haiku can be told not to think, and only a search is in that much of a hurry.
+            Assert.Equal(
+                expected == AiModels.Haiku && i < 2 ? "disabled" : null,
+                body.TryGetProperty("thinking", out var thinking) ? thinking.GetProperty("type").GetString() : null);
 
             var message = Assert.Single(body.GetProperty("messages").EnumerateArray().ToList());
             Assert.Equal("user", message.GetProperty("role").GetString());

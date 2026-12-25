@@ -75,7 +75,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
     {
         ArgumentNullException.ThrowIfNull(question);
         var answer = await AskAsync<InterpretationAnswer>(
-            Prompts.Interpret, Prompts.InterpretInput(question, today), Prompts.InterpretSchema, 2000, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+            Prompts.Interpret, Prompts.InterpretInput(question, today), Prompts.InterpretSchema, 2000, TimeSpan.FromSeconds(15), inAHurry: true, cancellationToken).ConfigureAwait(false);
 
         var groups = (answer.Groups ?? [])
             .Select(group => (IReadOnlyList<string>)[.. Words(group, 60).Take(10)])
@@ -124,7 +124,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
 
         IReadOnlyList<RankCandidate> shown = [.. candidates.Take(MaxCandidates)];
         var answer = await AskAsync<RankAnswer>(
-            Prompts.Rank, Prompts.RankInput(question, shown, _settings().AiMaySeeExcerpts), Prompts.RankSchema, 2000, TimeSpan.FromSeconds(20), cancellationToken).ConfigureAwait(false);
+            Prompts.Rank, Prompts.RankInput(question, shown, _settings().AiMaySeeExcerpts), Prompts.RankSchema, 2000, TimeSpan.FromSeconds(20), inAHurry: true, cancellationToken).ConfigureAwait(false);
 
         var best = answer.Best is { } number && number >= 1 && number <= shown.Count ? shown[number - 1].Id : (long?)null;
         var order = (answer.Order ?? []).Where(position => position >= 1 && position <= shown.Count).Select(position => shown[position - 1].Id);
@@ -151,7 +151,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
         // The answer holds a number per file, so it grows slowly. The rest is room for thinking.
         var maxTokens = Math.Min(16_000, 4_000 + (shown.Count * 10));
         var input = Prompts.TidyInput(folderName, shown, [.. existingFolders.Where(name => !CprMasker.IsIn(name))]);
-        var answer = await AskAsync<TidyAnswer>(Prompts.Tidy, input, Prompts.TidySchema, maxTokens, TimeSpan.FromSeconds(90), cancellationToken).ConfigureAwait(false);
+        var answer = await AskAsync<TidyAnswer>(Prompts.Tidy, input, Prompts.TidySchema, maxTokens, TimeSpan.FromSeconds(90), inAHurry: false, cancellationToken).ConfigureAwait(false);
 
         var moves = new List<TidySuggestedMove>();
         var used = new HashSet<int>();
@@ -193,8 +193,9 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
 
     public void Dispose() => _http.Dispose();
 
+    /// <param name="inAHurry">The user sits and waits, so the answer is wanted without thinking it over first.</param>
     private async Task<T> AskAsync<T>(
-        string system, string input, IReadOnlyDictionary<string, JsonElement> schema, int maxTokens, TimeSpan limit, CancellationToken cancellationToken)
+        string system, string input, IReadOnlyDictionary<string, JsonElement> schema, int maxTokens, TimeSpan limit, bool inAHurry, CancellationToken cancellationToken)
         where T : class
     {
         if (!_settings().AiEnabled)
@@ -202,8 +203,8 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
             throw new AssistantException(AssistantError.Other, "Claude er slået fra i indstillingerne.");
         }
 
-        // Only what all three models accept: no sampling settings, no thinking setting, no forced tool and no prefill.
-        // Effort is what holds the thinking, and with it the price and the wait, down.
+        // Only what all three models accept: no sampling settings, no forced tool and no prefill. Effort is what holds
+        // the thinking, and with it the price and the wait, down. Haiku is the only one that can be told not to think.
         var request = new MessageCreateParams
         {
             Model = Model(),
@@ -212,6 +213,10 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
             OutputConfig = new OutputConfig { Effort = Effort.Low, Format = new JsonOutputFormat { Schema = schema } },
             Messages = [new UserMessageParam { Content = input }],
         };
+        if (inAHurry && Model() == AiModels.Haiku)
+        {
+            request = request with { Thinking = new ThinkingConfigDisabled() };
+        }
 
         var message = await SendAsync(request, limit, cancellationToken).ConfigureAwait(false);
         if (StopReasonOf(message) == "schema_enforcement_failed")

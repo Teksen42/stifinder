@@ -24,6 +24,12 @@ public interface IFileIndex
     /// </summary>
     IReadOnlyCollection<string> SimilarWords(string normalizedWord, int mistakes) => [];
 
+    /// <summary>
+    /// True when a text has exactly this word, and not just a longer one that begins with it. True from an index that
+    /// cannot tell.
+    /// </summary>
+    bool HasWord(string normalizedWord) => true;
+
     /// <summary>The text of a file with CPR numbers masked, or null when there is none.</summary>
     string? GetText(long fileId);
 

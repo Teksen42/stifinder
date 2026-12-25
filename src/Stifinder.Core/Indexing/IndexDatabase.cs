@@ -342,6 +342,14 @@ internal sealed class IndexDatabase : IDisposable
         });
     }
 
+    public bool HasWord(string word) => word.Any(char.IsLetterOrDigit) && Read(false, connection =>
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT EXISTS (SELECT 1 FROM words WHERE words MATCH $word)";
+        command.Parameters.AddWithValue("$word", $"\"{word.Replace("\"", "\"\"", StringComparison.Ordinal)}\"");
+        return command.ExecuteScalar() is 1L;
+    });
+
     /// <summary>
     /// The words closest to a misspelled one, from the full-text table's own list of them. It is the same masked text that
     /// can be searched, and nothing more is stored. Mistakes are mostly late in a word, so those that begin the same are

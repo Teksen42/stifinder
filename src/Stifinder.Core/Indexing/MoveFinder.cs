@@ -22,13 +22,14 @@ internal static class MoveFinder
             PairRenamed(gone, added, renames, pairs);
         }
 
-        // The strictest first, so a copy with the same times does not get in the way of the right one.
+        // The strictest first, so a copy with the same times does not get in the way of the right one. When a folder was
+        // changed says nothing: Windows moves that time along with the files in it, and writes it down when it feels like it.
         PairAlike(gone, added, pairs,
             file => (file.Entry.IsFolder, file.Entry.Name.ToUpperInvariant(), file.Entry.Size, file.Entry.IsFolder ? default : file.Entry.ModifiedUtc, file.Entry.CreatedUtc),
             item => (item.IsFolder, item.Name.ToUpperInvariant(), item.Size, item.IsFolder ? default : item.ModifiedUtc, item.CreatedUtc));
         PairAlike(gone, added, pairs,
-            file => (file.Entry.IsFolder, Path.GetExtension(file.Entry.Name).ToUpperInvariant(), file.Entry.Size, file.Entry.ModifiedUtc, file.Entry.CreatedUtc),
-            item => (item.IsFolder, Path.GetExtension(item.Name).ToUpperInvariant(), item.Size, item.ModifiedUtc, item.CreatedUtc));
+            file => (file.Entry.IsFolder, Path.GetExtension(file.Entry.Name).ToUpperInvariant(), file.Entry.Size, file.Entry.IsFolder ? default : file.Entry.ModifiedUtc, file.Entry.CreatedUtc),
+            item => (item.IsFolder, Path.GetExtension(item.Name).ToUpperInvariant(), item.Size, item.IsFolder ? default : item.ModifiedUtc, item.CreatedUtc));
         return pairs;
     }
 

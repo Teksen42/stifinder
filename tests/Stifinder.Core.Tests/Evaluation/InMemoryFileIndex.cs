@@ -119,6 +119,8 @@ public sealed class InMemoryFileIndex : IFileIndex
             .ToDictionary(score => score.Key, score => best > worst ? (score.Value - worst) / (best - worst) : 1);
     }
 
+    public bool HasWord(string normalizedWord) => _words.ContainsKey(normalizedWord);
+
     public IReadOnlyCollection<string> SimilarWords(string normalizedWord, int mistakes)
     {
         ArgumentNullException.ThrowIfNull(normalizedWord);

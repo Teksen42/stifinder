@@ -159,6 +159,18 @@ public sealed class IndexDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void Knows_whether_a_word_is_there_as_a_whole()
+    {
+        using var database = With("Gemnit referat af mødet", "Vandmåleren");
+
+        Assert.True(database.HasWord("gemnit"));
+        Assert.True(database.HasWord("vandmaaleren"));
+        Assert.False(database.HasWord("gemni")); // only the beginning of one
+        database.Write(() => database.Remove(1));
+        Assert.False(database.HasWord("gemnit"));
+    }
+
+    [Fact]
     public void Looking_for_similar_words_stops_when_the_time_is_up()
     {
         using var database = With(string.Join(' ', Enumerable.Range(0, 20_000).Select(i => "vandm" + (char)('a' + (i % 25)) + (char)('a' + (i / 25 % 25)) + (char)('a' + (i / 625 % 25)) + (char)('a' + (i / 15625)))));

@@ -86,7 +86,7 @@ public class SmartSearchTests
     public async Task Local_hits_and_claudes_hits_are_put_together()
     {
         _assistant.Interpret = Read("velkommen");
-        _assistant.Rank = candidates => new RankedAnswer([3], 3, "");
+        _assistant.Rank = candidates => candidates.Any(candidate => candidate.Id == 3) ? new RankedAnswer([3], 3, "") : new RankedAnswer([], null, "");
 
         var answer = await Create().AskAsync("kontrakt", Token);
 
@@ -94,6 +94,64 @@ public class SmartSearchTests
         Assert.Equal(3, answer.Result.Hits.Count);
         Assert.Equal(3, answer.Result.TotalMatches);
         Assert.Equal(new long[] { 1, 2, 3 }, _assistant.Candidates.Select(candidate => candidate.Id).Order());
+    }
+
+    [Fact]
+    public async Task The_question_is_read_and_the_local_files_are_put_in_order_at_the_same_time()
+    {
+        var bothAsked = new TaskCompletionSource();
+        _assistant.Interpret = Read("kontrakt");
+        _assistant.BeforeInterpreting = bothAsked.Task; // is not read before the files have been shown too
+        _assistant.Rank = candidates =>
+        {
+            bothAsked.TrySetResult();
+            return new RankedAnswer([2], 2, "Den med novafikt.");
+        };
+
+        var answer = await Create().AskAsync("kontrakt", Token);
+
+        Assert.True(answer.UsedAi);
+        Assert.Equal((2, "Den med novafikt."), (answer.BestFileId, answer.Explanation));
+        Assert.Equal(["Kontrakt novafikt.pdf", "Kontrakt café.pdf"], Names(answer));
+        Assert.Equal(2, _assistant.Calls);
+    }
+
+    [Fact]
+    public async Task A_choice_that_claudes_own_search_does_not_agree_with_is_made_again_among_all_the_files()
+    {
+        _assistant.Interpret = Read("velkommen");
+        _assistant.Rank = candidates => candidates.Any(candidate => candidate.Id == 3) ? new RankedAnswer([3], 3, "") : new RankedAnswer([1], 1, "");
+
+        var answer = await Create().AskAsync("kontrakt", Token);
+
+        Assert.Equal(3, answer.BestFileId);
+        Assert.Equal(3, _assistant.Calls);
+    }
+
+    [Fact]
+    public async Task When_no_local_file_is_convincing_the_files_claude_thought_of_are_looked_at_too()
+    {
+        _assistant.Interpret = Read("velkommen");
+        _assistant.Rank = candidates => candidates.Any(candidate => candidate.Id == 3) ? new RankedAnswer([3], 3, "") : new RankedAnswer([1], null, "");
+
+        var answer = await Create().AskAsync("kontrakt", Token);
+
+        Assert.Equal(3, answer.BestFileId);
+        Assert.Equal(3, _assistant.Calls); // the local files, the question, and all of them
+    }
+
+    [Fact]
+    public async Task The_same_files_are_not_put_in_order_twice()
+    {
+        _assistant.Interpret = Read("kontrakt");
+        _assistant.Rank = candidates => new RankedAnswer([2], null, "Ingen af dem er sikker.");
+
+        var answer = await Create().AskAsync("kontrakt", Token);
+
+        Assert.Equal(2, _assistant.Calls);
+        Assert.Null(answer.BestFileId);
+        Assert.Equal("Ingen af dem er sikker.", answer.Explanation);
+        Assert.Equal("Kontrakt novafikt.pdf", Names(answer)[0]);
     }
 
     [Fact]
@@ -285,6 +343,8 @@ public class SmartSearchTests
 
         public bool NeverAnswers { get; set; }
 
+        public Task BeforeInterpreting { get; set; } = Task.CompletedTask;
+
         public int Calls { get; private set; }
 
         public DateOnly Today { get; private set; }
@@ -299,6 +359,7 @@ public class SmartSearchTests
             Today = today;
             Questions.Add(question);
             Fail?.Invoke();
+            await BeforeInterpreting.WaitAsync(cancellationToken);
             if (NeverAnswers)
             {
                 await new TaskCompletionSource().Task; // does not even listen to the cancellation token

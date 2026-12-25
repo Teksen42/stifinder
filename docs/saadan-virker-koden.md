@@ -11,13 +11,13 @@ navnet. De regler, programmet aldrig må bryde, står i [design.md](design.md). 
 
 Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne alle filer, hver gang du søger.
 
-1. [FileIndexer.cs:314](../src/Stifinder.Core/Indexing/FileIndexer.cs#L314) går mapperne igennem med
+1. [FileIndexer.cs:320](../src/Stifinder.Core/Indexing/FileIndexer.cs#L320) går mapperne igennem med
    [FolderScanner.cs:40](../src/Stifinder.Core/Indexing/FolderScanner.cs#L40). Navnene kan findes med det samme, også før teksten er læst.
 2. Hver fil bliver læst i en anden proces, altså et program for sig:
    [ReadingHost.cs:45](../src/Stifinder.Core/Indexing/Reading/ReadingHost.cs#L45). Billeder og skannede sider læses af Windows' egen
    tekstgenkendelse.
 3. CPR-numre bliver til `[CPR]`, før noget gemmes: [MaskedText.cs:25](../src/Stifinder.Core/Indexing/Reading/MaskedText.cs#L25).
-4. [FileIndexer.cs:553](../src/Stifinder.Core/Indexing/FileIndexer.cs#L553) gemmer teksten i databasen. Tabellerne står i
+4. [FileIndexer.cs:560](../src/Stifinder.Core/Indexing/FileIndexer.cs#L560) gemmer teksten i databasen. Tabellerne står i
    [IndexDatabase.cs:104](../src/Stifinder.Core/Indexing/IndexDatabase.cs#L104).
 
 ### Når du skriver
@@ -25,7 +25,7 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 1. **Feltet.** Teksten i [SearchField.xaml:31](../src/Stifinder.App/Views/SearchField.xaml#L31) er bundet til `Question` i
    `SearchViewModel`. Hvert tegn kalder [SearchViewModel.cs:131](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L131), som stopper den
    forrige søgning og venter 60 millisekunder, så der ikke søges midt i et ord.
-2. **Den lokale søgning.** [SmartSearch.cs:29](../src/Stifinder.Core/Search/SmartSearch.cs#L29) sender spørgsmålet videre. Alt herfra
+2. **Den lokale søgning.** [SmartSearch.cs:30](../src/Stifinder.Core/Search/SmartSearch.cs#L30) sender spørgsmålet videre. Alt herfra
    til punkt 7 sker på din egen computer.
 3. **Spørgsmålet bliver læst.** [QueryParser.cs:62](../src/Stifinder.Core/Search/QueryParser.cs#L62) skriver alt på én måde (små bogstaver, å
    som aa), tager tid og størrelse ud og fjerner fyldord. "find" og "min" forsvinder. Tilbage er "lejekontrakt".
@@ -35,7 +35,7 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 5. **Beviserne findes.** [SearchEngine.cs:27](../src/Stifinder.Core/Search/SearchEngine.cs#L27) har alle navne i hukommelsen.
    [Ranking.Evidence.cs:79](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L79) leder først i navnene og spørger så databasen om
    teksten: [Ranking.Evidence.cs:436](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L436). Kun hvis ordet ikke findes, prøver den med
-   stavefejl: [Ranking.Evidence.cs:479](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L479).
+   stavefejl: [Ranking.Evidence.cs:483](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L483).
 6. **Filerne får point.** [Ranking.Order.cs:40](../src/Stifinder.Core/Search/Ranking.Order.cs#L40) lægger beviserne
    sammen. Et træf i navnet er mest værd, så mappen, så teksten. Sjældne ord tæller mere end almindelige. Nye filer får lidt
    ekstra. Tallene står samlet i [Ranking.cs:12](../src/Stifinder.Core/Search/Ranking.cs#L12).
@@ -49,9 +49,9 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 
 [SearchViewModel.cs:152](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L152) åbner den fil, du har valgt, gennem
 [MainViewModel.cs:166](../src/Stifinder.App/ViewModels/MainViewModel.cs#L166). Har du ikke valgt en, spørger den
-[SmartSearch.cs:32](../src/Stifinder.Core/Search/SmartSearch.cs#L32). Uden en nøgle til Claude får du det lokale svar. Med en
+[SmartSearch.cs:33](../src/Stifinder.Core/Search/SmartSearch.cs#L33). Uden en nøgle til Claude får du det lokale svar. Med en
 nøgle bliver Claude spurgt to gange: først "hvad mener brugeren?", så "hvilken af de her højst 40 filer er det?". Det sker i
-[SmartSearch.cs:70](../src/Stifinder.Core/Search/SmartSearch.cs#L70).
+[SmartSearch.cs:76](../src/Stifinder.Core/Search/SmartSearch.cs#L76).
 
 ## Delene, og hvorfor de er skilt ad
 

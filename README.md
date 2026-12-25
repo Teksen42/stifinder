@@ -8,7 +8,7 @@ IntelliJ or Claude Code with a right-click.
 
 The pictures come from the built-in demo. The files, the company and Claude's answer in them are invented.
 
-[Guide in Danish](docs/vejledning.md) · [Design](docs/design.md) · [Threat model](docs/trusselsmodel.md) ·
+[Website](https://teksen42.github.io/stifinder/) · [Guide in Danish](docs/vejledning.md) · [Design](docs/design.md) · [Threat model](docs/trusselsmodel.md) ·
 [How the code works, in Danish](docs/saadan-virker-koden.md)
 
 ## What it does
@@ -29,12 +29,12 @@ The pictures come from the built-in demo. The files, the company and Claude's an
 ## How well does it search?
 
 Measured on 200 invented questions about three invented people's computers. The search was tuned on other questions. 50 of
-the 200 were locked away and asked once with each search below, after the last change to it.
+the 200 were locked away and never used to change it. They were asked again when the answer from Claude was made faster.
 
 | | Questions with an answer | Right file first | Right file in the top three |
 |---|---:|---:|---:|
-| **With Claude**, locked | 45 | **96 %** (89-100) | **98 %** (93-100) |
-| With Claude, open | 135 | 88 % (82-93) | 93 % (88-96) |
+| **With Claude**, locked | 45 | **93 %** (84-100) | **98 %** (93-100) |
+| With Claude, open | 135 | 87 % (81-93) | 93 % (88-97) |
 | **Local search alone**, locked | 45 | **78 %** (64-89) | **91 %** (82-98) |
 | Local search alone, open | 135 | 76 % (68-83) | 84 % (78-90) |
 | File names only, locked | 45 | 2 % | 2 % |
@@ -44,11 +44,11 @@ The numbers in brackets are the 95 % range. Between rounds, only the totals for 
 questions were written by Claude, so expect lower numbers on a real computer, and most of all with Claude.
 
 The local search is strong on names, contents, dates and sizes, and answers in milliseconds. It is weak when a question
-shares no words with the file: 1 of 14 right first among the open ones. Claude gets 9 of them, but takes about 4 seconds and
-does worse when the answer is only in the text, 12 of 16 against 15, because it only sees names. With excerpts switched on
+shares no words with the file: 1 of 14 right first among the open ones. Claude gets 7 of them in a little over a second. It
+does worse when the answer is only in the text, 13 of 16 against 15, because it only sees names. With excerpts switched on
 it gets all 16, and 93 % of the open questions.
 
-In 14 of the 20 questions without an answer the local search says that nothing fits. With Claude it is 18.
+In 14 of the 20 questions without an answer the local search says that nothing fits. With Claude it is 17.
 The reports are in [evals/blind](evals/blind).
 
 ## Rules it must never break

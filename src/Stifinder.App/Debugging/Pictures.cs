@@ -177,6 +177,9 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             Window.FolderPage.Mark(0);
             await Settle();
             _menu = Window.FolderPage.MakeMenuForPicture();
+            _menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            _menu.Arrange(new Rect(_menu.DesiredSize)); // it asks for its icons now
+            await Settle();
         }
         );
         yield return ("tom", async () =>

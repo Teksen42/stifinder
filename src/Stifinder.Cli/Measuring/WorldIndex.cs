@@ -89,6 +89,8 @@ internal sealed class WorldIndex : IFileIndex, IDisposable
         return ranks.ToDictionary(rank => rank.Id, rank => best == worst ? 1 : (worst - rank.Rank) / (worst - best));
     }
 
+    public bool HasWord(string normalizedWord) => _words.Contains(normalizedWord);
+
     public IReadOnlyCollection<string> SimilarWords(string normalizedWord, int mistakes)
     {
         if (!CloseWords.CanBeMisspelled(normalizedWord))

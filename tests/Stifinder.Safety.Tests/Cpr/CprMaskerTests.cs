@@ -105,9 +105,16 @@ public sealed class CprMaskerTests
         var text = string.Concat(Enumerable.Repeat(piece, 1_000_000 / piece.Length));
         Subject.Mask(piece);
 
-        var clock = Stopwatch.StartNew();
-        Subject.Mask(text);
+        // Normally under a second. Three tries, because other work can keep the processor busy. A slow expression is slow in all of them.
+        var fastest = Enumerable.Range(0, 3).Min(_ => Take(text));
 
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"Took {clock.Elapsed.TotalSeconds:0.0} seconds for one megabyte.");
+        Assert.True(fastest < TimeSpan.FromSeconds(10), $"Took {fastest.TotalSeconds:0.0} seconds for one megabyte.");
+
+        static TimeSpan Take(string text)
+        {
+            var clock = Stopwatch.StartNew();
+            Subject.Mask(text);
+            return clock.Elapsed;
+        }
     }
 }

@@ -112,9 +112,9 @@ internal sealed partial class Ranking
         }
 
         var foundInText = FindInText(evidence, whole);
-        if (bestAsWritten < WordMatch.Inside && !foundInText && !evidence.IsPhrase)
+        if (bestAsWritten < WordMatch.Inside && !evidence.IsPhrase)
         {
-            FindMistakes(evidence, group);
+            FindMistakes(evidence, group, foundInText);
         }
 
         if (halves is not null)
@@ -476,7 +476,11 @@ internal sealed partial class Ranking
     /// Nothing is called what the user wrote, so it may be a typing mistake. The closest words in the names and among
     /// the words the search knows are tried instead, and their synonyms with them.
     /// </summary>
-    private void FindMistakes(Evidence evidence, TermGroup group)
+    /// <param name="isInText">
+    /// Something in a text fits. When that is only a longer word that begins the same, it says nothing about the spelling,
+    /// and a name that is almost what was written is the better guess.
+    /// </param>
+    private void FindMistakes(Evidence evidence, TermGroup group, bool isInText)
     {
         var written = group.Alternatives.TakeWhile(term => term.Weight >= 0.9).Select(term => term.Text).ToList();
         if (written.Count == 0 || written.Any(DanishWords.IsKnown) || (DanishWords.SplitCompound(written[0]) is { } parts && DanishWords.IsKnown(parts.Modifier)))
@@ -485,7 +489,7 @@ internal sealed partial class Ranking
         }
 
         var misspelled = written.Find(CloseWords.CanBeMisspelled);
-        if (misspelled is null)
+        if (misspelled is null || (isInText && written.Exists(_index.HasWord)))
         {
             return;
         }
@@ -496,12 +500,12 @@ internal sealed partial class Ranking
             close.Try(_names.Word(word));
         }
 
-        foreach (var word in DanishWords.AllKnown)
+        foreach (var word in isInText ? [] : DanishWords.AllKnown)
         {
             close.Try(word);
         }
 
-        if (!Correct(close) && _lookups++ < MostLookups)
+        if (!Correct(close) && !isInText && _lookups++ < MostLookups)
         {
             // A name of a person or a place may only be in a text, and then the index knows how it is spelled.
             var inTexts = new CloseWords(misspelled, CloseWords.Allowed(misspelled));

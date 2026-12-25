@@ -46,7 +46,7 @@ public sealed class FileIndexer : IIndexControl
     private bool _isPublishPlanned;
     private long _lastPublish;
     private int _raising;
-    private int _readSinceTidying;
+    private int _sinceTidying;
     private long _lastScrub;
     private int _isScrubbing;
 
@@ -126,6 +126,12 @@ public sealed class FileIndexer : IIndexControl
     {
         ArgumentNullException.ThrowIfNull(normalizedWord);
         return Read(database => database.SimilarWords(normalizedWord, mistakes, _options.LookForWords)) ?? [];
+    }
+
+    public bool HasWord(string normalizedWord)
+    {
+        ArgumentNullException.ThrowIfNull(normalizedWord);
+        return Read(database => database.HasWord(normalizedWord) ? normalizedWord : null) is not null;
     }
 
     public string? GetText(long fileId) => Read(database => database.GetText(fileId));
@@ -411,6 +417,7 @@ public sealed class FileIndexer : IIndexControl
         }
 
         _tracker.Begin();
+        Interlocked.Add(ref _sinceTidying, changes.Removed.Count);
         _writer!.Add(new DatabaseChange(
             database =>
             {
@@ -560,7 +567,7 @@ public sealed class FileIndexer : IIndexControl
                 : new ReadingAnswer(ContentState.Failed, Recognition.None, null);
         }
 
-        Interlocked.Increment(ref _readSinceTidying);
+        Interlocked.Increment(ref _sinceTidying);
         if (_stop.IsCancellationRequested)
         {
             _tracker.End(); // half an answer is no answer
@@ -660,11 +667,9 @@ public sealed class FileIndexer : IIndexControl
 
     private void OnWorkChanged()
     {
-        const int ManyFiles = 200;
-        if (Volatile.Read(ref _readSinceTidying) > ManyFiles && _tracker.IsIdle && Interlocked.Exchange(ref _readSinceTidying, 0) > 0)
+        if (Volatile.Read(ref _sinceTidying) > _options.ManyFiles && _tracker.IsIdle && Interlocked.Exchange(ref _sinceTidying, 0) > 0)
         {
-            // The program stays open all day. Give back what reading thousands of documents took, instead of keeping it until it is needed.
-            ThreadPool.QueueUserWorkItem(_ => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true));
+            ThreadPool.QueueUserWorkItem(_ => _options.GiveMemoryBack());
         }
 
         Raise();

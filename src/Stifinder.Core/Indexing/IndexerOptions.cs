@@ -31,6 +31,14 @@ internal sealed record IndexerOptions
 
     public TimeSpan BatteryCheckInterval { get; init; } = TimeSpan.FromSeconds(30);
 
+    /// <summary>How many files are read or forgotten before the memory it took is given back.</summary>
+    public int ManyFiles { get; init; } = 200;
+
+    /// <summary>
+    /// The program stays open all day, so it gives back what thousands of documents took instead of keeping it until it is needed.
+    /// </summary>
+    public Action GiveMemoryBack { get; init; } = () => GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+
     public int TextThreads { get; init; } = Math.Clamp(Environment.ProcessorCount / 4, 1, 4);
 
     public int PictureThreads { get; init; } = Environment.ProcessorCount >= 8 ? 2 : 1;

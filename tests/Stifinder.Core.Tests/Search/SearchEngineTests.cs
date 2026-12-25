@@ -700,6 +700,24 @@ public class SearchEngineTests
     }
 
     [Fact]
+    public void A_text_with_a_longer_word_that_begins_the_same_does_not_make_the_spelling_right()
+    {
+        // "gemni" for the folder "gemini test" found only old texts with a longer word in them, and never the folder.
+        var files = new FakeFiles().Add("gemini test").Add("log.txt", text: "gemnitest12 ok").Add("noter.txt", text: "test test test");
+
+        Assert.Equal("gemini test", Names(Search(files, "gemni test"))[0]);
+        Assert.Equal("gemini test", Names(Search(files, "gemni"))[0]);
+    }
+
+    [Fact]
+    public void A_word_that_is_whole_in_a_text_is_spelled_right()
+    {
+        var files = new FakeFiles().Add("Hansen.pdf").Add("noter.txt", text: "Mødet med Hansen og Hansens hund, og med Jansen");
+
+        Assert.Equal(["noter.txt"], Names(Search(files, "jansen")));
+    }
+
+    [Fact]
     public void A_corrected_word_is_always_below_one_that_was_spelled_like_that()
     {
         var files = new FakeFiles().Add("a.pdf", "2026-11-19", "Vandmåleren, vandmåleren, vandmåleren").Add("b.pdf", "2020-01-01", "Lang tekst om alt muligt andet, og så om vandmålerne et sted til sidst");

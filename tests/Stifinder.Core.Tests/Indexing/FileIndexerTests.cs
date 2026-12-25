@@ -175,6 +175,44 @@ public sealed class FileIndexerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Memory_is_given_back_after_many_files_are_read_and_after_many_are_forgotten()
+    {
+        var times = 0;
+        _fixture.Options = _fixture.Options with { ManyFiles = 5, GiveMemoryBack = () => Interlocked.Increment(ref times) };
+        _fixture.Replace(_fixture.Create());
+        for (var i = 0; i < 8; i++)
+        {
+            Files.Write($@"mange\{i}.txt", "tekst");
+        }
+
+        Files.Write(@"andre\a.txt", "tekst");
+        await _fixture.StartAsync();
+        await _fixture.UntilAsync(() => Volatile.Read(ref times) == 1, "plads efter læsning");
+
+        _fixture.Settings = _fixture.Settings with { ExcludedFolders = [Files.Combine("mange")] };
+        await Index.RescanAsync(Token);
+        await _fixture.UntilAsync(() => Volatile.Read(ref times) == 2, "plads efter glemte filer");
+    }
+
+    [Fact]
+    public async Task A_renamed_folder_is_recognized_although_its_time_has_changed()
+    {
+        Files.Write(@"gammel\a.txt", "indhold");
+        await _fixture.StartAsync();
+        var folder = _fixture.Entry("gammel").Id;
+        await Index.DisposeAsync();
+        Directory.Move(Files.Combine("gammel"), Files.Combine("ny"));
+        Directory.CreateDirectory(Files.Combine("andet"));
+        Directory.SetLastWriteTimeUtc(Files.Combine("ny"), DateTime.UtcNow.AddMinutes(1)); // Windows does this when a file in it changes
+        _fixture.Replace(_fixture.Create());
+
+        await _fixture.StartAsync();
+
+        Assert.Equal(folder, _fixture.Entry("ny").Id);
+        Assert.NotEqual(folder, _fixture.Entry("andet").Id);
+    }
+
+    [Fact]
     public async Task Rescan_follows_the_settings()
     {
         using var other = new TempFolder();
