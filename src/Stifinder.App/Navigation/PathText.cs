@@ -10,7 +10,11 @@ internal enum PathKind
 }
 
 /// <summary>What the text in the path field means. Either a folder, or a message that says why not.</summary>
-internal sealed record PathTarget(string? Folder, string? Select, string? Error);
+internal sealed record PathTarget(string? Folder, string? Select, string? Error)
+{
+    /// <summary>The whole path, when there is nothing there.</summary>
+    public string? Missing { get; init; }
+}
 
 /// <summary>One step of a path. Steps above the nearest known folder are kept in a menu to save room.</summary>
 internal sealed record Crumb(string Name, string Path, bool IsAbove, bool IsLast)
@@ -45,7 +49,7 @@ internal static class PathText
 
             if (!Path.IsPathFullyQualified(typed) && currentFolder is null)
             {
-                return Missing(text);
+                return Missing();
             }
 
             full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(typed, currentFolder ?? Path.GetPathRoot(typed)!));
@@ -59,7 +63,7 @@ internal static class PathText
         {
             PathKind.Folder => new(full, null, null),
             PathKind.File => new(Path.GetDirectoryName(full), full, null),
-            _ => Missing(text),
+            _ => Missing() with { Missing = full },
         };
     }
 
@@ -89,7 +93,7 @@ internal static class PathText
     public static string Friendly(string path, IReadOnlyList<KnownFolder> roots) =>
         string.Join(" › ", Crumbs(path, roots).Where(crumb => !crumb.IsAbove).Select(crumb => crumb.Name));
 
-    private static PathTarget Missing(string text) => new(null, null, $"Kan ikke finde “{text.Trim()}”.");
+    private static PathTarget Missing() => new(null, null, "Den sti findes ikke.");
 
     public static bool SamePath(string? a, string b) =>
         a is not null && string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);

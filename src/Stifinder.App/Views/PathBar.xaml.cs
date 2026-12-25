@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -9,9 +10,35 @@ namespace Stifinder.App.Views;
 
 internal sealed partial class PathBar : UserControl
 {
-    public PathBar() => InitializeComponent();
+    public PathBar()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, e) =>
+        {
+            if (e.NewValue is MainViewModel main)
+            {
+                main.PropertyChanged += OnMainChanged;
+            }
+        };
+    }
+
+    /// <summary>The nearest paths, when the one that was typed is wrong.</summary>
+    public ContextMenu? GuessMenu { get; private set; }
 
     private MainViewModel Main => (MainViewModel)DataContext;
+
+    private void OnMainChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.PathGuesses))
+        {
+            GuessMenu = MenuPresenter.Show(
+                PathBox,
+                [.. Main.PathGuesses.Select(guess => new MenuEntry(
+                    Main.FriendlyPath(guess.Entry.Path), guess.Entry.IsFolder ? Glyphs.Folder : Glyphs.OpenFile, () => Main.TakePathGuessCommand.Execute(guess)))],
+                Main.Actions,
+                atMouse: false);
+        }
+    }
 
     private void OnStepsPress(object sender, MouseButtonEventArgs e)
     {

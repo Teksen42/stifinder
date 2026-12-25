@@ -36,7 +36,7 @@ public sealed class SearchViewModelTests
     public void Fast_typing_searches_once() => UiThread.Run(async () =>
     {
         _search.Local["kont"] = [1];
-        var search = new SearchViewModel(_search, _assistant, _host, TimeSpan.FromMilliseconds(80));
+        var search = new SearchViewModel(_search, _assistant, _host, debounce: TimeSpan.FromMilliseconds(80));
 
         foreach (var text in (string[])["k", "ko", "kon", "kont"])
         {
@@ -138,7 +138,7 @@ public sealed class SearchViewModelTests
     {
         _search.Local["kontrakt"] = [1, 2];
         var answer = _search.Expect("kontrakt");
-        var search = new SearchViewModel(_search, _assistant, _host, TimeSpan.FromSeconds(30));
+        var search = new SearchViewModel(_search, _assistant, _host, debounce: TimeSpan.FromSeconds(30));
         search.Question = "kontrakt";
 
         var enter = search.EnterAsync();

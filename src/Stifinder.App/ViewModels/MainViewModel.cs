@@ -13,6 +13,7 @@ namespace Stifinder.App.ViewModels;
 internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDisposable
 {
     private readonly AppParts _parts;
+    private readonly PathSearch _paths;
     private readonly Action<Action> _onUiThread;
     private readonly NavigationHistory _history = new();
     private bool _isNavigating;
@@ -23,7 +24,8 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         _onUiThread = onUiThread;
         var services = parts.Services;
         Actions = new ItemActions(services.Files, services.Shell, services.Editors, parts.Clipboard, parts.Browse, this);
-        Search = new SearchViewModel(services.Search, services.Assistant, this);
+        _paths = new PathSearch(parts.Folders, services.Search);
+        Search = new SearchViewModel(services.Search, services.Assistant, this, _paths);
         Folder = new FolderViewModel(parts.Folders, Actions, this)
         {
             ShowHidden = parts.State.Current.ShowHidden,
@@ -83,6 +85,10 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
 
     [ObservableProperty]
     public partial string? PathError { get; private set; }
+
+    /// <summary>What the wrong path in the path field may have been meant as, the most likely first.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<SearchHit> PathGuesses { get; private set; } = [];
 
     public IntPtr Handle { get; set; }
 
@@ -281,11 +287,25 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         if (target.Folder is null)
         {
             PathError = target.Error;
+            PathGuesses = [];
+            var guesses = target.Missing is { } missing ? await Task.Run(() => _paths.Near(missing)) : [];
+            if (IsEditingPath && PathInput == text)
+            {
+                PathGuesses = guesses;
+            }
+
             return;
         }
 
         IsEditingPath = false;
         Go(Location.Folder(target.Folder, target.Select));
+    }
+
+    [RelayCommand]
+    private void TakePathGuess(SearchHit guess)
+    {
+        IsEditingPath = false;
+        Go(guess.Entry.IsFolder ? Location.Folder(guess.Entry.Path) : Location.Folder(guess.Entry.Directory, guess.Entry.Path));
     }
 
     [RelayCommand]

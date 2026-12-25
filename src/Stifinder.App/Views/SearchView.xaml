@@ -135,7 +135,7 @@
             </StackPanel>
             <TextBlock Style="{StaticResource Soft}" Margin="24,0,22,8" TextWrapping="Wrap" TextTrimming="None" Text="{Binding LooseExplanation, StringFormat=Claude: {0}}" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding LooseExplanation}"
                        t:Enter.IsOn="True" Visibility="{Binding LooseExplanation, Converter={x:Static c:ShowWhen.Instance}}" />
-            <TextBlock Style="{StaticResource Body}" Margin="24,0,22,10" TextWrapping="Wrap" TextTrimming="None" Text="Jeg fandt ikke noget, der passer godt. Det her ligner mest:" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding IsUnsure}"
+            <TextBlock Style="{StaticResource Body}" Margin="24,0,22,10" TextWrapping="Wrap" TextTrimming="None" Text="{Binding UnsureText}" AutomationProperties.LiveSetting="Polite" t:Spoken.On="{Binding IsUnsure}"
                        t:Enter.IsOn="True" Visibility="{Binding IsUnsure, Converter={x:Static c:ShowWhen.Instance}}" />
         </StackPanel>
 

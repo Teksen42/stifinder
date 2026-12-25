@@ -18,21 +18,25 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     private readonly ISmartSearch _search;
     private readonly IAssistant _assistant;
     private readonly IWindowHost _host;
+    private readonly PathSearch? _paths;
     private readonly TimeSpan _debounce;
     private readonly TimeSpan _calm;
     private CancellationTokenSource _typing = new();
     private CancellationTokenSource _asking = new();
     private string _shownFor = "";
     private string? _answeredFor;
+    private bool _isPath;
     private bool _isRestoring;
 
+    /// <param name="paths">For a path instead of a question. Without it, a path is a question like any other.</param>
     /// <param name="debounce">The pause in the typing before the search starts.</param>
     /// <param name="calm">The further pause before it is said that nothing fits.</param>
-    public SearchViewModel(ISmartSearch search, IAssistant assistant, IWindowHost host, TimeSpan? debounce = null, TimeSpan? calm = null)
+    public SearchViewModel(ISmartSearch search, IAssistant assistant, IWindowHost host, PathSearch? paths = null, TimeSpan? debounce = null, TimeSpan? calm = null)
     {
         _search = search;
         _assistant = assistant;
         _host = host;
+        _paths = paths;
         _debounce = debounce ?? TimeSpan.FromMilliseconds(60);
         _calm = calm ?? _debounce * 8;
     }
@@ -84,11 +88,13 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool IsUnsure { get; private set; }
 
+    public string UnsureText => _isPath ? "Den sti findes ikke. Det her ligner mest:" : "Jeg fandt ikke noget, der passer godt. Det her ligner mest:";
+
     [ObservableProperty]
     public partial bool ShowAiHint { get; private set; }
 
     /// <summary>True when Enter would send the question to Claude, so the window can say so.</summary>
-    public bool CanAskClaude => _assistant.IsReady && !IsThinking && !HasBest && _shownFor.Length > 0 && _answeredFor != _shownFor;
+    public bool CanAskClaude => _assistant.IsReady && !_isPath && !IsThinking && !HasBest && _shownFor.Length > 0 && _answeredFor != _shownFor;
 
     /// <summary>What a screen reader says about the field.</summary>
     public string SpokenHelp => "Skriv, hvad du leder efter. Pil ned går til resultaterne." + (_assistant.IsReady ? " Enter spørger Claude." : "");
@@ -142,7 +148,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         Idle = SearchAfterPauseAsync(value, _typing.Token);
     }
 
-    /// <summary>Enter in the field: opens the chosen hit, or asks when nothing is chosen.</summary>
+    /// <summary>Enter in the field: opens the chosen hit or the path that was typed, or else asks.</summary>
     public Task EnterAsync()
     {
         if (Selected is not null)
@@ -151,7 +157,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             return Task.CompletedTask;
         }
 
-        return AskAsync();
+        return _paths is not null && PathSearch.IsPath(Question) ? GoToPathAsync() : AskAsync();
     }
 
     public void MoveDown() => Pick(Selected is null
@@ -231,6 +237,34 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         return AskAsync();
     }
 
+    private async Task GoToPathAsync()
+    {
+        var question = Question;
+        if (_shownFor != question)
+        {
+            Renew(ref _typing);
+            Idle = SearchAtOnceAsync(question, _typing.Token);
+            await Idle;
+            if (Question != question)
+            {
+                return; // The user typed on.
+            }
+        }
+
+        if (!_isPath)
+        {
+            await AskAsync(); // It only had a backslash in it.
+        }
+        else if (Hits.Where(hit => hit.Hit.Fit == 1).ToList() is [var only])
+        {
+            _host.Open(only.Path);
+        }
+        else
+        {
+            IsUnsure = FitsBadly;
+        }
+    }
+
     private async Task SearchAfterPauseAsync(string question, CancellationToken cancellationToken)
     {
         try
@@ -255,8 +289,10 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         SearchResult result;
         try
         {
-            result = await Task.Run(() => _search.SearchLocal(question, cancellationToken: cancellationToken), cancellationToken);
+            var path = _paths is null || !PathSearch.IsPath(question) ? null : await Task.Run(() => _paths.Find(question, cancellationToken), cancellationToken);
+            result = path ?? await Task.Run(() => _search.SearchLocal(question, cancellationToken: cancellationToken), cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
+            _isPath = path is not null;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -369,12 +405,13 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         Selected = chosen is not null && (ReferenceEquals(chosen, Best) || Hits.Contains(chosen)) ? chosen : null;
         _shownFor = question;
         Understood = Describe(result.Query);
-        Summary = result.TotalMatches == 0 ? ""
+        Summary = result.TotalMatches == 0 || _isPath ? ""
             : result.TotalMatches > result.Hits.Count ? $"{Danish.Files(result.TotalMatches)}, de {Danish.Number(result.Hits.Count)} bedste vises"
             : Danish.Files(result.TotalMatches);
         IsEmptyHanded = result.Hits.Count == 0;
         FitsBadly = result.NothingFits && best is null && !IsEmptyHanded;
         IsUnsure &= FitsBadly;
+        OnPropertyChanged(nameof(UnsureText));
         OnPropertyChanged(nameof(CanAskClaude));
         OnPropertyChanged(nameof(SpokenHelp));
         HitsChanged?.Invoke(this, EventArgs.Empty);
@@ -395,6 +432,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         FitsBadly = false;
         IsUnsure = false;
         ShowAiHint = false;
+        _isPath = false;
         _shownFor = "";
         OnPropertyChanged(nameof(CanAskClaude));
         OnPropertyChanged(nameof(SpokenHelp));
