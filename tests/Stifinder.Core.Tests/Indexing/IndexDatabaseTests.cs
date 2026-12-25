@@ -216,26 +216,31 @@ public sealed class IndexDatabaseTests : IDisposable
     {
         using var database = With("kontrakt");
         using var stop = new CancellationTokenSource();
+        using var reading = new CountdownEvent(4);
         var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
         {
-            var rounds = 0;
+            var first = true;
             while (!stop.IsCancellationRequested)
             {
                 Assert.Contains(1, database.Search(["kontrakt"], 5000).Keys);
                 Assert.Equal("kontrakt", database.GetText(1));
-                rounds++;
+                if (first)
+                {
+                    first = false;
+                    reading.Signal();
+                }
             }
-
-            return rounds;
         }, TestContext.Current.CancellationToken)).ToList();
 
+        // Nothing is written before all four are reading, or a busy computer writes it all first and the test shows nothing.
+        Assert.True(reading.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
         for (var i = 2; i < 300; i++)
         {
             Save(database, i, "kontrakt nummer " + i);
         }
 
         await stop.CancelAsync();
-        Assert.All(await Task.WhenAll(readers), rounds => Assert.True(rounds > 0));
+        await Task.WhenAll(readers);
     }
 
     [Theory]

@@ -30,6 +30,7 @@ public sealed class ShellTests
         var received = new TaskCompletionSource<IReadOnlyList<string>>();
 
         // The mutex belongs to the thread that took it, so all of it happens on one thread of its own.
+        var listening = false;
         using var ready = new ManualResetEventSlim();
         using var done = new ManualResetEventSlim();
         var first = new Thread(() =>
@@ -37,6 +38,7 @@ public sealed class ShellTests
             using var instance = SingleInstance.TryBecomeFirst(name)!;
             instance.Received += (_, arguments) => received.TrySetResult(arguments);
             instance.Listen();
+            listening = Directory.GetFiles(@"\\.\pipe\").Any(pipe => pipe.EndsWith(SingleInstance.PipeName(name), StringComparison.Ordinal)); // only looks: File.Exists would connect
             ready.Set();
             done.Wait();
         });
@@ -44,6 +46,7 @@ public sealed class ShellTests
         ready.Wait(TestContext.Current.CancellationToken);
         try
         {
+            Assert.True(listening); // at once, so a busy computer cannot lose what a second start asks for
             Assert.Null(SingleInstance.TryBecomeFirst(name));
             Assert.True(SingleInstance.HandOver(name, ["--vis", @"C:\Æbler og pærer\ø.txt"]));
             Assert.Equal(["--vis", @"C:\Æbler og pærer\ø.txt"], await received.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
