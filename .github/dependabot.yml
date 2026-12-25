@@ -1,0 +1,52 @@
+# Dependabot: én samlet pull request om ugen pr. slags, så opdateringer kan læses på fem minutter.
+# Store versionsspring kommer hver for sig, for de kræver, at nogen læser, hvad der er ændret.
+# cooldown venter nogle dage med nye udgivelser. En pakke, der er blevet overtaget af en anden, bliver som regel opdaget og
+# trukket tilbage inden for den tid. Sikkerhedsopdateringer venter ikke.
+
+version: 2
+
+updates:
+  # Directory.Packages.props, låsefilerne og værktøjerne i tools/.config/dotnet-tools.json
+  - package-ecosystem: nuget
+    directories:
+      - /
+      - /tools
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Copenhagen
+    open-pull-requests-limit: 5
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+    commit-message:
+      prefix: 'NuGet'
+    groups:
+      nuget-smaa:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
+    ignore:
+      # Følger .NET 10 (LTS). Næste hovedversion er et bevidst skift sammen med global.json, ikke en ugentlig opdatering.
+      - dependency-name: 'Microsoft.Data.Sqlite*'
+        update-types: ['version-update:semver-major']
+      - dependency-name: 'System.Security.Cryptography.ProtectedData'
+        update-types: ['version-update:semver-major']
+
+  # SHA'erne i .github/workflows. Dependabot retter både SHA og versionen i kommentaren.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Copenhagen
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'Actions'
+    groups:
+      actions-smaa:
+        patterns: ['*']
+        update-types: ['minor', 'patch']
