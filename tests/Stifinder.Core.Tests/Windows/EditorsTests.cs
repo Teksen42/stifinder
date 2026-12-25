@@ -274,7 +274,7 @@ public sealed class EditorsTests : IDisposable
         Assert.Equal("IntelliJ er ikke installeret på denne computer, eller også ligger det et sted, Stifinder ikke kender.", error.Message);
 
         error = Assert.Throws<InvalidOperationException>(() => Create().Open("notepad", _temp.Path));
-        Assert.Equal("Stifinder kender ikke editoren \"notepad\".", error.Message);
+        Assert.Equal("Stifinder kender ikke programmet \"notepad\".", error.Message);
     }
 
     [Fact]

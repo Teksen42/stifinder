@@ -21,7 +21,7 @@ internal static class FileErrors
     public static IOException Explain(Exception error, string path)
     {
         var code = CodeOf(error.HResult);
-        return Make(Text(code, path) ?? $"{Name(path)}: {error.Message}", code, error.HResult, error, path);
+        return Make(Text(code, path) ?? $"Windows meldte en fejl ved {Name(path)}. Se, om alt ligger, som det skal, og prøv igen.", code, error.HResult, error, path);
     }
 
     /// <summary>The explanation of a code from Windows, or null when it is one we have no words for.</summary>

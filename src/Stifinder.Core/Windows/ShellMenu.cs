@@ -155,7 +155,7 @@ public sealed partial class ShellMenu : IShellMenu
             if (place != Files)
             {
                 var show = place == Folders ? $"{StartArgumentsParser.Show} {item}" : item;
-                yield return Make(ShowVerb, "Vis i Stifinder", application, show, true);
+                yield return Make(ShowVerb, "Vis i programmet Stifinder", application, show, true);
             }
 
             if (place is Folders or Background)

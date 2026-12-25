@@ -42,7 +42,7 @@ internal sealed partial class FolderItemViewModel(FolderItem item, bool isCut) :
 
     public string SizeText => Item.IsFolder ? "" : Danish.Size(Item.Size);
 
-    public string SpokenName => Item.IsFolder ? $"{Name}, mappe" : $"{Name}, {TypeText}, {SizeText}, ændret {DateText}";
+    public string SpokenName => (Item.IsFolder ? $"{Name}, mappe" : $"{Name}, {TypeText}, {SizeText}, ændret {DateText}") + (IsCloudOnly ? ", ligger kun i skyen" : "");
 
     public void Update(FolderItem newer)
     {

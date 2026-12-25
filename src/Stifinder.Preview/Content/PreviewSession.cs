@@ -91,7 +91,7 @@ internal sealed class PreviewSession(
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                content = new IconContent("Filen kan ikke vises her.");
+                content = new IconContent("Filen kan ikke vises her. Åbn den for at se den.");
             }
 
             token.ThrowIfCancellationRequested();

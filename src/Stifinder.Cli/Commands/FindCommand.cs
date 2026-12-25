@@ -56,7 +56,7 @@ internal static class FindCommand
         }
         else if (useAi && !answer.UsedAi)
         {
-            context.Io.Error.WriteLine("Claude blev ikke brugt. Enten er AI slået fra i indstillingerne, eller også mangler der en nøgle.");
+            context.Io.Error.WriteLine("Claude blev ikke brugt. Enten er Claude slået fra i indstillingerne, eller også mangler der en nøgle.");
         }
 
         if (context.Json)

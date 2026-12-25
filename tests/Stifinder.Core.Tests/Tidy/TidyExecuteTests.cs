@@ -411,7 +411,7 @@ public sealed class TidyExecuteTests : IDisposable
 
         Assert.Equal((0, 0, 2), (outcome.Moved, outcome.Recycled, outcome.Failures.Count));
         Assert.All(outcome.Failures, failure => Assert.DoesNotContain("blevet liggende", failure.Message, StringComparison.Ordinal));
-        Assert.Contains("Papirkurven", outcome.Failures[0].Message, StringComparison.Ordinal);
+        Assert.Contains("papirkurven", outcome.Failures[0].Message, StringComparison.Ordinal);
         Assert.Contains("Dokumenter", outcome.Failures[1].Message, StringComparison.Ordinal);
 
         // The undo does not forget them either.

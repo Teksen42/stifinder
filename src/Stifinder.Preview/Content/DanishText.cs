@@ -90,7 +90,7 @@ internal static class DanishText
         return value.ToString(value < 100 ? "#,0.#" : "N0", Danish) + " " + units[unit];
     }
 
-    /// <summary>Short when it is recent: "i dag kl. 09:05". The year is only there when it is another one.</summary>
+    /// <summary>Short when it is recent: "i dag kl. 09.05". The year is only there when it is another one.</summary>
     public static string Time(DateTime time, DateTime now)
     {
         // Windows gives the year 1601 when it does not know.
@@ -99,7 +99,7 @@ internal static class DanishText
             return "ukendt";
         }
 
-        var clock = " kl. " + time.ToString("HH\\:mm", Danish);
+        var clock = " kl. " + time.ToString("HH\\.mm", Danish);
         return (now.Date - time.Date).Days switch
         {
             0 => "i dag" + clock,
