@@ -26,6 +26,12 @@ internal sealed partial class App : Application, IAppShell, IDisposable
     private int _errorsInARow;
     private string _demoHotkey = new AppSettings().Hotkey;
 
+    /// <summary>
+    /// WPF keeps Alt+Left and Alt+Right in every list for the width of table columns, also in a list without columns. Here they
+    /// are back and forward. The switch is read once, when the first list is made.
+    /// </summary>
+    static App() => AppContext.SetSwitch("System.Windows.Controls.OptOutOfGridColumnResizeUsingKeyboard", true);
+
     public App(StartArguments arguments, SingleInstance instance)
     {
         _arguments = arguments;

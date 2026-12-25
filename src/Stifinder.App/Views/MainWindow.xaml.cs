@@ -53,6 +53,7 @@ internal sealed partial class MainWindow : Window
         main.PropertyChanged += OnMainChanged;
         main.Preview.PropertyChanged += OnPreviewChanged;
         ThemeManager.Changed += OnThemeChanged;
+        CaretRest.Watch(this);
         Loaded += (_, _) => Search.FocusText(selectAll: false);
     }
 

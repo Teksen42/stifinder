@@ -19,7 +19,8 @@ namespace Stifinder.App.Debugging;
 /// <c>--udenfor 60 --rigtig C:\mappe</c> uses the real index, search, tidy-up and file work on the folders in C:\mappe, which
 /// also take the place of the user's own folders. Nothing is recycled, opened, registered in Windows or sent over the network.
 /// </para>
-/// <para>The script asks for more in bed-om.txt in the data folder: "billede|path", "serie|path|20", "tema|Light" or "flyt|file|folder".</para>
+/// <para>The script asks for more in bed-om.txt in the data folder: "billede|path", "serie|path|20", "tema|Light", "flyt|file|folder", or
+/// "stille|20", which leaves the file alone for so many seconds, so it is not measured with the rest.</para>
 /// </summary>
 internal sealed class Outside(int seconds, string? folders, ThemeKind? theme)
 {
@@ -121,10 +122,20 @@ internal sealed class Outside(int seconds, string? folders, ThemeKind? theme)
                 case ["tema", var kind]:
                     ThemeManager.Force(Enum.Parse<ThemeKind>(kind));
                     break;
+                case ["stille", var pause]:
+                    looking.Stop();
+                    _ = LookAgainAsync(TimeSpan.FromSeconds(int.Parse(pause, System.Globalization.CultureInfo.InvariantCulture)));
+                    break;
                 case ["flyt", var file, var folder]:
                     _ = app.MainModel!.Actions.PutAsync([file], folder, move: true); // what a paste does, without the user's clipboard
                     break;
             }
+        }
+
+        async Task LookAgainAsync(TimeSpan pause)
+        {
+            await Task.Delay(pause);
+            looking.Start();
         }
 
         // Shows the animations: one picture after the other as fast as they can be taken.
