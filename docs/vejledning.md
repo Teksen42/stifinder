@@ -14,6 +14,9 @@ Du skal have Windows 11 og .NET 10 SDK, for programmet bliver bygget på din ege
    internettet.
 4. Vælg, om du vil have en genvej på skrivebordet.
 
+Første gang skal du være på nettet, og det tager et minut eller to. De dele, programmet bygges af, fylder knap 1 GB på
+disken.
+
 Programmet bliver kun installeret for dig, og det kræver ikke administrator. Vil du se, hvad der vil ske, før det sker,
 så højreklik i projektets mappe, vælg **Åbn i Terminal**, og skriv:
 
