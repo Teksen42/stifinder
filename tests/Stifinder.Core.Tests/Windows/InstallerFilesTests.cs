@@ -232,7 +232,9 @@ public sealed class InstallerFilesTests : IClassFixture<InstallerFunctions>, IDi
 
         using (new FileStream(Path.Combine(_target, inUse), FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            Assert.Equal(1, (await Switch()).Code);
+            var (code, output) = await Switch();
+            Assert.Equal(1, code);
+            Assert.Contains("stadig den gamle version, der ligger der. " + Path.GetFileName(inUse), output, StringComparison.Ordinal);
         }
 
         AssertVersion(Version1, ("mit speciale.docx", "to års arbejde"));

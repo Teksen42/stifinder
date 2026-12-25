@@ -43,7 +43,8 @@ function Invoke-Igen([scriptblock]$Handling) {
 # The three functions that change something in a folder. The tests cut the power in the middle of them.
 function Move-Fil([string]$Fra, [string]$Til) {
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Til))
-    Invoke-Igen { [IO.File]::Move($Fra, $Til) }    # Never overwrites.
+    try { Invoke-Igen { [IO.File]::Move($Fra, $Til) } }    # Never overwrites.
+    catch { throw "$([IO.Path]::GetFileName($Fra)): $($_.Exception.GetBaseException().Message)" }
 }
 
 function Remove-Fil([string]$Sti) {
