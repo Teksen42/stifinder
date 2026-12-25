@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 
@@ -16,14 +17,16 @@ internal static class PdfText
     };
 
     /// <returns>True when the pages look scanned.</returns>
-    public static bool Read(Stream stream, int maxPages, TextBuffer into, CancellationToken cancellationToken)
+    public static bool Read(Stream stream, ReadLimits limits, TextBuffer into, CancellationToken cancellationToken)
     {
+        var clock = Stopwatch.StartNew();
         using var document = PdfDocument.Open(stream, new ParsingOptions { UseLenientParsing = true, SkipMissingFonts = true, ClipPaths = false });
-        var pages = Math.Min(document.NumberOfPages, maxPages);
+        var pages = Math.Min(document.NumberOfPages, limits.MaxPdfPages);
         var letters = 0;
         var failed = 0;
         Exception? last = null;
-        for (var number = 1; number <= pages && !into.IsFull; number++)
+        var read = 0;
+        for (var number = 1; number <= pages && !into.IsFull && clock.Elapsed < limits.EnoughTime; number++, read++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -41,11 +44,11 @@ internal static class PdfText
             }
         }
 
-        if (failed > 0 && failed == pages)
+        if (failed > 0 && failed == read)
         {
             throw new InvalidDataException("No page could be read.", last);
         }
 
-        return !into.IsFull && letters < LettersOnAPage * (long)pages;
+        return !into.IsFull && letters < LettersOnAPage * (long)read;
     }
 }

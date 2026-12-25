@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Windows.Data.Pdf;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
@@ -87,7 +88,8 @@ internal static class PictureText
         var document = await PdfDocument.LoadFromStreamAsync(source).AsTask(cancellationToken).ConfigureAwait(false);
         var text = new TextBuffer(limits.MaxCharacters, cancellationToken);
         var pages = Math.Min(document.PageCount, (uint)limits.MaxScannedPages);
-        for (uint number = 0; number < pages && !text.IsFull; number++)
+        var clock = Stopwatch.StartNew();
+        for (uint number = 0; number < pages && !text.IsFull && clock.Elapsed < limits.EnoughTime * 3; number++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             using var page = document.GetPage(number);

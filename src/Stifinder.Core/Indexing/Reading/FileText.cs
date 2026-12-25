@@ -37,6 +37,9 @@ internal sealed record ReadLimits
     /// <summary>Text recognition takes about a second a page.</summary>
     public int MaxScannedPages { get; init; } = 15;
 
+    /// <summary>After this a long document is stored with the pages read so far. Shorter than the time after which a file is given up on.</summary>
+    public TimeSpan EnoughTime { get; init; } = TimeSpan.FromSeconds(20);
+
     public long MaxUnpackedBytes { get; init; } = 150L * 1024 * 1024;
 }
 
@@ -147,7 +150,7 @@ internal static partial class FileText
         switch (reader)
         {
             case FileReader.Pdf:
-                return PdfText.Read(content, limits.MaxPdfPages, into, cancellationToken);
+                return PdfText.Read(content, limits, into, cancellationToken);
             case FileReader.Word or FileReader.Slides or FileReader.Spreadsheet or FileReader.OpenDocument or FileReader.Epub:
                 using (var file = new Unpacker(content, limits.MaxUnpackedBytes, cancellationToken))
                 {

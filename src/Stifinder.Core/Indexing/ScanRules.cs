@@ -77,6 +77,28 @@ internal static class PathText
 
     public static bool IsUnder(string path, string folder) => path.Length > folder.Length && IsAtOrUnder(path, folder);
 
+    /// <summary>Walks up from the path, so it is quick however many folders there are.</summary>
+    public static bool IsBelowAny(string path, HashSet<string> folders)
+    {
+        if (folders.Count == 0)
+        {
+            return false;
+        }
+
+        var lookup = folders.GetAlternateLookup<ReadOnlySpan<char>>();
+        for (var parent = Path.GetDirectoryName(path.AsSpan()); parent.Length > 0; parent = Path.GetDirectoryName(parent))
+        {
+            if (lookup.Contains(parent))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static bool IsAtOrBelowAny(string path, HashSet<string> folders) => folders.Contains(path) || IsBelowAny(path, folders);
+
     /// <summary>Clean paths, without the folders that lie inside another one.</summary>
     public static IReadOnlyList<string> Roots(IEnumerable<string> folders)
     {
