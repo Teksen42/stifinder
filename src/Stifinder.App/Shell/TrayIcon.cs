@@ -38,6 +38,9 @@ internal sealed partial class TrayIcon : IDisposable
 
     public event EventHandler? ExitChosen;
 
+    /// <summary>False when Windows has no taskbar to put the icon on.</summary>
+    public bool IsShown { get; private set; }
+
     public void Dispose()
     {
         var data = Data();
@@ -51,7 +54,7 @@ internal sealed partial class TrayIcon : IDisposable
     private void Show()
     {
         var data = Data();
-        Shell_NotifyIconW(Add, ref data);
+        IsShown = Shell_NotifyIconW(Add, ref data);
         Shell_NotifyIconW(SetVersion, ref data);
     }
 
