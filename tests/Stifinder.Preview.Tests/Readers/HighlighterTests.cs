@@ -45,8 +45,8 @@ public sealed class HighlighterTests
 
     [Fact]
     public void Json_tells_names_from_values() =>
-        Assert.Equal(["Name:\"navn\"", "Text:\"Yasir\"", "Name:\"n\"", "Number:-1.5e3", "Name:\"ok\"", "Keyword:true"],
-            Pieces(Read("{\"navn\": \"Yasir\", \"n\" : -1.5e3, \"ok\": true}", "json")[0]));
+        Assert.Equal(["Name:\"navn\"", "Text:\"Torben\"", "Name:\"n\"", "Number:-1.5e3", "Name:\"ok\"", "Keyword:true"],
+            Pieces(Read("{\"navn\": \"Torben\", \"n\" : -1.5e3, \"ok\": true}", "json")[0]));
 
     [Fact]
     public void Markup_has_tags_attributes_and_values()

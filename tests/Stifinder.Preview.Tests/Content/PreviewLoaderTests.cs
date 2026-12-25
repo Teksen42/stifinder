@@ -54,7 +54,7 @@ public sealed class PreviewLoaderTests : IDisposable
         Assert.Equal(3, code.Lines.Count);
         Assert.Equal("3", Fact(code, "Linjer"));
 
-        Assert.False(Assert.IsType<TextContent>(await Load(_folder.Write("a.txt", "Kære Yasir"))).IsCode);
+        Assert.False(Assert.IsType<TextContent>(await Load(_folder.Write("a.txt", "Kære Torben"))).IsCode);
         Assert.IsType<TextContent>(await Load(_folder.Write("Dockerfile", "FROM scratch")));
 
         var binary = _folder.Combine("a.ukendt");
