@@ -48,10 +48,10 @@ internal static class DemoFiles
 
 
         1. Stilling
-        Medarbejderen ansættes som studentermedhjælper i serviceafdelingen.
+        Medarbejderen ansættes som studentermedhjælper på lageret.
 
         2. Arbejdstid
-        Arbejdstiden er 15 timer om ugen og aftales for en måned ad gangen. I eksamensperioder kan den sættes ned.
+        Arbejdstiden er 10 timer om ugen og aftales for en måned ad gangen. I eksamensperioder kan den sættes ned.
 
         3. Løn
         Lønnen udbetales bagud den sidste bankdag i måneden. Der optjenes feriepenge efter ferieloven.
@@ -60,7 +60,7 @@ internal static class DemoFiles
         I prøvetiden er varslet 14 dage. Derefter er det en måned til udgangen af en måned.
 
         5. Tavshedspligt
-        Medarbejderen har tavshedspligt om kunder og systemer, også efter ansættelsen.
+        Medarbejderen har tavshedspligt om kunder og priser, også efter ansættelsen.
         """;
 
     public static void Fill(DemoWorld world)
@@ -75,8 +75,8 @@ internal static class DemoFiles
             Præsentation projekteksamen.pptx|3.2|5230|Problemformulering, metode, krav, arkitektur, demo, konklusion
             """);
         Put(world, @"Downloads", """
-            Aftale_underskrevet_v2 (1).pdf|21|842|Ansættelseskontrakt mellem Novafikt A/S og medarbejderen. Tiltrædelse 1. februar 2027. Prøvetiden er tre måneder.
-            Aftale_underskrevet_v2.pdf|21.1|842|Ansættelseskontrakt mellem Novafikt A/S og medarbejderen. Tiltrædelse 1. februar 2027. Prøvetiden er tre måneder.
+            Aftale_underskrevet_v2 (1).pdf|21|842|Ansættelseskontrakt mellem Novafikt A/S og medarbejderen. Tiltrædelse 1. marts 2027. Prøvetiden er tre måneder.
+            Aftale_underskrevet_v2.pdf|21.1|842|Ansættelseskontrakt mellem Novafikt A/S og medarbejderen. Tiltrædelse 1. marts 2027. Prøvetiden er tre måneder.
             faktura_81723.pdf|2.4|96|Faktura for skærmarm og HDMI-kabel. I alt 548,00 kr. Betalt med kort.
             Kvittering kaffemaskine.pdf|34|120|Kvittering. To års reklamationsret. Gem kvitteringen.
             lønseddel november 2026.pdf|24|88|Lønseddel for november 2026. Timeløn, feriepenge og ATP. Udbetalt den 30. november.
