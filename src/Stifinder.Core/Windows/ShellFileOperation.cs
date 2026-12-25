@@ -133,7 +133,13 @@ internal sealed class ShellFileOperation : IFileOperationEngine
                 throw FileErrors.Explain(Marshal.GetExceptionForHR(error, new IntPtr(-1))!, request.Paths[0]);
             }
 
-            return new(aborted && !listener.Refused, [.. listener.Recycled.Select(name => names.GetValueOrDefault(name)).OfType<string>()]);
+            var reason = listener.Failure is { } failure
+                ? FileErrors.Known(failure.Result, names.GetValueOrDefault(failure.Name, failure.Name))
+                : FileErrors.Known(error, request.Paths[0]);
+            return new(
+                aborted && !listener.Refused,
+                [.. listener.Recycled.Select(name => names.GetValueOrDefault(name)).OfType<string>()],
+                request.Operation == FileOperation.Recycle ? reason : null);
         }
         finally
         {
@@ -180,6 +186,9 @@ internal sealed class ShellFileOperation : IFileOperationEngine
 
         public bool Refused { get; private set; }
 
+        /// <summary>The first item Windows could not delete, and its number for why.</summary>
+        public (string Name, int Result)? Failure { get; private set; }
+
         public int PreDeleteItem(uint flags, IShellItem item)
         {
             if ((flags & WillBeRecycled) != 0)
@@ -197,6 +206,10 @@ internal sealed class ShellFileOperation : IFileOperationEngine
             if (result >= 0 && inRecycleBin is not null)
             {
                 Recycled.Add(NameOf(item));
+            }
+            else if (result < 0)
+            {
+                Failure ??= (NameOf(item), result);
             }
 
             return Ok;
