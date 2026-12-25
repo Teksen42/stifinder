@@ -49,12 +49,13 @@ public sealed class NothingIsOverwrittenTests : TidyTest
     [Fact]
     public async Task A_name_with_no_room_for_a_number_is_not_lost()
     {
+        ThreeFiles();
         var longest = new string('l', 251) + ".txt";
         Box.Write(longest, "ny");
         Box.Write($"{Target}\\{longest}", "gammel");
         var before = AllContents();
 
-        await ExecuteAsync(Move(longest));
+        await ExecuteOrRefuseAsync(Move(longest));
 
         Assert.Equal(before, AllContents());
     }
@@ -62,11 +63,12 @@ public sealed class NothingIsOverwrittenTests : TidyTest
     [Fact]
     public async Task A_folder_with_the_files_name_is_not_replaced()
     {
+        ThreeFiles();
         Box.Write("bilag", "en fil uden endelse");
         Box.Write($"{Target}\\bilag\\inde i mappen.txt", "inde");
         var before = AllContents();
 
-        await ExecuteAsync(Move("bilag"));
+        await ExecuteOrRefuseAsync(Move("bilag"));
 
         Assert.Equal(before, AllContents());
     }
@@ -83,7 +85,7 @@ public sealed class NothingIsOverwrittenTests : TidyTest
             }
         };
 
-        await ExecuteAsync(Move("a.txt"));
+        await ExecuteOrRefuseAsync(Move("a.txt"));
 
         Assert.Contains("kom først", Directory.GetFiles(Box.In(Target)).Select(File.ReadAllText));
     }
@@ -103,7 +105,7 @@ public sealed class NothingIsOverwrittenTests : TidyTest
             }
         };
 
-        await ExecuteAsync(Move("a.txt"));
+        await ExecuteOrRefuseAsync(Move("a.txt"));
 
         Assert.Equal(before.Count + 1, AllContents().Count);
     }
@@ -114,7 +116,7 @@ public sealed class NothingIsOverwrittenTests : TidyTest
         var outcome = await ExecuteAsync(ThreeFiles());
         Box.Write("a.txt", "en ny fil med samme navn");
 
-        await Service().UndoAsync(outcome.JournalId, Token);
+        await UndoAsync(outcome);
 
         Assert.Equal("en ny fil med samme navn", File.ReadAllText(Box.In("a.txt")));
     }
@@ -126,7 +128,7 @@ public sealed class NothingIsOverwrittenTests : TidyTest
         Box.Write("a.txt", "en ny fil med samme navn");
         var before = AllContents();
 
-        await Service().UndoAsync(outcome.JournalId, Token);
+        await UndoAsync(outcome);
 
         Assert.Equal(before, AllContents());
     }
@@ -134,7 +136,7 @@ public sealed class NothingIsOverwrittenTests : TidyTest
     [Fact]
     public async Task A_target_that_is_really_a_file_is_not_replaced()
     {
-        Box.Write("a.txt", "a");
+        ThreeFiles();
         Box.Write(Target, "en fil med mappens navn");
         var before = AllContents();
 
@@ -162,7 +164,7 @@ public sealed class NothingIsOverwrittenTests : TidyTest
         Box.Write(name, "langt navn");
 
         var outcome = await ExecuteAsync(new TidyItem(Box.In(name), TidyAction.Move, new string('m', 60), "", true));
-        await Service().UndoAsync(outcome.JournalId, Token);
+        await UndoAsync(outcome);
 
         Assert.Equal((1, "langt navn"), (outcome.Moved, File.ReadAllText(LongPath.Of(Box.In(name)))));
     }

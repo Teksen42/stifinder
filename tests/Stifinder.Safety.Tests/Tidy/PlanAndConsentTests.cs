@@ -45,6 +45,7 @@ public sealed class PlanAndConsentTests : TidyTest
         var own = Directory.GetFiles(Box.Root).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var plan = await Service().PlanAsync(Box.Root, useAi: false, Token);
+        Assert.Null(plan.Refusal);
 
         Assert.All(plan.Items, item => Assert.Contains(item.SourcePath, own));
     }
@@ -55,6 +56,7 @@ public sealed class PlanAndConsentTests : TidyTest
         RandomTree.Fill(Box.Root, 24, FilesInRoot);
 
         var plan = await Service().PlanAsync(Box.Root, useAi: false, Token);
+        Assert.Null(plan.Refusal);
 
         Assert.Equal(plan.Items.Count, plan.Items.Select(item => item.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).Count());
     }
@@ -66,7 +68,7 @@ public sealed class PlanAndConsentTests : TidyTest
 
         await ExecuteAsync(items[1]);
 
-        Assert.Equal(["a.txt", "c.txt"], Directory.GetFiles(Box.Root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal(["a.txt", Ordinary, "c.txt"], Directory.GetFiles(Box.Root).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -74,7 +76,7 @@ public sealed class PlanAndConsentTests : TidyTest
     {
         ThreeFiles();
 
-        await ExecuteAsync();
+        await Service().ExecuteAsync(Box.Root, [], cancellationToken: Token);
 
         Assert.Equal(0, Files.Calls);
     }
@@ -84,15 +86,15 @@ public sealed class PlanAndConsentTests : TidyTest
     {
         foreach (var content in new[] { "en", "to", "tre", "fire" })
         {
-            Box.Write($"{content}.pdf", content);
-            Box.Write($"{content} (1).pdf", content);
-            Box.Write($"{content} - Kopi.pdf", content);
+            Box.WriteOld($"{content}.pdf", content);
+            Box.WriteOld($"{content} (1).pdf", content);
+            Box.WriteOld($"{content} - Kopi.pdf", content);
         }
 
         var before = Tree.Contents(Box.Root).Distinct(StringComparer.Ordinal);
         var plan = await Service().PlanAsync(Box.Root, useAi: false, Token);
-
-        await ExecuteAsync(plan.Items);
+        var outcome = await Service().ExecuteAsync(Box.Root, plan.Items, cancellationToken: Token);
+        Assert.True(outcome.Moved + outcome.Recycled > 0);
 
         Assert.Equal(before, Tree.Contents(Box.Root).Distinct(StringComparer.Ordinal));
     }
@@ -102,11 +104,12 @@ public sealed class PlanAndConsentTests : TidyTest
     {
         // Same size, same beginning and same end. Only one letter in the middle is different.
         var content = new string('x', 400_000).ToCharArray();
-        Box.Write("aftale.pdf", new string(content));
+        Box.WriteOld("aftale.pdf", new string(content));
         content[200_000] = 'y';
-        Box.Write("aftale (1).pdf", new string(content));
+        Box.WriteOld("aftale (1).pdf", new string(content));
 
         var plan = await Service().PlanAsync(Box.Root, useAi: false, Token);
+        Assert.Null(plan.Refusal);
 
         Assert.DoesNotContain(plan.Items, item => item.Action == TidyAction.Recycle);
     }
@@ -118,8 +121,9 @@ public sealed class PlanAndConsentTests : TidyTest
         var before = AllContents();
         var items = RandomItems(5);
 
-        await Task.WhenAll(Task.Run(() => ExecuteAsync(items), Token), Task.Run(() => ExecuteAsync(items), Token));
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() => Service().ExecuteAsync(Box.Root, items, cancellationToken: Token), Token)));
 
+        Assert.True(outcomes.Sum(outcome => outcome.Moved) > 0);
         Assert.Equal(before, AllContents());
     }
 
@@ -133,8 +137,8 @@ public sealed class PlanAndConsentTests : TidyTest
         var first = await ExecuteAsync([.. RandomItems(seed).Take(20)]);
         var second = await ExecuteAsync(RandomItems(seed + 100));
 
-        await Service().UndoAsync(first.JournalId, Token);
-        await Service().UndoAsync(second.JournalId, Token);
+        await UndoAsync(first);
+        await UndoAsync(second);
 
         Assert.Equal(before, AllContents());
     }

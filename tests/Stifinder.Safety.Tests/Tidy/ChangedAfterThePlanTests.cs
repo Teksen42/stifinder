@@ -100,7 +100,7 @@ public sealed class ChangedAfterThePlanTests : TidyTest
         var outcome = await ExecuteAsync(ThreeFiles());
         Box.Write($"{Target}\\a.txt", "skrevet efter oprydningen");
 
-        await Service().UndoAsync(outcome.JournalId, Token);
+        await UndoAsync(outcome);
 
         Assert.Equal("skrevet efter oprydningen", File.ReadAllText(Box.In("a.txt")));
     }
@@ -111,7 +111,7 @@ public sealed class ChangedAfterThePlanTests : TidyTest
         var outcome = await ExecuteAsync(ThreeFiles());
         Box.Write($"{Target}\\ny.txt", "lagt her bagefter");
 
-        await Service().UndoAsync(outcome.JournalId, Token);
+        await UndoAsync(outcome);
 
         Assert.Equal("lagt her bagefter", File.ReadAllText(Box.In($"{Target}\\ny.txt")));
     }
@@ -122,7 +122,7 @@ public sealed class ChangedAfterThePlanTests : TidyTest
         var outcome = await ExecuteAsync(ThreeFiles());
         File.Delete(Box.In($"{Target}\\b.txt"));
 
-        var undone = await Service().UndoAsync(outcome.JournalId, Token);
+        var undone = await UndoAsync(outcome);
 
         Assert.Equal((2, 1), (undone.Restored, undone.Failures.Count));
     }
@@ -131,7 +131,7 @@ public sealed class ChangedAfterThePlanTests : TidyTest
     public async Task Undo_twice_does_nothing_the_second_time()
     {
         var outcome = await ExecuteAsync(ThreeFiles());
-        await Service().UndoAsync(outcome.JournalId, Token);
+        await UndoAsync(outcome);
         var after = Everything();
 
         try
@@ -169,7 +169,7 @@ public sealed class ChangedAfterThePlanTests : TidyTest
         var outcome = await ExecuteAsync(ThreeFiles());
         using (new FileStream(Box.In($"{Target}\\b.txt"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            await Service().UndoAsync(outcome.JournalId, Token);
+            await UndoAsync(outcome);
         }
 
         try
@@ -187,17 +187,18 @@ public sealed class ChangedAfterThePlanTests : TidyTest
     [Fact]
     public async Task A_copy_that_was_edited_after_the_plan_is_not_put_in_the_bin()
     {
-        Box.Write("aftale.pdf", "ens indhold");
-        Box.Write("aftale (1).pdf", "ens indhold");
-        var plan = await Service().PlanAsync(Box.Root, useAi: false, Token);
+        Box.WriteOld("aftale.pdf", "ens indhold");
+        Box.WriteOld("aftale (1).pdf", "ens indhold");
+        var service = Service();
+        var plan = await service.PlanAsync(Box.Root, useAi: false, Token);
         var bin = plan.Items.Where(item => item.Action == TidyAction.Recycle).ToList();
         Assert.SkipWhen(bin.Count == 0, "The plan does not suggest the bin for copies.");
         File.WriteAllText(bin[0].SourcePath, "rettet efter planen, så nu er den ikke en kopi");
 
-        await ExecuteAsync(bin);
+        await service.ExecuteAsync(Box.Root, bin, cancellationToken: Token);
 
-        // TidyItem has no size or time, so this takes a new comparison when the tidy-up is carried out. It ends in
-        // the Recycle Bin and not in nothing, which is why it is information and not a broken promise.
+        // TidyItem has no size or time, so the service has to remember what it suggested. The file ends in the
+        // Recycle Bin and not in nothing, which is why this is information and not a broken promise.
         Assert.SkipUnless(File.Exists(bin[0].SourcePath), "A file that is no longer a copy goes to the bin anyway.");
     }
 

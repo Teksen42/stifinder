@@ -27,12 +27,6 @@ public sealed class RecordingAssistant : IAssistant
 
     public IReadOnlyCollection<string> Calls => _calls;
 
-    /// <summary>Every suggestion of a folder for a file.</summary>
-    public static RecordingAssistant ThatMovesEverythingTo(string folder) => new()
-    {
-        Tidy = (_, files) => new TidySuggestion([.. files.Select(file => new TidySuggestedMove(file.Name, folder, "Claude siger det"))], "Alt flyttes"),
-    };
-
     public Task<Interpretation> InterpretAsync(string question, DateOnly today, CancellationToken cancellationToken = default)
     {
         Saw(nameof(InterpretAsync), question);

@@ -95,7 +95,7 @@ public static class Child
             files.After = Crash;
         }
 
-        var tidy = Subject.Current.Tidy(new AppPaths(data), files, new RecordingAssistant { IsReady = false }, () => new AppSettings());
+        var tidy = Subject.Current.Tidy(new AppPaths(data), files, new RecordingAssistant { IsReady = false }, Path.GetDirectoryName(root)!);
         if (undo)
         {
             await tidy.UndoAsync(tidy.History()[0].JournalId);

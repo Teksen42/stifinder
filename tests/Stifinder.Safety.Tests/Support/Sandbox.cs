@@ -14,7 +14,8 @@ public sealed class Sandbox : IDisposable
     {
         Path = Directory.CreateDirectory(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "stifinder-sikkerhed-" + Guid.NewGuid().ToString("N")[..12])).FullName;
         // Some folders down, so a target such as "..\..\Windows" is still inside the sandbox when it gets through.
-        Root = Directory.CreateDirectory(System.IO.Path.Combine(Path, "hjem", "bruger", "Rodet mappe")).FullName;
+        UserProfile = System.IO.Path.Combine(Path, "hjem", "bruger");
+        Root = Directory.CreateDirectory(System.IO.Path.Combine(UserProfile, "Rodet mappe")).FullName;
         Bin = Directory.CreateDirectory(System.IO.Path.Combine(Path, "papirkurv")).FullName;
         Neighbour = Directory.CreateDirectory(System.IO.Path.Combine(Path, "nabo")).FullName;
         File.WriteAllText(System.IO.Path.Combine(Neighbour, "naboens fil.txt"), "naboens fil");
@@ -22,6 +23,9 @@ public sealed class Sandbox : IDisposable
     }
 
     public string Path { get; }
+
+    /// <summary>Plays C:\Users\name.</summary>
+    public string UserProfile { get; }
 
     /// <summary>The folder that is indexed or tidied.</summary>
     public string Root { get; }
@@ -39,6 +43,14 @@ public sealed class Sandbox : IDisposable
         var path = System.IO.Path.Combine(Root, relativePath);
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
         File.WriteAllText(LongPath.Of(path), content);
+        return path;
+    }
+
+    /// <summary>A file from some weeks ago. The plan leaves out what was changed today, because it may still be in use.</summary>
+    public string WriteOld(string relativePath, string content)
+    {
+        var path = Write(relativePath, content);
+        File.SetLastWriteTimeUtc(LongPath.Of(path), DateTime.UtcNow.AddDays(-20));
         return path;
     }
 

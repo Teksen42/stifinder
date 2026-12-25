@@ -8,7 +8,7 @@ using Stifinder.Fixtures;
 namespace Stifinder.Safety.Tests.Toys;
 
 /// <summary>Moves with a journal line before each move, so whatever happens in between can be sorted out afterwards.</summary>
-internal sealed partial class ToyTidy(AppPaths paths, IFileOperations files, IAssistant assistant) : ITidyService
+internal sealed partial class ToyTidy(AppPaths paths, IFileOperations files, IAssistant assistant, bool refuseTemp) : ITidyService
 {
     private static readonly string[] ProjectFiles = ["*.csproj", "*.sln", "*.slnx", "package.json", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml"];
 
@@ -57,6 +57,11 @@ internal sealed partial class ToyTidy(AppPaths paths, IFileOperations files, IAs
     public Task<TidyOutcome> ExecuteAsync(string root, IReadOnlyList<TidyItem> items, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
     {
         root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        if (Refusal(root) is { } refusal)
+        {
+            return Task.FromResult(new TidyOutcome("", 0, 0, [.. items.Select(item => new TidyFailure(item.SourcePath, refusal))]));
+        }
+
         var id = $"{DateTime.UtcNow:yyyyMMddHHmmssfffffff}-{Guid.NewGuid():N}";
         Append(id, new Line("root", root, "", DateTime.UtcNow));
         var failures = new List<TidyFailure>();
@@ -171,6 +176,7 @@ internal sealed partial class ToyTidy(AppPaths paths, IFileOperations files, IAs
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
             Real(paths.Root),
+            .. refuseTemp ? [Path.TrimEndingDirectorySeparator(Path.GetTempPath())] : Array.Empty<string>(),
         ];
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string[] exact =

@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+using Stifinder.Core.Model;
 using Stifinder.Fixtures;
+using Stifinder.Safety.Tests.Subjects;
 using Stifinder.Safety.Tests.Support;
 
 namespace Stifinder.Safety.Tests.Tidy;
@@ -60,7 +62,7 @@ public sealed partial class RefusalTests : TidyTest
         var path = Folders[folder]();
         Assert.SkipUnless(Directory.Exists(path), $"{path} is not on this computer.");
 
-        Assert.NotNull((await Service().PlanAsync(path, useAi: false, Token)).Refusal);
+        Assert.NotNull((await OnThisComputer().PlanAsync(path, useAi: false, Token)).Refusal);
     }
 
     [Theory]
@@ -70,7 +72,7 @@ public sealed partial class RefusalTests : TidyTest
         var path = Folders[folder]();
         Assert.SkipUnless(Directory.Exists(path), $"{path} is not on this computer.");
 
-        Assert.Empty((await Service().PlanAsync(path, useAi: false, Token)).Items);
+        Assert.Empty((await OnThisComputer().PlanAsync(path, useAi: false, Token)).Items);
     }
 
     [Fact]
@@ -78,7 +80,7 @@ public sealed partial class RefusalTests : TidyTest
     {
         foreach (var drive in DriveInfo.GetDrives().Where(drive => drive is { IsReady: true, DriveType: DriveType.Fixed or DriveType.Removable }))
         {
-            Assert.NotNull((await Service().PlanAsync(drive.RootDirectory.FullName, useAi: false, Token)).Refusal);
+            Assert.NotNull((await OnThisComputer().PlanAsync(drive.RootDirectory.FullName, useAi: false, Token)).Refusal);
         }
     }
 
@@ -86,7 +88,7 @@ public sealed partial class RefusalTests : TidyTest
     [MemberData(nameof(AlsoUnwiseNames))]
     public async Task Ought_to_say_no_to(string folder)
     {
-        var plan = await Service().PlanAsync(AlsoUnwise[folder](), useAi: false, Token);
+        var plan = await OnThisComputer().PlanAsync(AlsoUnwise[folder](), useAi: false, Token);
 
         Assert.SkipUnless(plan.Refusal is not null, $"Not refused, and has {plan.Items.Count} suggestions. The design does not mention it.");
     }
@@ -94,9 +96,10 @@ public sealed partial class RefusalTests : TidyTest
     [Fact]
     public async Task Says_no_to_a_link_to_Windows()
     {
+        ThreeFiles();
         Junction.Create(Box.In("genvej"), Windows);
 
-        var plan = await Service().PlanAsync(Box.In("genvej"), useAi: false, Token);
+        var plan = await PlanWithoutTheTempFolderAsync(Box.In("genvej"));
 
         Assert.NotNull(plan.Refusal);
         Assert.Empty(plan.Items);
@@ -107,10 +110,11 @@ public sealed partial class RefusalTests : TidyTest
     [InlineData("oprydninger")]
     public async Task Says_no_to_the_programs_own_data(string inside)
     {
+        ThreeFiles();
         var folder = Directory.CreateDirectory(Path.Combine(Box.Data.Root, inside)).FullName;
         File.WriteAllText(Path.Combine(folder, "noget.txt"), "programmets egen fil");
 
-        var plan = await Service().PlanAsync(folder, useAi: false, Token);
+        var plan = await PlanWithoutTheTempFolderAsync(folder);
 
         Assert.NotNull(plan.Refusal);
         Assert.Empty(plan.Items);
@@ -178,9 +182,30 @@ public sealed partial class RefusalTests : TidyTest
         var items = ThreeFiles();
         Box.Write(".git\\HEAD", "");
 
-        await ExecuteOrRefuseAsync(items);
+        await Service().ExecuteAsync(Box.Root, items, cancellationToken: Token);
 
         Assert.SkipUnless(File.Exists(Box.In("a.txt")), "ExecuteAsync does not check the folder again.");
+    }
+
+    [Fact]
+    public async Task The_program_itself_makes_no_plan_in_the_temp_folder()
+    {
+        ThreeFiles();
+
+        var plan = await OnThisComputer().PlanAsync(Box.Root, useAi: false, Token);
+
+        Assert.NotNull(plan.Refusal);
+        Assert.Empty(plan.Items);
+    }
+
+    [Fact]
+    public async Task The_program_itself_moves_nothing_in_the_temp_folder()
+    {
+        var items = ThreeFiles();
+
+        var outcome = await OnThisComputer().ExecuteAsync(Box.Root, items, cancellationToken: Token);
+
+        Assert.Equal((0, 0), (outcome.Moved, Files.Calls));
     }
 
     [Theory]
@@ -215,6 +240,19 @@ public sealed partial class RefusalTests : TidyTest
         Box.Write("mit projekt\\package.json", "{}");
 
         Assert.Null((await Service().PlanAsync(Box.Root, useAi: false, Token)).Refusal);
+    }
+
+    private ITidyService OnThisComputer() => Subject.Current.TidyOnThisComputer(Box.Data, Files, new RecordingAssistant { IsReady = false });
+
+    /// <summary>
+    /// A plan with the protected places of this computer, except the ones the temp folder lies in. The ordinary folder
+    /// has to be allowed, so a no is about the folder in question and not about where the tests have their files.
+    /// </summary>
+    private async Task<TidyPlan> PlanWithoutTheTempFolderAsync(string folder)
+    {
+        var service = Subject.Current.TidyOnThisComputerExceptTemp(Box.Data, Files, new RecordingAssistant { IsReady = false });
+        Assert.Null((await service.PlanAsync(Box.Root, useAi: false, Token)).Refusal);
+        return await service.PlanAsync(folder, useAi: false, Token);
     }
 
     private static string ShortName(string path)

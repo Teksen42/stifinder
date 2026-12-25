@@ -7,8 +7,8 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>$(NoWarn);CA1707;CA1861;CA1859;CA2007</NoWarn>
     <!--
-      Stand-ins for the parts other people are writing (Standins.cs). Set to false, or delete the file and this
-      property, when the real parts are in Stifinder.Core. Both at once does not compile, so it cannot be forgotten.
+      Stand-ins for Stifinder.Core.Indexing (Standins.cs), which is not here yet. Set to false, or delete the file and this
+      property, when the real one is in Stifinder.Core. Both at once does not compile, so it cannot be forgotten.
     -->
     <UseStandins>true</UseStandins>
     <DefineConstants Condition="'$(UseStandins)' == 'true'">$(DefineConstants);STANDINS</DefineConstants>

@@ -81,7 +81,7 @@ public sealed class NothingIsLostTests(NothingIsLostTests.Runs runs) : IClassFix
             var tidied = Now();
             var recycled = Files.Done.Where(change => change.Destination is null).Select(change => Path.GetFileName(change.Source)).ToHashSet(StringComparer.Ordinal);
             var moves = Files.Done.Count - recycled.Count;
-            await Service().UndoAsync(outcome.JournalId, Token);
+            await UndoAsync(outcome);
             return new Run(before, tidied, Now(), recycled, moves, outcome);
         }
 

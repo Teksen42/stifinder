@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Stifinder.Core;
 using Stifinder.Core.Ai;
 using Stifinder.Core.Indexing;
@@ -26,20 +27,44 @@ internal abstract class Subject
 
     public abstract IIndexControl Indexer(AppPaths paths, Func<AppSettings> settings);
 
-    public abstract ITidyService Tidy(AppPaths paths, IFileOperations files, IAssistant assistant, Func<AppSettings> settings);
+    /// <summary>
+    /// The tests have their folders in the temp folder, which the program rightly refuses as a part of AppData. So
+    /// here a folder in the sandbox plays the user's own folder. Everything else is as in the program.
+    /// </summary>
+    public abstract ITidyService Tidy(AppPaths paths, IFileOperations files, IAssistant assistant, string userProfile);
+
+    /// <summary>Exactly as the program makes it, with the protected places of this computer.</summary>
+    public abstract ITidyService TidyOnThisComputer(AppPaths paths, IFileOperations files, IAssistant assistant);
+
+    /// <summary>As <see cref="TidyOnThisComputer"/>, but without the places the temp folder lies in.</summary>
+    public abstract ITidyService TidyOnThisComputerExceptTemp(AppPaths paths, IFileOperations files, IAssistant assistant);
 
     public abstract IKeyStore Keys(AppPaths paths);
 
     public abstract ISmartSearch Search(IFileIndex index, IAssistant assistant, Func<AppSettings> settings);
 
+    [SuppressMessage("Reliability", "CA2000", Justification = "The service only owns a lock.")]
     private sealed class RealSubject : Subject
     {
         public override string Mask(string text) => CprMasker.Mask(text);
 
         public override IIndexControl Indexer(AppPaths paths, Func<AppSettings> settings) => new FileIndexer(paths, settings);
 
-        public override ITidyService Tidy(AppPaths paths, IFileOperations files, IAssistant assistant, Func<AppSettings> settings) =>
-            new TidyService(paths, files, assistant, settings);
+        public override ITidyService Tidy(AppPaths paths, IFileOperations files, IAssistant assistant, string userProfile) =>
+            new TidyService(paths, files, assistant, () => new AppSettings(), null, ProtectedPlaces.ForUser(userProfile, [], []));
+
+        public override ITidyService TidyOnThisComputer(AppPaths paths, IFileOperations files, IAssistant assistant) =>
+            new TidyService(paths, files, assistant, () => new AppSettings());
+
+        public override ITidyService TidyOnThisComputerExceptTemp(AppPaths paths, IFileOperations files, IAssistant assistant)
+        {
+            var places = ProtectedPlaces.OnThisComputer(paths);
+            var temp = Path.GetFullPath(Path.GetTempPath());
+            return new TidyService(paths, files, assistant, () => new AppSettings(), null, places with
+            {
+                Inside = [.. places.Inside.Where(place => !temp.StartsWith(place.Path + "\\", StringComparison.OrdinalIgnoreCase))],
+            });
+        }
 
         public override IKeyStore Keys(AppPaths paths) => new KeyStore(paths);
 
@@ -53,8 +78,14 @@ internal abstract class Subject
 
         public override IIndexControl Indexer(AppPaths paths, Func<AppSettings> settings) => new ToyIndexer(paths, settings);
 
-        public override ITidyService Tidy(AppPaths paths, IFileOperations files, IAssistant assistant, Func<AppSettings> settings) =>
-            new ToyTidy(paths, files, assistant);
+        public override ITidyService Tidy(AppPaths paths, IFileOperations files, IAssistant assistant, string userProfile) =>
+            new ToyTidy(paths, files, assistant, refuseTemp: false);
+
+        public override ITidyService TidyOnThisComputer(AppPaths paths, IFileOperations files, IAssistant assistant) =>
+            new ToyTidy(paths, files, assistant, refuseTemp: true);
+
+        public override ITidyService TidyOnThisComputerExceptTemp(AppPaths paths, IFileOperations files, IAssistant assistant) =>
+            new ToyTidy(paths, files, assistant, refuseTemp: false);
 
         public override IKeyStore Keys(AppPaths paths) => new ToyKeyStore(paths);
 

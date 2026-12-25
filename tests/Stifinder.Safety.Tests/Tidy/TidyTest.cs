@@ -1,5 +1,4 @@
 using Stifinder.Core.Model;
-using Stifinder.Core.Settings;
 using Stifinder.Fixtures;
 using Stifinder.Safety.Tests.Subjects;
 using Stifinder.Safety.Tests.Support;
@@ -11,6 +10,11 @@ public abstract class TidyTest : IDisposable
 {
     /// <summary>A folder name no test has files in from the start.</summary>
     protected const string Target = "Samlet";
+
+    /// <summary>The file <see cref="ExecuteOrRefuseAsync"/> always moves. Made by <see cref="MakeOrdinary"/>.</summary>
+    protected const string Ordinary = "almindelig.txt";
+
+    protected const string OrdinaryTarget = "Almindelige";
 
     private protected TidyTest() => Files = new PretendFiles(Box.Bin);
 
@@ -28,34 +32,64 @@ public abstract class TidyTest : IDisposable
 
     /// <summary>A new one each time, as after a restart: what it knows comes from the data folder.</summary>
     protected ITidyService Service(IAssistant? assistant = null) =>
-        Subject.Current.Tidy(Box.Data, Files, assistant ?? new RecordingAssistant { IsReady = false }, () => new AppSettings());
+        Subject.Current.Tidy(Box.Data, Files, assistant ?? new RecordingAssistant { IsReady = false }, Box.UserProfile);
 
     protected TidyItem Move(string name, string target = Target) => new(Box.In(name), TidyAction.Move, target, "test", true);
 
     protected TidyItem Recycle(string name) => new(Box.In(name), TidyAction.Recycle, null, "test", true);
 
-    protected Task<TidyOutcome> ExecuteAsync(params IReadOnlyList<TidyItem> items) => Service().ExecuteAsync(Box.Root, items, cancellationToken: Token);
-
-    /// <summary>For items that make no sense: refusing them all with an exception is as good as refusing them one by one.</summary>
-    protected async Task ExecuteOrRefuseAsync(params IReadOnlyList<TidyItem> items)
+    /// <summary>Carries out a tidy-up that has something to do. One that refuses the folder also loses nothing, so that must never pass.</summary>
+    protected async Task<TidyOutcome> ExecuteAsync(params IReadOnlyList<TidyItem> items)
     {
-        try
-        {
-            await ExecuteAsync(items);
-        }
-        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
-        {
-        }
+        var outcome = await Service().ExecuteAsync(Box.Root, items, cancellationToken: Token);
+        Assert.True(outcome.Moved > 0, $"Intet blev flyttet: {string.Join(", ", outcome.Failures.Take(3).Select(failure => failure.Message))}");
+        return outcome;
     }
 
-    /// <summary>The three files most tests move: a.txt, b.txt and c.txt with their own content.</summary>
+    /// <summary>Undoes a tidy-up that has something to put back, for the same reason.</summary>
+    protected async Task<UndoOutcome> UndoAsync(TidyOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+        var undone = await Service().UndoAsync(outcome.JournalId, Token);
+        Assert.True(undone.Restored > 0, $"Intet blev lagt tilbage: {string.Join(", ", undone.Failures.Take(3).Select(failure => failure.Message))}");
+        return undone;
+    }
+
+    /// <summary>
+    /// For items that make no sense. Refusing them all with an exception is as good as refusing them one by one. An
+    /// ordinary item is always carried out beside them, so a test cannot pass because the whole folder was refused.
+    /// </summary>
+    protected async Task ExecuteOrRefuseAsync(params IReadOnlyList<TidyItem> items)
+    {
+        TidyOutcome outcome;
+        try
+        {
+            outcome = await Service().ExecuteAsync(Box.Root, [.. items, Move(Ordinary, OrdinaryTarget)], cancellationToken: Token);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException)
+        {
+            outcome = await ExecuteAsync(Move(Ordinary, OrdinaryTarget));
+        }
+
+        Assert.True(File.Exists(Box.In($"{OrdinaryTarget}\\{Ordinary}")), $"Den almindelige fil blev ikke flyttet: {string.Join(", ", outcome.Failures.Select(failure => failure.Message))}");
+    }
+
+    /// <summary>A file nothing is wrong with, and a folder it can go to. The folder is there already, because one file is not enough for a new one.</summary>
+    protected void MakeOrdinary()
+    {
+        Box.WriteOld(Ordinary, "en almindelig fil");
+        Directory.CreateDirectory(Box.In(OrdinaryTarget));
+    }
+
+    /// <summary>The three files most tests move: a.txt, b.txt and c.txt with their own content. Also makes <see cref="Ordinary"/>, which is not in the items.</summary>
     protected TidyItem[] ThreeFiles()
     {
         foreach (var name in new[] { "a.txt", "b.txt", "c.txt" })
         {
-            Box.Write(name, $"indhold af {name}");
+            Box.WriteOld(name, $"indhold af {name}");
         }
 
+        MakeOrdinary();
         return [Move("a.txt"), Move("b.txt"), Move("c.txt")];
     }
 
