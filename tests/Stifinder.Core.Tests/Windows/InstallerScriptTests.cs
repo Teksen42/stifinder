@@ -41,8 +41,10 @@ public sealed class InstallerScriptTests : IDisposable
 
         Assert.All(manifest.Descendants().Attributes("Clsid"), attribute => Assert.Equal(id, attribute.Value));
         Assert.Equal(id, Assert.Single(manifest.Descendants(), element => element.Name.LocalName == "Class").Attribute("Id")!.Value);
-        Assert.Contains($"\"{ShellMenu.Verbs[1]}\"", code, StringComparison.Ordinal);
-        Assert.Contains($"\"{ShellMenu.Verbs[2]}\"", code, StringComparison.Ordinal);
+        foreach (var end in (string[])[".IntelliJ", ".Vis"])
+        {
+            Assert.Contains($"\"{ShellMenu.Verbs.Single(verb => verb.EndsWith(end, StringComparison.Ordinal))}\"", code, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

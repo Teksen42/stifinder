@@ -27,7 +27,7 @@ public sealed class ShellActions : IShellActions
     private readonly string? _terminal;
 
     public ShellActions()
-        : this(new ProcessStarter(), new ShellDialogs(), FindTerminal())
+        : this(new ProcessStarter(), new ShellDialogs(), WindowsTerminal.Find())
     {
     }
 
@@ -96,11 +96,9 @@ public sealed class ShellActions : IShellActions
 
         if (_terminal is not null)
         {
-            // An unescaped semicolon would start the next command in Windows Terminal.
-            var info = new ProcessStartInfo(_terminal) { ArgumentList = { "-d", full.Replace(";", @"\;", StringComparison.Ordinal) } };
             try
             {
-                _starter.Start(info);
+                _starter.Start(WindowsTerminal.At(_terminal, full));
                 return;
             }
             catch (Win32Exception)
@@ -125,12 +123,6 @@ public sealed class ShellActions : IShellActions
         {
             throw new IOException($"{name} kunne ikke startes. Prøv igen om lidt.", e);
         }
-    }
-
-    private static string? FindTerminal()
-    {
-        var alias = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps", "wt.exe");
-        return File.Exists(alias) ? alias : null;
     }
 
     private static string Existing(string path)

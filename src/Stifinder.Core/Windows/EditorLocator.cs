@@ -16,6 +16,15 @@ internal sealed record EditorPlaces(
     IReadOnlyList<RegistryKey> RegistryRoots,
     IReadOnlyList<string> SearchPath)
 {
+    /// <summary>The user's own folder, where Claude Code installs itself.</summary>
+    public string Home { get; init; } = "";
+
+    /// <summary>The folder with the Claude app. Asked each time, because an update moves it.</summary>
+    public Func<string?> ClaudePackage { get; init; } = () => null;
+
+    /// <summary>Windows Terminal, or null when it is not installed.</summary>
+    public string? Terminal { get; init; }
+
     public static EditorPlaces OnThisComputer() => new(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         [
@@ -23,10 +32,15 @@ internal sealed record EditorPlaces(
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
         ],
         [Registry.CurrentUser, Registry.LocalMachine],
-        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator));
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
+    {
+        Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ClaudePackage = ClaudeLocator.PackageFolder,
+        Terminal = WindowsTerminal.Find(),
+    };
 }
 
-/// <summary>Finds VS Code and IntelliJ IDEA where they are normally installed.</summary>
+/// <summary>Finds VS Code and IntelliJ IDEA where they are normally installed. Claude Code has <see cref="ClaudeLocator"/>.</summary>
 internal static partial class EditorLocator
 {
     private const string CodeExe = "Code.exe";
@@ -45,6 +59,16 @@ internal static partial class EditorLocator
         if (FindIdea(places) is { } idea)
         {
             found.Add(new(IEditors.IntelliJ, "IntelliJ", idea));
+        }
+
+        if (ClaudeLocator.App(places) is { } app)
+        {
+            found.Add(new(IEditors.ClaudeApp, "Claude Code", app));
+        }
+
+        if (ClaudeLocator.Terminal(places) is { } terminal)
+        {
+            found.Add(new(IEditors.ClaudeTerminal, "Claude Code (terminal)", terminal));
         }
 
         return found;

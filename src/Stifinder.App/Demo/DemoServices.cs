@@ -1,6 +1,8 @@
 using Stifinder.App.Files;
+using Stifinder.App.ViewModels;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.App.Demo;
 
@@ -48,11 +50,13 @@ internal sealed class DemoShell(Action<string> tell) : IShellActions, IEditors
             Environment.ExpandEnvironmentVariables(@"%LOCALAPPDATA%\Programs\Microsoft VS Code\Code.exe"),
             @"C:\Program Files\Microsoft VS Code\Code.exe")),
         new(IEditors.IntelliJ, "IntelliJ IDEA", FindIntelliJ()),
+        new(IEditors.ClaudeApp, "Claude Code", RealPath(IEditors.ClaudeApp)),
+        new(IEditors.ClaudeTerminal, "Claude Code (terminal)", RealPath(IEditors.ClaudeTerminal)),
     ];
 
     public void Open(string path) => Say($"“{Path.GetFileName(path)}” åbner i sit eget program");
 
-    public void Open(string editorId, string path) => Say($"“{Path.GetFileName(path)}” åbner i {(editorId == IEditors.VsCode ? "VS Code" : "IntelliJ")}");
+    public void Open(string editorId, string path) => Say($"“{Path.GetFileName(path)}” åbner i {ItemMenu.ShortName(Installed.First(editor => editor.Id == editorId))}");
 
     public void OpenWith(string path) => Say("Windows spørger, hvilket program der skal bruges");
 
@@ -67,6 +71,9 @@ internal sealed class DemoShell(Action<string> tell) : IShellActions, IEditors
     private void Say(string text) => tell(text + " (demo)");
 
     private static string FirstExisting(params string[] paths) => Array.Find(paths, File.Exists) ?? paths[0];
+
+    /// <summary>Only for the icon. Nothing is started in the demo.</summary>
+    private static string RealPath(string id) => new Editors().Installed.FirstOrDefault(editor => editor.Id == id)?.ExecutablePath ?? @"C:\Program Files\Claude\claude.exe";
 
     private static string FindIntelliJ()
     {

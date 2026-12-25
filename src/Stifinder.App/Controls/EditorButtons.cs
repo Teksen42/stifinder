@@ -32,7 +32,10 @@ internal sealed class EditorButtons : StackPanel
         set => SetValue(PathProperty, value);
     }
 
-    /// <summary>With the name of the editor next to its icon.</summary>
+    /// <summary>With Claude Code too, which only takes folders.</summary>
+    public bool ForFolders { get; set; }
+
+    /// <summary>With the name of the editor next to its icon. Claude Code only has its icon, or a card would be too narrow.</summary>
     public bool ShowNames { get; set; }
 
     public bool AreTabStops { get; set; } = true;
@@ -44,12 +47,13 @@ internal sealed class EditorButtons : StackPanel
             return;
         }
 
-        foreach (var editor in Actions.Editors)
+        foreach (var editor in Actions.Editors.Where(editor => ForFolders || !editor.WantsFolder))
         {
+            var showName = ShowNames && !editor.WantsFolder;
             var name = ItemMenu.ShortName(editor);
             var icon = new FileIcon { Path = editor.ExecutablePath, IsProgram = true, Width = 16, Height = 16 };
             object content = icon;
-            if (ShowNames)
+            if (showName)
             {
                 var label = new TextBlock { Text = name, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
                 content = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, label } };
@@ -57,8 +61,8 @@ internal sealed class EditorButtons : StackPanel
 
             var button = new Button { Content = content, Tag = editor.Id, IsTabStop = AreTabStops, ToolTip = $"Åbn i {name}" };
             System.Windows.Automation.AutomationProperties.SetName(button, $"Åbn i {name}");
-            button.SetResourceReference(StyleProperty, ShowNames ? "GlassButton" : "IconButton");
-            if (ShowNames)
+            button.SetResourceReference(StyleProperty, showName ? "GlassButton" : "IconButton");
+            if (showName)
             {
                 button.Padding = new Thickness(11, 0, 12, 0);
                 button.Margin = new Thickness(0, 0, 8, 0);

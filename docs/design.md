@@ -1,7 +1,7 @@
 # Stifinder: design
 
 A file explorer for Windows with search in plain Danish. "find min kontrakt fra novafikt" finds the contract,
-even when the file is called something else. One right-click opens a folder in VS Code or IntelliJ, and a messy
+even when the file is called something else. One right-click opens a folder in VS Code, IntelliJ or Claude Code, and a messy
 folder can be tidied up with a plan the user approves and can undo.
 
 The user is Danish, so everything on screen is Danish. Code, comments and this document are English.
@@ -46,7 +46,7 @@ The user is Danish, so everything on screen is Danish. Code, comments and this d
 |---|---|
 | none, or a folder | Opens the window, at the folder when there is one |
 | `--baggrund` | Starts hidden in the tray |
-| `--editor vscode <path>` / `--editor intellij <path>` | Opens the path in the editor and ends, without a window |
+| `--editor <name> <path>` | Opens the path and ends, without a window. The names are `vscode`, `intellij`, `claude` and `claude-terminal` |
 | `--vis <path>` | Opens the window at the item |
 | `--ryd-op <folder>` | Opens the window with a tidy-up plan for the folder |
 | `--demo` | Runs on made-up files and touches nothing |

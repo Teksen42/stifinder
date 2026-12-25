@@ -1,8 +1,8 @@
 # Stifinder
 
 A file explorer for Windows that understands plain Danish. Ask for "find min lejekontrakt" and get the lease, even
-when the file is called `Scan_0042.pdf`. It can also tidy up a messy folder and open any folder in VS Code or IntelliJ
-with a right-click.
+when the file is called `Scan_0042.pdf`. It can also tidy up a messy folder and open any folder in VS Code,
+IntelliJ or Claude Code with a right-click.
 
 ![The front page with the search field, projects and recent files](docs/billeder/hjem.png)
 
@@ -18,7 +18,9 @@ The pictures come from the built-in demo. The files, the company and Claude's an
 - **Reads what is inside** PDF, Word, PowerPoint, Excel, code, and text in pictures.
 - **Tidies up** with a plan you approve first and can undo afterwards.
 - **Shows files** beside the list or with a press of Space.
-- **Opens projects** in VS Code or IntelliJ, from the program and from Windows' own right-click menu.
+- **Opens projects** in VS Code, IntelliJ or Claude Code (the app or the terminal), from the program and from Windows'
+  own right-click menu.
+- **Forgives a wrong path.** Paste a path with a mistake in it, and it shows the files and folders that look most like it.
 - **Asks Claude, if you want it to.** Claude gets the question and file names, and excerpts only if you switch that on.
   Everything else works without it.
 

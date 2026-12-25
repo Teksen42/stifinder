@@ -16,7 +16,7 @@ public sealed class ItemMenuTests
 
         var menu = Texts(ItemMenu.ForItems([new(Project, true)], setup.Main.Actions, setup.Main.Folder));
 
-        Assert.Equal(["Åbn", "Åbn i VS Code", "Åbn i IntelliJ"], menu[..3]);
+        Assert.Equal(["Åbn", "Åbn i VS Code", "Åbn i IntelliJ", "Åbn i Claude Code", "Åbn i Claude Code (terminal)"], menu[..5]);
         Assert.Contains("Ryd op her", menu);
         Assert.DoesNotContain("Åbn med", menu);
         return Task.CompletedTask;
@@ -53,7 +53,7 @@ public sealed class ItemMenuTests
 
         var menu = ItemMenu.ForItems([], setup.Main.Actions, setup.Main.Folder);
 
-        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ"], Texts(menu)[..2]);
+        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Åbn i Claude Code", "Åbn i Claude Code (terminal)", "Terminal her"], Texts(menu)[..5]);
         Assert.False(menu.Single(entry => entry.Text == "Sæt ind").IsEnabled);
         setup.Clipboard.Set([File1], cut: false);
         Assert.True(ItemMenu.ForEmptySpace(setup.Main.Folder).Single(entry => entry.Text == "Sæt ind").IsEnabled);

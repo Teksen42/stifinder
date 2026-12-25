@@ -9,6 +9,8 @@ public sealed class ShellMenuTests : IDisposable
     private const string Exe = @"C:\Users\Åse Bæk\AppData\Local\Programs\Stifinder\Stifinder.exe";
     private const string Code = @"C:\Programmer\Microsoft VS Code\Code.exe";
     private const string Idea = @"C:\Program Files\JetBrains\IntelliJ IDEA 2026.2.2\bin\idea64.exe";
+    private const string Claude = @"C:\Program Files\WindowsApps\Claude_20.1\app\claude.exe";
+    private const string ClaudeCli = @"C:\Users\Åse Bæk\.local\bin\claude.exe";
     private const string ClassicKey = Classes + @"CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
 
     // The menu Windows 11 got with the update in November 2026.
@@ -48,6 +50,27 @@ public sealed class ShellMenuTests : IDisposable
         Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i programmet Stifinder", "Ryd op her"], Titles(@"Directory\Background\shell"));
         Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i programmet Stifinder"], Titles(@"Drive\shell"));
         Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ"], Titles(@"*\shell"));
+    }
+
+    [Fact]
+    public void Claude_is_for_folders_and_comes_after_the_editors()
+    {
+        _editors.Installed = [.. _editors.Installed, new(IEditors.ClaudeApp, "Claude Code", Claude), new(IEditors.ClaudeTerminal, "Claude Code (terminal)", ClaudeCli)];
+
+        _menu.Install(Exe);
+
+        string[] all = ["Åbn i VS Code", "Åbn i IntelliJ", "Åbn i Claude Code", "Åbn i Claude Code (terminal)", "Vis i programmet Stifinder", "Ryd op her"];
+        Assert.Equal(all, Titles(@"Directory\shell"));
+        Assert.Equal(all, Titles(@"Directory\Background\shell"));
+        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ", "Vis i programmet Stifinder"], Titles(@"Drive\shell"));
+        Assert.Equal(["Åbn i VS Code", "Åbn i IntelliJ"], Titles(@"*\shell"));
+        Assert.Equal($"\"{Exe}\" --editor claude \"%V\"", Command(@"Directory\shell", "Åbn i Claude Code"));
+        Assert.Equal($"\"{Exe}\" --editor claude-terminal \"%V\"", Command(@"Directory\Background\shell", "Åbn i Claude Code (terminal)"));
+        Assert.Equal(ClaudeCli, Icon(@"Directory\shell", "Åbn i Claude Code (terminal)"));
+        Assert.False(_menu.Refresh());
+
+        _menu.Remove();
+        Assert.All(Places, place => Assert.Empty(Titles(place)));
     }
 
     [Fact]

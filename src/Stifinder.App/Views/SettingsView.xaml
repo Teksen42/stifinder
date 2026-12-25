@@ -219,7 +219,7 @@
                     <c:GlassCard Style="{StaticResource Group}">
                         <StackPanel>
                             <CheckBox Style="{StaticResource Switch}" Content="Vis programmets punkter, når du højreklikker i Windows' egen Stifinder" IsChecked="{Binding ShellMenuInstalled}" />
-                            <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Punkterne er “Vis i programmet Stifinder” og “Ryd op her”, og “Åbn i VS Code” og “Åbn i IntelliJ”, hvis du har dem. Windows 11 lægger dem under “Vis flere indstillinger”." />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Punkterne er “Vis i programmet Stifinder” og “Ryd op her”, og “Åbn i VS Code”, “Åbn i IntelliJ” og “Åbn i Claude Code”, hvis du har dem. Windows 11 lægger dem under “Vis flere indstillinger”." />
                             <Rectangle Style="{StaticResource Divider}" />
                             <CheckBox Style="{StaticResource Switch}" Content="Brug den klassiske højreklikmenu" IsChecked="{Binding ClassicMenu}" />
                             <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så ligger punkterne fremme uden et ekstra klik. Det skifter hele menuen for alle programmer, ikke kun for Stifinder, og virker først, når Windows' Stifinder er genstartet. Kan slås fra igen her." />

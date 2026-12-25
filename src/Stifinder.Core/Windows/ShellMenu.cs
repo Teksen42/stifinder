@@ -33,11 +33,18 @@ public sealed partial class ShellMenu : IShellMenu
     // Windows sorts by key name. The full names are the only ones Remove touches. installer/faelles.ps1 has them too.
     private const string CodeVerb = "Stifinder.1.VsCode";
     private const string IdeaVerb = "Stifinder.2.IntelliJ";
+    private const string ClaudeVerb = "Stifinder.21.Claude";
+    private const string ClaudeTerminalVerb = "Stifinder.22.ClaudeTerminal";
     private const string ShowVerb = "Stifinder.3.Vis";
     private const string TidyVerb = "Stifinder.4.RydOp";
 
     internal static readonly string[] Places = [Folders, Background, Drives, Files];
-    internal static readonly string[] Verbs = [CodeVerb, IdeaVerb, ShowVerb, TidyVerb];
+    internal static readonly string[] Verbs = [CodeVerb, IdeaVerb, ClaudeVerb, ClaudeTerminalVerb, ShowVerb, TidyVerb];
+
+    private static readonly (string Verb, string Id)[] EditorVerbs =
+    [
+        (CodeVerb, IEditors.VsCode), (IdeaVerb, IEditors.IntelliJ), (ClaudeVerb, IEditors.ClaudeApp), (ClaudeTerminalVerb, IEditors.ClaudeTerminal),
+    ];
 
     private readonly RegistryKey _currentUser;
     private readonly IEditors _editors;
@@ -143,9 +150,10 @@ public sealed partial class ShellMenu : IShellMenu
         {
             // %V is the folder itself, also for the empty space in it. Files only have %1.
             var item = place == Files ? "\"%1\"" : "\"%V\"";
-            foreach (var (verb, id) in new[] { (CodeVerb, IEditors.VsCode), (IdeaVerb, IEditors.IntelliJ) })
+            foreach (var (verb, id) in EditorVerbs)
             {
-                if (installed.FirstOrDefault(editor => editor.Id == id) is { } editor)
+                // Nobody sets Claude to work on a whole drive.
+                if (installed.FirstOrDefault(editor => editor.Id == id) is { } editor && (place is Folders or Background || !editor.WantsFolder))
                 {
                     yield return Make(verb, $"Åbn i {editor.Name}", editor.ExecutablePath, $"{StartArgumentsParser.Editor} {id} {item}", false);
                 }

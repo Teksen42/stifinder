@@ -43,18 +43,25 @@ public interface ITidyService
     Task<UndoOutcome> UndoAsync(string journalId, CancellationToken cancellationToken = default);
 }
 
-public sealed record EditorInfo(string Id, string Name, string ExecutablePath);
+public sealed record EditorInfo(string Id, string Name, string ExecutablePath)
+{
+    /// <summary>True for Claude Code, which works in a folder and cannot be given a file.</summary>
+    public bool WantsFolder => Id is IEditors.ClaudeApp or IEditors.ClaudeTerminal;
+}
 
 public interface IEditors
 {
     const string VsCode = "vscode";
     const string IntelliJ = "intellij";
+    const string ClaudeApp = "claude";
+    const string ClaudeTerminal = "claude-terminal";
 
-    /// <summary>The editors that are installed, VS Code first.</summary>
+    /// <summary>The ones that are installed: VS Code, IntelliJ, Claude Code as an app and Claude Code in the terminal.</summary>
     IReadOnlyList<EditorInfo> Installed { get; }
 
     /// <summary>
-    /// A folder opens as it is. A file opens inside the project it belongs to, when it belongs to one.
+    /// A folder opens as it is. A file opens inside the project it belongs to, when it belongs to one. Claude Code gets
+    /// the project, or the folder the file is in.
     /// Throws <see cref="InvalidOperationException"/> with a Danish message when the editor is missing.
     /// </summary>
     void Open(string editorId, string path);

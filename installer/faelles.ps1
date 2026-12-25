@@ -10,7 +10,7 @@ $StandardMappe = Join-Path $env:LOCALAPPDATA 'Programs\Stifinder'
 
 # The same names as in src/Stifinder.Core/Windows/ShellMenu.cs and Autostart.cs. A test compares them.
 $MenuSteder = 'Directory\shell', 'Directory\Background\shell', 'Drive\shell', '*\shell'
-$MenuNavne = 'Stifinder.1.VsCode', 'Stifinder.2.IntelliJ', 'Stifinder.3.Vis', 'Stifinder.4.RydOp'
+$MenuNavne = 'Stifinder.1.VsCode', 'Stifinder.2.IntelliJ', 'Stifinder.21.Claude', 'Stifinder.22.ClaudeTerminal', 'Stifinder.3.Vis', 'Stifinder.4.RydOp'
 $AutostartNavn = 'Stifinder'
 
 function Write-Trin([string]$Tekst) { Write-Host "  $Tekst" }

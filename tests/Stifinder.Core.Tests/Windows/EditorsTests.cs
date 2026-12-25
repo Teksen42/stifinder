@@ -13,6 +13,8 @@ public sealed class EditorsTests : IDisposable
     private readonly TestRegistry _machine = new();
     private readonly FakeStarter _starter = new();
     private readonly List<string> _path = [];
+    private string? _claudePackage;
+    private string? _terminal;
     private DateTime _now = new(2026, 12, 25, 12, 0, 0, DateTimeKind.Utc);
 
     public void Dispose()
@@ -299,6 +301,148 @@ public sealed class EditorsTests : IDisposable
         Assert.StartsWith("VS Code kunne ikke startes", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>The app is a package, and every update gives it another folder.</summary>
+    [Fact]
+    public void Finds_the_claude_app_where_windows_has_put_it_now()
+    {
+        var old = _temp.Write(@"WindowsApps\Claude_20.1\app\claude.exe");
+        _claudePackage = _temp.Combine(@"WindowsApps\Claude_20.1");
+        var editors = Create();
+        Assert.Equal((IEditors.ClaudeApp, "Claude Code", old), Only(editors));
+
+        Directory.Move(_temp.Combine(@"WindowsApps\Claude_20.1"), _temp.Combine(@"WindowsApps\Claude_20.2"));
+        _claudePackage = _temp.Combine(@"WindowsApps\Claude_20.2");
+        Assert.Equal(_temp.Combine(@"WindowsApps\Claude_20.2\app\claude.exe"), Only(editors).Path);
+
+        static (string Id, string Name, string Path) Only(Editors editors)
+        {
+            var editor = Assert.Single(editors.Installed);
+            return (editor.Id, editor.Name, editor.ExecutablePath);
+        }
+    }
+
+    [Fact]
+    public void Finds_an_older_claude_app_through_its_own_address()
+    {
+        var app = _temp.Write(@"Local\AnthropicClaude\claude.exe");
+        _user.Set(@"Software\Classes\claude\shell\open\command", null, $"\"{app}\" \"%1\"");
+
+        Assert.Equal(app, Path(IEditors.ClaudeApp));
+    }
+
+    /// <summary>Anybody can put a program behind an address. Only Claude is offered under that name.</summary>
+    [Fact]
+    public void Another_program_behind_the_address_is_not_claude()
+    {
+        var other = _temp.Write(@"Local\Andet\andet.exe");
+        _user.Set(@"Software\Classes\claude\shell\open\command", null, $"\"{other}\" \"%1\"");
+
+        Assert.Empty(Create().Installed);
+    }
+
+    [Fact]
+    public void Finds_claude_for_the_terminal_in_all_the_places_it_is_installed()
+    {
+        _path.AddRange(["", "ugyldig\0sti", _temp.Combine("npm") + @"\", _temp.Combine("Links"), _temp.Combine(@"Microsoft\WindowsApps")]);
+        _temp.Write(@"Microsoft\WindowsApps\claude.exe"); // opens the app
+        Assert.Empty(Create().Installed);
+
+        var npm = _temp.Write(@"npm\node_modules\@anthropic-ai\claude-code\bin\claude.exe");
+        Assert.Equal(npm, Path(IEditors.ClaudeTerminal));
+
+        var link = _temp.Write(@"Links\claude.exe");
+        Assert.Equal(link, Path(IEditors.ClaudeTerminal));
+
+        var own = _temp.Write(@"Hjem\.local\bin\claude.exe");
+        Assert.Equal(own, Path(IEditors.ClaudeTerminal));
+    }
+
+    /// <summary>Everything in the name of the folder has to arrive as a part of the folder and not of the address.</summary>
+    [Fact]
+    public void The_claude_app_gets_the_folder_in_its_address()
+    {
+        AddClaude();
+        var folder = _temp.Combine(@"Mit & dit #1 æøå? 100%25;+");
+        Directory.CreateDirectory(folder.Replace("?", "", StringComparison.Ordinal));
+        folder = folder.Replace("?", "", StringComparison.Ordinal);
+
+        Create().Open(IEditors.ClaudeApp, folder);
+
+        const string start = "claude://code/new?folder=";
+        var address = _starter.Only.FileName;
+        Assert.StartsWith(start, address, StringComparison.Ordinal);
+        Assert.DoesNotContain(address[start.Length..], letter => letter is '&' or '#' or '?' or '+' or ';' or ' ' or '\\' or ':');
+        Assert.Equal(folder, Uri.UnescapeDataString(address[start.Length..]));
+        Assert.True(_starter.Only.UseShellExecute);
+        Assert.Empty(_starter.Only.ArgumentList);
+    }
+
+    /// <summary>With its whole path, so a claude.exe or claude.bat that lies in the folder is never the one that runs.</summary>
+    [Fact]
+    public void Claude_starts_in_the_folder_in_windows_terminal()
+    {
+        AddClaude();
+        var folder = _temp.Combine("a;b");
+        Directory.CreateDirectory(folder);
+        _terminal = @"C:\wt.exe";
+        Environment.SetEnvironmentVariable("CLAUDECODE", "1");
+        try
+        {
+            Create().Open(IEditors.ClaudeTerminal, folder);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("CLAUDECODE", null);
+        }
+
+        Assert.Equal(@"C:\wt.exe", _starter.Only.FileName);
+        Assert.Equal(["-d", folder.Replace(";", @"\;", StringComparison.Ordinal), _temp.Combine(@"Hjem\.local\bin\claude.exe")], _starter.Only.ArgumentList);
+        Assert.False(_starter.Only.UseShellExecute);
+        Assert.False(_starter.Only.Environment.ContainsKey("CLAUDECODE"));
+    }
+
+    [Fact]
+    public void Claude_gets_a_window_of_its_own_without_windows_terminal()
+    {
+        AddClaude();
+
+        Create().Open(IEditors.ClaudeTerminal, _temp.Path);
+
+        Assert.Equal(_temp.Combine(@"Hjem\.local\bin\claude.exe"), _starter.Only.FileName);
+        Assert.Equal(_temp.Path, _starter.Only.WorkingDirectory);
+        Assert.Empty(_starter.Only.ArgumentList);
+    }
+
+    [Fact]
+    public void Claude_gets_the_project_a_file_belongs_to_or_the_folder_it_is_in()
+    {
+        AddClaude();
+        _temp.Write(@"projekt\.git\HEAD");
+        var editors = Create();
+
+        editors.Open(IEditors.ClaudeTerminal, _temp.Write(@"projekt\src\a.cs"));
+        editors.Open(IEditors.ClaudeTerminal, _temp.Write(@"Hjem\Skrivebord\noter.txt"));
+
+        Assert.Equal([_temp.Combine("projekt"), _temp.Combine(@"Hjem\Skrivebord")], _starter.Started.Select(info => info.WorkingDirectory));
+        Assert.Throws<FileNotFoundException>(() => editors.Open(IEditors.ClaudeApp, _temp.Combine("væk")));
+    }
+
+    [Fact]
+    public void Claude_is_only_for_folders()
+    {
+        AddBoth();
+        AddClaude();
+
+        Assert.Equal([false, false, true, true], Create().Installed.Select(editor => editor.WantsFolder));
+    }
+
+    private void AddClaude()
+    {
+        _temp.Write(@"Claude\app\claude.exe");
+        _claudePackage = _temp.Combine("Claude");
+        _temp.Write(@"Hjem\.local\bin\claude.exe");
+    }
+
     private void AddBoth()
     {
         _temp.Write(@"Local\Programs\Microsoft VS Code\Code.exe");
@@ -308,7 +452,12 @@ public sealed class EditorsTests : IDisposable
     private string Path(string id) => Create().Installed.Single(editor => editor.Id == id).ExecutablePath;
 
     private Editors Create() => new(
-        new EditorPlaces(_temp.Combine("Local"), [_temp.Combine("ProgramFiles")], [_user.Root, _machine.Root], _path),
+        new EditorPlaces(_temp.Combine("Local"), [_temp.Combine("ProgramFiles")], [_user.Root, _machine.Root], _path)
+        {
+            Home = _temp.Combine("Hjem"),
+            ClaudePackage = () => _claudePackage,
+            Terminal = _terminal,
+        },
         [_temp.Combine("Hjem"), _temp.Combine(@"Hjem\Skrivebord")],
         _starter,
         () => _now);

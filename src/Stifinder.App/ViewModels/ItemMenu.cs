@@ -31,7 +31,7 @@ internal static class ItemMenu
 
         if (only is not null)
         {
-            menu.AddRange(Editors(only.Path, actions));
+            menu.AddRange(Editors(only.Path, only.IsFolder, actions));
             if (!only.IsFolder)
             {
                 menu.Add(new("Åbn med", Glyphs.OpenWith, () => _ = actions.OpenWithAsync(only.Path)));
@@ -93,7 +93,7 @@ internal static class ItemMenu
         var actions = folder.Actions;
         return Tidied(
         [
-            .. Editors(path, actions),
+            .. Editors(path, isFolder: true, actions),
             new("Terminal her", Glyphs.Terminal, () => _ = actions.OpenTerminalAsync(path)),
             MenuEntry.Separator,
             new("Ny mappe", Glyphs.NewFolder, () => folder.NewFolderCommand.Execute(null), "Ctrl+Shift+N"),
@@ -109,7 +109,7 @@ internal static class ItemMenu
         ]);
     }
 
-    private static IEnumerable<MenuEntry> Editors(string path, ItemActions actions) => actions.Editors.Select(editor =>
+    private static IEnumerable<MenuEntry> Editors(string path, bool isFolder, ItemActions actions) => actions.Editors.Where(editor => isFolder || !editor.WantsFolder).Select(editor =>
         new MenuEntry($"Åbn i {ShortName(editor)}", Glyphs.Code, () => _ = actions.OpenInEditorAsync(editor.Id, path), EditorId: editor.Id));
 
     public static string ShortName(EditorInfo editor) => editor.Id switch

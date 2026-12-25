@@ -4,7 +4,7 @@ using Stifinder.Core.Model;
 
 namespace Stifinder.Core.Windows;
 
-/// <summary>Opens folders and files in VS Code and IntelliJ IDEA.</summary>
+/// <summary>Opens folders and files in VS Code, IntelliJ IDEA and Claude Code.</summary>
 public sealed class Editors : IEditors
 {
     // How long an answer is trusted. An editor installed or updated meanwhile turns up without a restart.
@@ -48,15 +48,13 @@ public sealed class Editors : IEditors
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var editor = Find(editorId) ?? throw new InvalidOperationException(MissingMessage(editorId));
         var full = Path.GetFullPath(path);
-        var info = new ProcessStartInfo(editor.ExecutablePath) { UseShellExecute = false };
-
-        // Set when we are started from inside VS Code or another Electron app, and makes Code.exe run without a window.
-        info.Environment.Remove("ELECTRON_RUN_AS_NODE");
-        foreach (var argument in Arguments(editor.Id, full))
+        var info = editor.Id switch
         {
-            info.ArgumentList.Add(argument);
-        }
-
+            // The address is the way in that Anthropic describes. The app itself asks before it uses the folder.
+            IEditors.ClaudeApp => new("claude://code/new?folder=" + Uri.EscapeDataString(Folder(full))) { UseShellExecute = true },
+            IEditors.ClaudeTerminal => InTerminal(editor.ExecutablePath, Folder(full)),
+            _ => WithArguments(editor, full),
+        };
         try
         {
             _starter.Start(info);
@@ -67,6 +65,36 @@ public sealed class Editors : IEditors
         }
     }
 
+    private ProcessStartInfo WithArguments(EditorInfo editor, string path)
+    {
+        var info = new ProcessStartInfo(editor.ExecutablePath) { UseShellExecute = false };
+
+        // Set when we are started from inside VS Code or another Electron app, and makes Code.exe run without a window.
+        info.Environment.Remove("ELECTRON_RUN_AS_NODE");
+        foreach (var argument in Arguments(editor.Id, path))
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        return info;
+    }
+
+    /// <summary>Claude is started with its whole path and without a shell, which would look for it in the folder first.</summary>
+    private ProcessStartInfo InTerminal(string claude, string folder)
+    {
+        var info = _places.Terminal is { } terminal ? WindowsTerminal.At(terminal, folder, claude) : new(claude) { WorkingDirectory = folder };
+
+        // Set when we are started from inside Claude Code, which will not start in itself.
+        info.Environment.Remove("CLAUDECODE");
+        return info;
+    }
+
+    private string Folder(string path) =>
+        Directory.Exists(path) ? path : ProjectMarkers.FindRoot(ExistingFile(path), _usersOwnFolders) ?? Path.GetDirectoryName(path)!;
+
+    private static string ExistingFile(string path) =>
+        File.Exists(path) ? path : throw new FileNotFoundException($"\"{Path.GetFileName(path)}\" findes ikke længere.", path);
+
     private IEnumerable<string> Arguments(string editorId, string path)
     {
         if (Directory.Exists(path))
@@ -74,14 +102,9 @@ public sealed class Editors : IEditors
             return [path];
         }
 
-        if (!File.Exists(path))
-        {
-            throw new FileNotFoundException($"\"{Path.GetFileName(path)}\" findes ikke længere.", path);
-        }
-
         // Both programs take the arguments in order: first the project gets its window, then the file is opened in it.
         // --line makes IntelliJ treat the file as a file. Without it, a pom.xml or build.gradle is opened as a project.
-        return ProjectMarkers.FindRoot(path, _usersOwnFolders) is not { } root ? [path]
+        return ProjectMarkers.FindRoot(ExistingFile(path), _usersOwnFolders) is not { } root ? [path]
             : editorId == IEditors.VsCode ? [root, "--goto", path]
             : [root, "--line", "1", path];
     }
@@ -115,6 +138,8 @@ public sealed class Editors : IEditors
         {
             IEditors.VsCode => "VS Code",
             IEditors.IntelliJ => "IntelliJ",
+            IEditors.ClaudeApp => "Claude",
+            IEditors.ClaudeTerminal => "Claude Code til terminalen",
             _ => null,
         };
         return name is null

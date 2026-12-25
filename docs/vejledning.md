@@ -49,9 +49,15 @@ læse. Når intet passer godt, siger den det og viser det, der ligner mest.
 
 ![Et svar med Claudes bedste bud øverst](billeder/svar.png)
 
-## Åbn i VS Code eller IntelliJ
+Kender du stien, kan du sætte den ind i samme felt. Enter åbner den. Er der en fejl i den, viser Stifinder de filer og
+mapper, der ligner mest, også når filen er flyttet.
 
-Projekterne på forsiden har en knap til hver. Ellers højreklikker du på en mappe.
+## Åbn i VS Code, IntelliJ eller Claude Code
+
+Projekterne på forsiden har en knap til hver. Ellers højreklikker du på en mappe. Du ser kun dem, du har installeret.
+
+Claude Code er der to gange: Det orange ikon åbner appen, og det sorte åbner den i terminalen. Appen spørger selv, om den
+må bruge mappen, før den går i gang.
 
 ![Menuen, når du højreklikker på en mappe](billeder/menu.png)
 
