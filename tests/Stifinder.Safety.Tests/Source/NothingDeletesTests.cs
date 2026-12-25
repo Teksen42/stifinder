@@ -26,6 +26,7 @@ public sealed partial class NothingDeletesTests
         new("Stifinder.App/Shell/UiState.cs", "File.Move(_file + \".ny\", _file, overwrite: true)", "Where the window was: written beside it and then swapped."),
         new("Stifinder.Core/Indexing/CrashGuard.cs", "File.Delete(_path)", "The note about which file is being read, in the program's own folder."),
         new("Stifinder.Core/Indexing/DatabaseWriter.cs", "IndexDatabase.Delete(databasePath)", "The program's own index, when it is made again."),
+        new("Stifinder.Core/Indexing/FileIndexer.cs", "IndexDatabase.Delete(_paths.IndexDatabase)", "The program's own index, when it is broken and is made again."),
         new("Stifinder.Core/Indexing/FileIndexer.cs", "_paths.IndexDatabase + \".laas\"", "The program's own empty lock file, gone when the program ends."),
         new("Stifinder.Core/Indexing/IndexDatabase.cs", "Delete(path)", "The program's own index, when it is made again."),
         new("Stifinder.Core/Indexing/IndexDatabase.cs", "File.Delete(path + \"-wal\")", "SQLite's own file beside the index."),
