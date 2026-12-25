@@ -8,68 +8,7 @@ namespace Stifinder.Core.Tests.Indexing;
 public class CprMaskerTests
 {
     [Theory]
-    [InlineData("0102031234")]
-    [InlineData("010203-1234")]
-    [InlineData("010203 1234")]
-    [InlineData("010203 - 1234")]
-    [InlineData("010203- 1234")]
-    [InlineData("010203 -1234")]
-    [InlineData("010203   -   1234")]
-    [InlineData("010203\u20101234")] // hyphen
-    [InlineData("010203\u20111234")] // non-breaking hyphen
-    [InlineData("010203\u20121234")] // figure dash
-    [InlineData("010203\u20131234")] // en dash
-    [InlineData("010203\u20141234")] // em dash
-    [InlineData("010203\u20151234")] // horizontal bar
-    [InlineData("010203\u22121234")] // minus
-    [InlineData("010203\u00AD1234")] // soft hyphen, which many PDFs use for a hyphen
-    [InlineData("010203\u20431234")] // hyphen bullet
-    [InlineData("010203\uFE631234")] // small hyphen
-    [InlineData("010203\uFF0D1234")] // full-width hyphen
-    [InlineData("010203\u00A0-\u00A01234")] // non-breaking spaces
-    [InlineData("010203\u202F\u2013\u202F1234")] // narrow spaces around an en dash
-    [InlineData("010203\u00A01234")]
-    [InlineData("010203\u200B-\u200B1234")] // zero-width spaces
-    [InlineData("0102\u200B031234")]
-    [InlineData("0102\u00AD03-1234")]
-    [InlineData("010203\u00021234")] // a control character, seen when a font has no name for its hyphen
-    [InlineData("010203\uFFFD1234")] // unknown character
-    [InlineData("010203--1234")] // en dash in LaTeX
-    [InlineData("010203\\-1234")]
-    [InlineData("010203-\n1234")]
-    [InlineData("010203-\r\n1234")]
-    [InlineData("010203\n-1234")]
-    [InlineData("010203\n1234")]
-    [InlineData("010203\r\n\r\n1234")]
-    [InlineData("010203\t1234")]
-    [InlineData("010203 / 1234")]
-    [InlineData("010203.1234")]
-    [InlineData("010203_1234")]
-    [InlineData("0 1 0 2 0 3 - 1 2 3 4")]
-    [InlineData("0 1 0 2 0 3 1 2 3 4")]
-    [InlineData("0  1  0  2  0  3  -  1  2  3  4")]
-    [InlineData("0\u00A01\u00A00\u00A02\u00A00\u00A03\u00A0-\u00A01\u00A02\u00A03\u00A04")]
-    [InlineData("0\n1\n0\n2\n0\n3\n1\n2\n3\n4")] // a form with one box for each digit
-    [InlineData("0\t1\t0\t2\t0\t3\t1\t2\t3\t4")]
-    [InlineData("01 02 03-1234")]
-    [InlineData("01 02 03 - 1234")]
-    [InlineData("01 02 03 1234")]
-    [InlineData("01 02 03 12 34")]
-    [InlineData("0102 03-1234")]
-    [InlineData("01 0203-1234")]
-    [InlineData("010 203-1234")]
-    [InlineData("010203-12 34")]
-    [InlineData("010203-1 234")]
-    [InlineData("0 10203-1234")]
-    [InlineData("01020 3-1234")]
-    [InlineData("010203 12 34")]
-    [InlineData("01.02.03-1234")]
-    [InlineData("01/02/03-1234")]
-    [InlineData("01-02-03-1234")]
-    [InlineData("01.02.03 - 1234")]
-    [InlineData("O10203-1234")] // text recognition reads 0 as O and 1 as l
-    [InlineData("0l0203-l234")]
-    [InlineData("\uFF10\uFF11\uFF10\uFF12\uFF10\uFF13-\uFF11\uFF12\uFF13\uFF14")] // full-width digits
+    [MemberData(nameof(CprSpellings.Always), MemberType = typeof(CprSpellings))]
     public void Masks_however_the_number_is_written(string number)
     {
         Assert.Equal("[CPR]", CprMasker.Mask(number));
@@ -167,6 +106,12 @@ public class CprMaskerTests
     [InlineData("01.02.24-05.06.24")]
     [InlineData("20240102-1234")] // date and time in a file name
     [InlineData("20240102_123456")]
+    [InlineData("01-02-2024-123456")] // day and time
+    [InlineData("01-02-2024 1500,00")] // a line in a bank statement
+    [InlineData("01-02-2024   -1500,00")]
+    [InlineData("01.02.24 1500")]
+    [InlineData("20_12_10_85")]
+    [InlineData("31-02-2003-1234")] // 31 February
     [InlineData("CVR 12345678")]
     [InlineData("0 1 0 1 0 1 0 1 0 1 0 1")] // a row in a matrix
     [InlineData("1\n1\n0\n1\n0\n1\n0\n1\n0\n1\n0\n1")]
@@ -186,6 +131,43 @@ public class CprMaskerTests
     [InlineData("")]
     [InlineData("Ingen tal her - kun tekst")]
     public void Leaves_other_numbers_alone(string text) => Assert.Equal(text, CprMasker.Mask(text));
+
+    /// <summary>What leaves the computer is read more strictly. A day and an amount can be lost there, and nobody misses them.</summary>
+    [Theory]
+    [MemberData(nameof(CprSpellings.Always), MemberType = typeof(CprSpellings))]
+    [MemberData(nameof(CprSpellings.WhenSent), MemberType = typeof(CprSpellings))]
+    public void Hides_even_more_from_what_is_sent(string number)
+    {
+        Assert.Equal("[CPR]", CprMasker.MaskForSending(number));
+        Assert.Equal("Sundhedskort [CPR].pdf", CprMasker.MaskForSending($"Sundhedskort {number}.pdf"));
+        Assert.True(CprMasker.IsIn($"scan_{number}_pas.jpg"));
+    }
+
+    [Theory]
+    [InlineData("Skærmbillede 2026-12-05 143012.png")]
+    [InlineData("Screenshot_20261205-143012.png")]
+    [InlineData("Screenshot 2026-12-05 at 14.30.12.png")]
+    [InlineData("IMG_20260713_091502.jpg")]
+    [InlineData("WhatsApp Image 2026-12-05 at 14.30.12 (1).jpeg")]
+    [InlineData("Optagelse 05-12-2026-143012.m4a")]
+    [InlineData("møde 03.11.2026 kl 14")]
+    [InlineData("referat 2025-11-03.docx")]
+    [InlineData("faktura 1012 fra 2025.pdf")]
+    [InlineData("faktura 9876543210.pdf")] // ten digits that are no date
+    [InlineData("ring til 12345678")]
+    [InlineData("ring til 20 12 10 85")]
+    [InlineData("P3 rapport 2026 (2).docx")]
+    [InlineData("setup-31.0.15.5222-x64.exe")]
+    [InlineData("")]
+    public void Ordinary_names_are_sent_as_they_are(string name)
+    {
+        Assert.Equal(name, CprMasker.MaskForSending(name));
+        Assert.False(CprMasker.IsIn(name));
+    }
+
+    [Fact]
+    public void What_is_sent_has_no_invisible_characters() =>
+        Assert.Equal("Feriebilleder", CprMasker.MaskForSending("Fe\u200Brie\u00ADbil\u202Eleder\uFEFF"));
 
     [Fact]
     public void Masking_twice_changes_nothing()
@@ -235,6 +217,7 @@ public class CprMaskerTests
             var masked = CprMasker.Mask(text.ToString());
             Assert.Equal(masked, CprMasker.Mask(masked));
             Assert.DoesNotMatch(@"(?<!\d)\d{6}-\d{4}(?!\d)", masked);
+            Assert.DoesNotMatch(@"(?<!\d)\d{6}-\d{4}(?!\d)", CprMasker.MaskForSending(text.ToString()));
         }
     }
 
@@ -247,6 +230,8 @@ public class CprMaskerTests
         CprMasker.Mask("1" + new string(' ', 1_000_000));
         CprMasker.Mask(string.Concat(Enumerable.Repeat("010203 - ", 100_000)));
         CprMasker.Mask(string.Concat(Enumerable.Repeat("cpr ", 250_000)));
+        CprMasker.MaskForSending(string.Concat(Enumerable.Repeat("01-02-2003 ", 10_000))); // Questions, names and excerpts are short.
+        CprMasker.MaskForSending("010203" + new string('\u00AD', 1_000_000));
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"Tog {clock.Elapsed}");
     }
 }

@@ -31,6 +31,7 @@ internal sealed class Composition(string? dataFolder) : ICliServices
 
     public IProjects CreateProjects(IFileIndex index) => new Projects(index);
 
-    // ClaudeAssistant does not tell what it has used.
-    public AssistantUsage? UsageOf(IAssistant assistant) => null;
+    // Prices change, and the assistant does not know them.
+    public AssistantUsage? UsageOf(IAssistant assistant) =>
+        assistant is ClaudeAssistant { Usage: var usage } ? new(usage.Requests, usage.InputTokens, usage.OutputTokens, PriceUsd: null) : null;
 }

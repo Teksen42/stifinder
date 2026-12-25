@@ -22,25 +22,27 @@ public sealed class ClaudeAssistantTests : IDisposable
 
     public void Dispose() => _claude.Dispose();
 
-    private ClaudeAssistant Assistant(string? key = Key, string? environmentKey = null, TimeSpan? timeLimit = null) =>
-        new(new FakeKeys(key), () => _settings, _claude, () => environmentKey, timeLimit);
+    private ClaudeAssistant Assistant(string? key = Key, string? environmentKey = null, TimeSpan? timeLimit = null, bool keyFromEnvironmentToo = false) =>
+        new(new FakeKeys(key), () => _settings, _claude, () => environmentKey, timeLimit, keyFromEnvironmentToo);
 
     [Fact]
     public void Ready_takes_both_the_switch_and_a_key()
     {
         Assert.True(Assistant().IsReady);
         Assert.False(Assistant(key: null).IsReady);
-        Assert.False(Assistant(key: null, environmentKey: "  ").IsReady);
-        Assert.True(Assistant(key: null, environmentKey: "sk-ant-fra-miljoeet").IsReady);
+        Assert.False(Assistant(key: null, environmentKey: "sk-ant-fra-miljoeet").IsReady);
+        Assert.False(Assistant(key: null, environmentKey: "  ", keyFromEnvironmentToo: true).IsReady);
+        Assert.True(Assistant(key: null, environmentKey: "sk-ant-fra-miljoeet", keyFromEnvironmentToo: true).IsReady);
 
         _settings = _settings with { AiEnabled = false };
         Assert.False(Assistant().IsReady);
+        Assert.False(Assistant(environmentKey: "sk-ant-fra-miljoeet", keyFromEnvironmentToo: true).IsReady);
     }
 
     [Fact]
     public async Task Without_a_key_nothing_is_sent()
     {
-        var error = await Assert.ThrowsAsync<AssistantException>(() => Assistant(key: null).InterpretAsync("kontrakt", Today, Token));
+        var error = await Assert.ThrowsAsync<AssistantException>(() => Assistant(key: null, environmentKey: "sk-ant-fra-miljoeet").InterpretAsync("kontrakt", Today, Token));
 
         Assert.Equal(AssistantError.NoKey, error.Error);
         Assert.Empty(_claude.Bodies);
@@ -63,8 +65,8 @@ public sealed class ClaudeAssistantTests : IDisposable
     {
         _claude.Answers(EmptyInterpretation).Answers(EmptyInterpretation);
 
-        await Assistant(environmentKey: "sk-ant-fra-miljoeet").InterpretAsync("kontrakt", Today, Token);
-        await Assistant(key: null, environmentKey: " sk-ant-fra-miljoeet ").InterpretAsync("kontrakt", Today, Token);
+        await Assistant(environmentKey: "sk-ant-fra-miljoeet", keyFromEnvironmentToo: true).InterpretAsync("kontrakt", Today, Token);
+        await Assistant(key: null, environmentKey: " sk-ant-fra-miljoeet ", keyFromEnvironmentToo: true).InterpretAsync("kontrakt", Today, Token);
 
         Assert.Contains(Key, _claude.Headers[0], StringComparison.Ordinal);
         Assert.Contains("sk-ant-fra-miljoeet", _claude.Headers[1], StringComparison.Ordinal);
@@ -145,6 +147,39 @@ public sealed class ClaudeAssistantTests : IDisposable
         var error = await Assert.ThrowsAsync<AssistantException>(() => Assistant().InterpretAsync("kontrakt", Today, Token));
         Assert.Equal(AssistantError.Other, error.Error);
         Assert.Equal(4, _claude.Bodies.Count);
+    }
+
+    /// <summary>The numbers the service sends with each answer, also for an answer that could not be used.</summary>
+    [Fact]
+    public async Task What_it_costs_is_counted()
+    {
+        using var assistant = Assistant();
+        Assert.Equal(new ClaudeUsage(0, 0, 0), assistant.Usage);
+
+        _claude.Answers(EmptyInterpretation);
+        await assistant.InterpretAsync("kontrakt", Today, Token);
+        Assert.Equal(new ClaudeUsage(1, 100, 50), assistant.Usage);
+
+        _claude.Fails(529, "overloaded_error", "try later").Answers("ikke json");
+        await Assert.ThrowsAsync<AssistantException>(() => assistant.InterpretAsync("kontrakt", Today, Token));
+        Assert.Equal(new ClaudeUsage(2, 200, 100), assistant.Usage);
+
+        _claude.StopsWith("schema_enforcement_failed").Answers(EmptyInterpretation);
+        await assistant.InterpretAsync("kontrakt", Today, Token);
+        Assert.Equal(new ClaudeUsage(4, 400, 150), assistant.Usage);
+    }
+
+    [Fact]
+    public async Task An_answer_that_does_not_say_what_it_cost_is_still_an_answer()
+    {
+        _claude.Responds(HttpStatusCode.OK, """
+            {"id":"msg_test","type":"message","role":"assistant","model":"claude-haiku-5-5","stop_reason":"end_turn","stop_sequence":null,
+             "content":[{"type":"text","text":"{\"groups\":[[\"kontrakt\"]],\"kinds\":[],\"extensions\":[],\"from\":null,\"to\":null,\"folder\":null,\"sort\":\"relevance\"}"}]}
+            """);
+        using var assistant = Assistant();
+
+        Assert.Single((await assistant.InterpretAsync("kontrakt", Today, Token)).Groups);
+        Assert.Equal(new ClaudeUsage(1, 0, 0), assistant.Usage);
     }
 
     [Fact]

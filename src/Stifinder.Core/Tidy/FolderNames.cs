@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text;
-using Stifinder.Core.Ai;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Text;
 
 namespace Stifinder.Core.Tidy;
@@ -10,6 +10,7 @@ internal static class FolderNames
 {
     private const int MaxLength = 40;
     private static readonly char[] Separators = ['/', '\\'];
+    private static readonly char[] Braces = ['{', '}'];
     private static readonly char[] Invalid = Path.GetInvalidFileNameChars();
     private static readonly HashSet<string> Reserved = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -37,7 +38,7 @@ internal static class FolderNames
     /// </summary>
     public static string? Clean(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 200 || CprNumbers.In(raw))
+        if (string.IsNullOrWhiteSpace(raw) || raw.Length > 200 || CprMasker.IsIn(raw))
         {
             return null;
         }
@@ -68,14 +69,36 @@ internal static class FolderNames
         return clean.Any(char.IsLetterOrDigit) && clean[0] != '$' && IsUsable(clean) ? clean : null;
     }
 
-    /// <summary>One plain name that Windows keeps as it is written. Folders the user made can have any such name.</summary>
+    /// <summary>
+    /// One plain name that Windows keeps as it is written. A name with a class in braces, such as "R.{645FF040-...}", is
+    /// shown as something else, and the files in the folder cannot be seen. So no braces at all.
+    /// </summary>
     public static bool IsUsable(string? name) =>
         !string.IsNullOrWhiteSpace(name) &&
         name.Length <= 255 &&
         name.IndexOfAny(Invalid) < 0 &&
+        name.IndexOfAny(Braces) < 0 &&
+        !HasBrokenCharacter(name) &&
         name[^1] is not ('.' or ' ') &&
         name[0] != ' ' &&
         !Reserved.Contains(name.Split('.')[0].TrimEnd());
+
+    /// <summary>
+    /// True when there is half an emoji in the name. Windows allows it, but no text file can hold it, so the journal would
+    /// write another name down and the undo would never find the file.
+    /// </summary>
+    public static bool HasBrokenCharacter(string name)
+    {
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (char.IsSurrogate(name[i]) && !char.IsSurrogatePair(name, i++))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The folder that is there already under this name or one that means the same.</summary>
     public static string? FindExisting(string name, IEnumerable<string> existing)
@@ -114,7 +137,7 @@ internal static class FolderNames
         {
             var ending = string.Create(CultureInfo.InvariantCulture, $" ({number}){extension}");
             var room = Math.Max(1, 255 - ending.Length);
-            path = Path.Combine(folder, (name.Length > room ? name[..room] : name) + ending);
+            path = Path.Combine(folder, Cut(name, room) + ending);
         }
 
         return path;
@@ -145,8 +168,12 @@ internal static class FolderNames
         }
 
         var space = name.LastIndexOf(' ', MaxLength);
-        return name[..(space > MaxLength / 2 ? space : MaxLength)];
+        return space > MaxLength / 2 ? name[..space] : Cut(name, MaxLength);
     }
+
+    /// <summary>An emoji takes two places, and half of one is not a name Windows and the journal agree on.</summary>
+    private static string Cut(string name, int length) =>
+        name.Length <= length ? name : name[..(char.IsHighSurrogate(name[length - 1]) ? length - 1 : length)];
 
     private static Dictionary<string, int> BuildSynonyms(params string[][] groups)
     {
