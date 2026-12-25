@@ -46,6 +46,8 @@ public sealed class FileIndexer : IIndexControl
     private long _lastPublish;
     private int _raising;
     private int _readSinceTidying;
+    private long _lastScrub;
+    private int _isScrubbing;
 
     public FileIndexer(AppPaths paths, Func<AppSettings> settings)
         : this(paths, settings, new IndexerOptions())
@@ -60,7 +62,7 @@ public sealed class FileIndexer : IIndexControl
         _settings = settings;
         _options = options;
         _log = new IndexLog(paths.LogFile);
-        _tracker = new WorkTracker(PublishNow, OnWorkChanged);
+        _tracker = new WorkTracker(BeforeIdle, OnWorkChanged);
         _queue = new ReadingQueue(_tracker, options.IsBatteryLow, options.BatteryCheckInterval);
         _disk = new DiskWatch(options, _tracker, _log, ReadScope, ScanAll, ScanSome);
         _publishTimer = new Timer(_ => PublishNow());
@@ -634,6 +636,39 @@ public sealed class FileIndexer : IIndexControl
         }
 
         Raise();
+    }
+
+    /// <summary>The last things to do before the index calls itself up to date.</summary>
+    private void BeforeIdle()
+    {
+        PublishNow();
+        ScrubWhenDue();
+    }
+
+    /// <summary>
+    /// A deleted file's words are only marked as gone in the full-text table. When nothing else is waiting they are
+    /// cleared out for good, so the text of a deleted document cannot be read out of the database file.
+    /// </summary>
+    private void ScrubWhenDue()
+    {
+        if (!_tracker.IsIdle || _stop.IsCancellationRequested || _writer is not { Database.HasLeftoverWords: true } writer)
+        {
+            return;
+        }
+
+        var last = Interlocked.Read(ref _lastScrub);
+        if ((last != 0 && Stopwatch.GetElapsedTime(last) < _options.ScrubInterval) || Interlocked.Exchange(ref _isScrubbing, 1) == 1)
+        {
+            return;
+        }
+
+        Interlocked.Exchange(ref _lastScrub, Stopwatch.GetTimestamp());
+        _tracker.Begin();
+        writer.Scrub(() =>
+        {
+            Interlocked.Exchange(ref _isScrubbing, 0);
+            _tracker.End();
+        });
     }
 
     private void Raise()

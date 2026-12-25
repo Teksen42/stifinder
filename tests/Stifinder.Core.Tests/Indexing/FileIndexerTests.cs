@@ -360,6 +360,39 @@ public sealed class FileIndexerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_words_of_a_deleted_file_are_cleared_out_of_the_database_file()
+    {
+        Files.Write("hemmelig.txt", "Opsigelse qzxhemmeligtord fra Novafikt");
+        Files.Write("andet.txt", "Noget helt andet");
+        await _fixture.StartAsync();
+        Assert.True(InDatabaseFile("qzxhemmeligtord"));
+
+        File.Delete(Files.Combine("hemmelig.txt"));
+        await _fixture.UntilAsync(() => !_fixture.Has("hemmelig.txt"), "filen er ude af indekset");
+
+        Assert.False(InDatabaseFile("qzxhemmeligtord"));
+        Assert.False(InDatabaseFile("hemmelig.txt"));
+        Assert.Equal(["andet.txt"], _fixture.Search("andet"));
+
+        bool InDatabaseFile(string word)
+        {
+            var found = false;
+            foreach (var path in (string[])[_fixture.Paths.IndexDatabase, _fixture.Paths.IndexDatabase + "-wal"])
+            {
+                if (File.Exists(path))
+                {
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    var bytes = new byte[stream.Length];
+                    stream.ReadExactly(bytes);
+                    found |= bytes.AsSpan().IndexOf(System.Text.Encoding.UTF8.GetBytes(word)) >= 0;
+                }
+            }
+
+            return found;
+        }
+    }
+
+    [Fact]
     public async Task A_file_is_saved_in_the_database_before_it_is_read()
     {
         // The file being read is blamed for a crash through its row. PDF files are read before everything else, so in a

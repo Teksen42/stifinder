@@ -19,6 +19,7 @@ internal sealed class DatabaseWriter(string databasePath, IndexDatabase database
     private static readonly TimeSpan LongestBatch = TimeSpan.FromMilliseconds(250);
 
     private static readonly DatabaseChange StartOverMark = new(_ => { }, _ => { });
+    private static readonly Action<IndexDatabase> ScrubMark = _ => { };
 
     private readonly BlockingCollection<DatabaseChange> _changes = new(new ConcurrentQueue<DatabaseChange>());
     private Thread? _thread;
@@ -50,6 +51,11 @@ internal sealed class DatabaseWriter(string databasePath, IndexDatabase database
     /// <summary>Throws the whole database away. Changes added before this are lost, changes added after go into the new one.</summary>
     public void StartOver() => Add(StartOverMark);
 
+    /// <summary>
+    /// Clears the words of removed texts out of the file, after what is already waiting. See <see cref="IndexDatabase.ScrubWords"/>.
+    /// </summary>
+    public void Scrub(Action done) => Add(new DatabaseChange(ScrubMark, _ => done()));
+
     /// <summary>Something else found damage, for example a search.</summary>
     public void ReportDamage()
     {
@@ -80,11 +86,18 @@ internal sealed class DatabaseWriter(string databasePath, IndexDatabase database
             var next = first;
             var clock = Stopwatch.StartNew();
             var startOver = false;
+            DatabaseChange? scrub = null;
             do
             {
                 if (next == StartOverMark)
                 {
                     startOver = true;
+                    break;
+                }
+
+                if (next.Write == ScrubMark)
+                {
+                    scrub = next;
                     break;
                 }
 
@@ -101,6 +114,12 @@ internal sealed class DatabaseWriter(string databasePath, IndexDatabase database
             if (startOver)
             {
                 Replace();
+            }
+
+            if (scrub is not null)
+            {
+                Scrub();
+                scrub.Saved(true);
             }
         }
     }
@@ -131,6 +150,27 @@ internal sealed class DatabaseWriter(string databasePath, IndexDatabase database
         foreach (var change in batch)
         {
             change.Saved(saved);
+        }
+    }
+
+    private void Scrub()
+    {
+        if (Volatile.Read(ref _isDamaged) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            _database.ScrubWords();
+        }
+        catch (SqliteException e) when (IndexDatabase.IsDamage(e))
+        {
+            ReportDamage();
+        }
+        catch (Exception e) when (e is SqliteException or InvalidOperationException or IOException)
+        {
+            log.Write("Kunne ikke rydde ord fra slettede filer ud af databasen.", e);
         }
     }
 

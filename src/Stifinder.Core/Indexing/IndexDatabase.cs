@@ -98,6 +98,7 @@ internal sealed class IndexDatabase : IDisposable
     private const int SchemaVersion = 1;
 
     private const string LastFullScanKey = "last_full_scan";
+    private const string LeftoversKey = "leftover_words";
 
     private const string Schema = """
         CREATE TABLE files (
@@ -128,6 +129,8 @@ internal sealed class IndexDatabase : IDisposable
     private readonly SqliteCommand _saveWords;
     private readonly SqliteCommand _removeWords;
     private bool _isClosed;
+    private bool _removedWords;
+    private volatile bool _hasLeftovers;
 
     private IndexDatabase(string path, SqliteConnection writer, bool startedOver)
     {
@@ -142,31 +145,24 @@ internal sealed class IndexDatabase : IDisposable
         _removeText = Prepare("DELETE FROM texts WHERE id = $id", "$id");
         _saveWords = Prepare("INSERT INTO words (rowid, body) VALUES ($id, $body)", "$id", "$body");
         _removeWords = Prepare("DELETE FROM words WHERE rowid = $id", "$id");
+        _hasLeftovers = Fact(LeftoversKey) == "1";
     }
 
     /// <summary>True when there was no usable index, so everything has to be read again.</summary>
     public bool StartedOver { get; }
 
+    /// <summary>
+    /// True when words of removed or changed texts still lie in the full-text table. It only marks them as gone, and
+    /// they stay in the file until <see cref="ScrubWords"/> has run. Remembered in the file, so it survives a restart.
+    /// </summary>
+    public bool HasLeftoverWords => _hasLeftovers;
+
     public DateTime? LastFullScanUtc
     {
-        get
-        {
-            using var command = _writer.CreateCommand();
-            command.CommandText = "SELECT value FROM facts WHERE name = $name";
-            command.Parameters.AddWithValue("$name", LastFullScanKey);
-            return command.ExecuteScalar() is string text && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
-                ? new DateTime(ticks, DateTimeKind.Utc)
-                : null;
-        }
-
-        set
-        {
-            using var command = _writer.CreateCommand();
-            command.CommandText = "INSERT OR REPLACE INTO facts VALUES ($name, $value)";
-            command.Parameters.AddWithValue("$name", LastFullScanKey);
-            command.Parameters.AddWithValue("$value", (value ?? DateTime.UnixEpoch).Ticks.ToString(CultureInfo.InvariantCulture));
-            command.ExecuteNonQuery();
-        }
+        get => Fact(LastFullScanKey) is { } text && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)
+            ? new DateTime(ticks, DateTimeKind.Utc)
+            : null;
+        set => SetFact(LastFullScanKey, (value ?? DateTime.UnixEpoch).Ticks.ToString(CultureInfo.InvariantCulture));
     }
 
     /// <summary>Opens the index. A damaged one is set aside, and one from another version of the program is thrown away.</summary>
@@ -245,7 +241,35 @@ internal sealed class IndexDatabase : IDisposable
         }
 
         changes();
+        if (_removedWords && !_hasLeftovers)
+        {
+            SetFact(LeftoversKey, "1", transaction);
+        }
+
         transaction.Commit();
+        _hasLeftovers |= _removedWords;
+        _removedWords = false;
+    }
+
+    /// <summary>
+    /// Writes the full-text table anew without the words of removed texts, and empties the log of changes, where old
+    /// pages can lie. Takes as long as the index is large, so it is for when nothing else is waiting. Call it from the
+    /// writing thread, outside <see cref="Write"/>.
+    /// </summary>
+    public void ScrubWords()
+    {
+        using (var transaction = _writer.BeginTransaction())
+        {
+            using var optimize = _writer.CreateCommand();
+            optimize.Transaction = transaction;
+            optimize.CommandText = "INSERT INTO words(words) VALUES('optimize')";
+            optimize.ExecuteNonQuery();
+            SetFact(LeftoversKey, "0", transaction);
+            transaction.Commit();
+        }
+
+        _hasLeftovers = false;
+        Execute(_writer, "PRAGMA wal_checkpoint(TRUNCATE);");
     }
 
     public void SaveFile(StoredFile file) => Run(_saveFile,
@@ -255,7 +279,7 @@ internal sealed class IndexDatabase : IDisposable
     /// <summary>Replaces the text of a file, in both tables. Null removes it.</summary>
     public void SaveText(long id, StoredText? text)
     {
-        Run(_removeWords, id);
+        _removedWords |= Run(_removeWords, id) > 0;
         if (text is null)
         {
             Run(_removeText, id);
@@ -345,7 +369,9 @@ internal sealed class IndexDatabase : IDisposable
         var connection = Connect(path);
         try
         {
-            Execute(connection, "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA journal_size_limit = 33554432; PRAGMA cache_size = -16000;");
+            // secure_delete: what is removed is written over with zeroes, and not just marked as free, so the text of a
+            // deleted file cannot be read out of the database file afterwards.
+            Execute(connection, "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA journal_size_limit = 33554432; PRAGMA cache_size = -16000; PRAGMA secure_delete = ON;");
             var version = Scalar(connection, "PRAGMA user_version");
             var isEmpty = Scalar(connection, "SELECT count(*) FROM sqlite_master") == 0;
             if (isEmpty)
@@ -430,13 +456,31 @@ internal sealed class IndexDatabase : IDisposable
         return command;
     }
 
-    private static void Run(SqliteCommand command, params ReadOnlySpan<object> values)
+    private static int Run(SqliteCommand command, params ReadOnlySpan<object> values)
     {
         for (var i = 0; i < values.Length; i++)
         {
             command.Parameters[i].Value = values[i];
         }
 
+        return command.ExecuteNonQuery();
+    }
+
+    private string? Fact(string name)
+    {
+        using var command = _writer.CreateCommand();
+        command.CommandText = "SELECT value FROM facts WHERE name = $name";
+        command.Parameters.AddWithValue("$name", name);
+        return command.ExecuteScalar() as string;
+    }
+
+    private void SetFact(string name, string value, SqliteTransaction? transaction = null)
+    {
+        using var command = _writer.CreateCommand();
+        command.Transaction = transaction ?? _saveFile.Transaction;
+        command.CommandText = "INSERT OR REPLACE INTO facts VALUES ($name, $value)";
+        command.Parameters.AddWithValue("$name", name);
+        command.Parameters.AddWithValue("$value", value);
         command.ExecuteNonQuery();
     }
 

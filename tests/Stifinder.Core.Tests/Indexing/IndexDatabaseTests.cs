@@ -39,6 +39,58 @@ public sealed class IndexDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void Nothing_of_a_removed_text_is_left_in_the_file()
+    {
+        // SQLite only marks the place as free. The words lay there until something else was written over them, and a
+        // copy of the file could still be read: the text of a deleted document, long after it was deleted.
+        var secret = StoredText.From(MaskedText.From("Opsigelse qzxhemmeligtord fra Novafikt, og en masse andet " + string.Join(' ', Enumerable.Range(0, 400).Select(i => "ord" + (i * 7919)))))!;
+        var file = new StoredFile(1, @"C:\Mappe\qzxhemmeligtnavn.pdf", false, 10, DateTime.UnixEpoch, DateTime.UnixEpoch, ContentState.Indexed, Recognition.None, false, 0);
+        using (var database = IndexDatabase.Open(DatabasePath))
+        {
+            database.Write(() =>
+            {
+                database.SaveFile(file);
+                database.SaveText(1, secret);
+                for (var i = 2; i < 40; i++)
+                {
+                    database.SaveFile(file with { Id = i, Path = $@"C:\Mappe\fil {i}.pdf" });
+                    database.SaveText(i, StoredText.From(MaskedText.From("En helt almindelig tekst nummer " + i)));
+                }
+            });
+            Assert.True(Contains(All(), "qzxhemmeligtord"u8)); // the test can see it while it is there
+            Assert.False(database.HasLeftoverWords);
+            database.Write(() => database.Remove(1));
+            Assert.True(database.HasLeftoverWords);
+        }
+
+        using (var database = IndexDatabase.Open(DatabasePath))
+        {
+            Assert.True(database.HasLeftoverWords); // remembered, so it is done after a restart too
+            database.ScrubWords();
+            Assert.False(database.HasLeftoverWords);
+            Assert.Equal([2], Search(database, "nummer 2"));
+        }
+
+        var left = All();
+
+        Assert.False(Contains(left, "qzxhemmeligtnavn"u8), "Navnet står der endnu.");
+        Assert.False(Contains(left, secret.Packed.AsSpan(0, 32)), "Den pakkede tekst står der endnu.");
+        Assert.False(Contains(left, "qzxhemmeligtord"u8), "Ordet står der endnu.");
+
+        byte[] All() => [.. ReadShared(DatabasePath), .. File.Exists(DatabasePath + "-wal") ? ReadShared(DatabasePath + "-wal") : []];
+
+        static bool Contains(ReadOnlySpan<byte> all, ReadOnlySpan<byte> part) => all.IndexOf(part) >= 0;
+
+        static byte[] ReadShared(string path)
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            return bytes;
+        }
+    }
+
+    [Fact]
     public void Finds_words_phrases_and_beginnings()
     {
         using var database = With("Ansættelseskontrakt med Novafikt om løn", "Kontrakten er på plads", "Noget helt andet om lønnen");
