@@ -15,6 +15,10 @@ $env:DOTNET_NOLOGO = 'true'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = 'true'
 $env:DOTNET_COVERAGE_TELEMETRY_OPTOUT = '1'
 
+# NuGet tjekker selv for sikkerhedshuller, når pakkerne hentes, og en advarsel er en fejl. Så kunne koden pludselig ikke bygges,
+# fordi nogen har fundet et hul i en pakke. Her er byg og pakketjek to forskellige svar, og pakketjek.ps1 står for det sidste.
+$env:NuGetAudit = 'false'
+
 # Samme regel som i Directory.Build.props: uden for kildemappen, så OneDrive ikke synkroniserer byggefiler.
 function Get-Byggemappe {
     if ($env:STIFINDER_ARTIFACTS) { return [IO.Path]::GetFullPath($env:STIFINDER_ARTIFACTS) }
