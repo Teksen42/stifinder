@@ -70,6 +70,13 @@ internal sealed partial class DiskFiles : IPreviewFiles
             0);
         if (!handle.IsInvalid)
         {
+            // The handle knows what a shortcut ends at, where the path only knows the shortcut itself.
+            if (CloudFiles.IsCloudOnly(File.GetAttributes(handle)))
+            {
+                handle.Dispose();
+                throw new CloudOnlyException();
+            }
+
             return new FileStream(handle, FileAccess.Read, bufferSize: 64 * 1024);
         }
 
