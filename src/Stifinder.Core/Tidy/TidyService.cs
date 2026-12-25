@@ -461,10 +461,6 @@ public sealed class TidyService : ITidyService, IDisposable
                 {
                     continue; // Somebody took the name in the meantime. The next line in the journal replaces this one.
                 }
-                catch (Exception e) when (!WasNeverTouched(e, file.FullName) && File.Exists(destination))
-                {
-                    // Windows complained, but the file is where it should be: the name was free a moment ago.
-                }
                 catch (Exception e) when (e is not OutOfMemoryException)
                 {
                     return Failed(
@@ -514,7 +510,10 @@ public sealed class TidyService : ITidyService, IDisposable
         private JournalLine Line(string type, FileInfo file, string? destination) =>
             new(type, Handled, file.FullName, destination, file.Length, ModifiedUtc: file.LastWriteTimeUtc, CreatedUtc: file.CreationTimeUtc);
 
-        /// <summary>When the file is gone the journal has to stay in doubt, so the undo can tell the user too.</summary>
+        /// <summary>
+        /// When the file is gone the journal has to stay in doubt, and the undo finds out. Even a file with the right name
+        /// in the right folder does not count here: another Stifinder can have moved it, and it is in that one's journal.
+        /// </summary>
         private string Failed(FileInfo file, Exception exception, string left, string gone)
         {
             if (!WasNeverTouched(exception, file.FullName))

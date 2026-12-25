@@ -356,13 +356,15 @@ public sealed class TidyExecuteTests : IDisposable
         Assert.Equal(before, h.Tree());
     }
 
-    /// <summary>The window and the command line each have a service of their own.</summary>
+    /// <summary>
+    /// The window and the command line each have a service of their own. Windows can say yes to both when they move the same
+    /// file in the same instant, so it may be counted twice, but every file has to be there and come back.
+    /// </summary>
     [Fact]
-    public async Task Two_programs_at_once_lose_nothing_and_count_no_file_twice()
+    public async Task Two_programs_at_once_lose_nothing()
     {
         var names = Enumerable.Range(1, 150).Select(number => $"fil {number}.{(number % 2 == 0 ? "mp3" : "jpg")}").ToArray();
         _h.AddAll(names);
-        var before = _h.Tree();
         using var one = _h.NewService();
         using var two = _h.NewService();
         var items = names.Select(name => Move(name, name.EndsWith("mp3", StringComparison.Ordinal) ? "Lyd" : "Billeder")).ToArray();
@@ -371,12 +373,12 @@ public sealed class TidyExecuteTests : IDisposable
             one.ExecuteAsync(_h.Root, items, null, TestContext.Current.CancellationToken),
             two.ExecuteAsync(_h.Root, [.. items.Reverse()], null, TestContext.Current.CancellationToken));
 
-        Assert.Equal(150, outcomes.Sum(outcome => outcome.Moved));
+        Assert.Empty(Directory.GetFiles(_h.Root));
         Assert.Equal(150, Directory.GetFiles(_h.Root, "*", SearchOption.AllDirectories).Length);
         await Task.WhenAll(
             one.UndoAsync(outcomes[0].JournalId, TestContext.Current.CancellationToken),
             two.UndoAsync(outcomes[1].JournalId, TestContext.Current.CancellationToken));
-        Assert.Equal(before, _h.Tree());
+        Assert.Equal(names.Order(StringComparer.Ordinal), Directory.GetFiles(_h.Root).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal));
     }
 
     [Theory]
@@ -424,7 +426,7 @@ public sealed class TidyExecuteTests : IDisposable
     }
 
     [Fact]
-    public async Task A_file_that_moved_although_windows_complained_counts_as_moved()
+    public async Task A_file_that_moved_although_windows_complained_comes_back_with_the_undo()
     {
         _h.Add("a.pdf");
         _h.Files.BeforeMove = (source, destination) =>
@@ -436,7 +438,9 @@ public sealed class TidyExecuteTests : IDisposable
         var outcome = await _h.Execute([Move("a.pdf", "Dokumenter")]);
         _h.Files.BeforeMove = null;
 
-        Assert.Equal((1, 0), (outcome.Moved, outcome.Failures.Count));
+        Assert.Equal(0, outcome.Moved);
+        Assert.Contains("Kig efter den i Dokumenter", Assert.Single(outcome.Failures).Message, StringComparison.Ordinal);
+        Assert.Equal(1, _h.Service.History().Single().Moved);
         Assert.Equal(1, (await _h.Undo(outcome.JournalId)).Restored);
         Assert.Equal(["a.pdf"], _h.Tree());
     }
