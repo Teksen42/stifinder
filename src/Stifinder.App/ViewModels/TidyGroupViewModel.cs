@@ -106,7 +106,7 @@ internal sealed partial class TidyHistoryViewModel(TidyHistoryItem item, string 
     public string WhatText =>
         $"{Danish.Files(Item.Moved)} flyttet"
         + (Item.Recycled > 0 ? $", {Danish.Number(Item.Recycled)} i papirkurven" : "")
-        + (Item is { Undone: false, Uncertain: > 0 } ? $", {Danish.Count(Item.Uncertain, "usikker", "usikre")}" : "");
+        + (Item is { Undone: false, Uncertain: > 0 } ? $", {Danish.Number(Item.Uncertain)} er måske ikke flyttet" : "");
 
     public bool IsUndone => Item.Undone;
 

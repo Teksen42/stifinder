@@ -43,7 +43,7 @@ public sealed class MainViewModelTests
         Assert.Equal(Page.Home, main.Page);
         Assert.False(askedForFocus);
         Assert.False(main.Toast.IsShown);
-        Assert.StartsWith("Oprydningen i Overførsler blev afbrudt.", main.Tidy.Interrupted[0].ToString(), StringComparison.Ordinal);
+        Assert.StartsWith("Oprydningen i Overførsler blev afbrudt, og Stifinder ved ikke, hvor", main.Tidy.Interrupted[0].ToString(), StringComparison.Ordinal);
 
         main.Tidy.CloseNoteCommand.Execute(main.Tidy.Interrupted[0]);
         main.Go(Location.Tidy());

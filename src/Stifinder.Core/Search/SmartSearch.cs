@@ -143,7 +143,7 @@ public sealed partial class SmartSearch(
     {
         AssistantError.NoKey => "Der mangler en nøgle til Claude.",
         AssistantError.InvalidKey => "Claude kender ikke nøglen. Ret den under Indstillinger.",
-        AssistantError.NoCredit => "Der er ikke flere penge på din konto hos Claude.",
+        AssistantError.NoCredit => "Der er ikke flere penge på din konto hos Anthropic.",
         AssistantError.RateLimited => "Claude har for travlt lige nu.",
         AssistantError.Offline => "Der er ingen forbindelse til Claude.",
         AssistantError.Refused => "Claude ville ikke svare på det spørgsmål.",

@@ -19,9 +19,9 @@ public sealed class DanishTextTests
     public void Sizes(long bytes, string expected) => Assert.Equal(expected, DanishText.Size(bytes));
 
     [Theory]
-    [InlineData("2026-12-25 09:05", "i dag kl. 09:05")]
-    [InlineData("2026-12-24 23:59", "i går kl. 23:59")]
-    [InlineData("2026-03-01 08:00", "1. marts kl. 08:00")]
+    [InlineData("2026-12-25 09:05", "i dag kl. 09.05")]
+    [InlineData("2026-12-24 23:59", "i går kl. 23.59")]
+    [InlineData("2026-03-01 08:00", "1. marts kl. 08.00")]
     [InlineData("2025-05-17 08:00", "17. maj 2025")]
     [InlineData("2027-01-02 08:00", "2. januar 2027")]
     [InlineData("1601-01-01 01:00", "ukendt")]

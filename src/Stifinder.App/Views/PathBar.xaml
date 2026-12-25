@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:Stifinder.App.Controls"
              xmlns:n="clr-namespace:Stifinder.App.Navigation"
+             xmlns:t="clr-namespace:Stifinder.App.Theme"
              Focusable="False">
     <Grid>
         <Grid.ColumnDefinitions>
@@ -50,7 +51,7 @@
 
         <Border Height="36" CornerRadius="8" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" Visibility="{Binding IsEditingPath, Converter={x:Static c:ShowWhen.Instance}}">
             <DockPanel Margin="11,0">
-                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Caption}" Foreground="{DynamicResource Danger}" Text="{Binding PathError}" VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.LiveSetting="Assertive" />
+                <TextBlock DockPanel.Dock="Right" Style="{StaticResource Caption}" Foreground="{DynamicResource Danger}" Text="{Binding PathError}" VerticalAlignment="Center" Margin="10,0,0,0" AutomationProperties.LiveSetting="Assertive" t:Spoken.On="{Binding PathError}" />
                 <TextBox x:Name="PathBox" Style="{StaticResource PlainTextBox}" FontFamily="{StaticResource MonoFont}" FontSize="13" Text="{Binding PathInput, UpdateSourceTrigger=PropertyChanged}"
                          AutomationProperties.Name="Sti" IsVisibleChanged="OnPathBoxShown" LostKeyboardFocus="OnPathBoxLeft">
                     <TextBox.InputBindings>

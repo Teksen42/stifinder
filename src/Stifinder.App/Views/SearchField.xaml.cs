@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
 
 namespace Stifinder.App.Views;
@@ -66,10 +67,12 @@ internal sealed partial class SearchField : UserControl
             case Key.Down:
                 search.MoveDown();
                 e.Handled = search.Selected is not null;
+                SayChosen(search);
                 break;
             case Key.Up:
                 search.MoveUp();
                 e.Handled = true;
+                SayChosen(search);
                 break;
             case Key.Space when search.IsPicked && Keyboard.Modifiers == ModifierKeys.None:
                 e.Handled = true;
@@ -89,6 +92,9 @@ internal sealed partial class SearchField : UserControl
                 break;
         }
     }
+
+    /// <summary>The keyboard never leaves the field, so a screen reader would not notice that another hit is chosen.</summary>
+    private void SayChosen(SearchViewModel search) => Spoken.Say(Box, search.Selected?.SpokenName ?? "Søgefeltet");
 
     private void OnClear(object sender, RoutedEventArgs e)
     {

@@ -91,7 +91,7 @@ try {
             }
         }
 
-        Invoke-Trin 'tilføje "Åbn i VS Code", "Åbn i IntelliJ", "Vis i Stifinder" og "Ryd op her" til højreklikmenuen' {
+        Invoke-Trin 'tilføje "Åbn i VS Code", "Åbn i IntelliJ", "Vis i programmet Stifinder" og "Ryd op her" til højreklikmenuen' {
             $kode = Invoke-Stifinder $Program '--installer-menu'
             if ($kode -ne 0 -or @(Get-MenuNoegler).Count -eq 0) {
                 throw "Programmet er installeret, men højreklikmenuen kunne ikke sættes op (kode $kode). Kør Installer.cmd igen, eller slå menuen til i Stifinders indstillinger."
