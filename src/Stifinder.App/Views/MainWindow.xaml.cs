@@ -273,6 +273,14 @@ internal sealed partial class MainWindow : Window
             case Key.Tab when _main.Preview.IsQuickOpen && !Quick.IsKeyboardFocusWithin:
                 Quick.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
                 break;
+            case Key.Tab when modifiers == ModifierKeys.None && ReferenceEquals(Keyboard.FocusedElement, this):
+                // What had the keyboard has gone, like a folder taken out of the settings. Begin on the page and not in the title bar.
+                if (!Pages.MoveFocus(new TraversalRequest(FocusNavigationDirection.First)))
+                {
+                    return;
+                }
+
+                break;
             case Key.F or Key.K or Key.E when modifiers == ModifierKeys.Control:
                 Search.FocusText(selectAll: true);
                 break;
