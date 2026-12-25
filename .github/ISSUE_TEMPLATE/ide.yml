@@ -1,0 +1,22 @@
+name: Idé
+description: Noget, programmet burde kunne
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Hvad er besværligt i dag?
+      description: Beskriv problemet før løsningen.
+      placeholder: Når jeg skal finde ..., må jeg ...
+    validations:
+      required: true
+  - type: textarea
+    id: loesning
+    attributes:
+      label: Hvad ville hjælpe?
+  - type: checkboxes
+    id: loefter
+    attributes:
+      label: Løfterne
+      options:
+        - label: Idéen kan laves, uden at filers indhold forlader computeren, og uden at noget slettes endeligt

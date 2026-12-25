@@ -1,0 +1,62 @@
+name: Fejl
+description: Noget virker ikke, som det skal
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Sagen kan læses af alle. Skriv ikke CPR-numre, nøgler eller private filnavne. Handler det om sikkerhed, så brug fanen Security.
+  - type: textarea
+    id: hvad
+    attributes:
+      label: Hvad skete der?
+      placeholder: Jeg søgte efter "lejekontrakt", og ...
+    validations:
+      required: true
+  - type: textarea
+    id: forventet
+    attributes:
+      label: Hvad skulle der være sket?
+    validations:
+      required: true
+  - type: textarea
+    id: trin
+    attributes:
+      label: Sådan kan man se det
+      placeholder: |
+        1. Åbn mappen ...
+        2. Tryk på ...
+    validations:
+      required: true
+  - type: dropdown
+    id: del
+    attributes:
+      label: Hvor i programmet?
+      options:
+        - Søgning
+        - Oprydning
+        - Vindue og visning
+        - Højrekliksmenu og editorer
+        - Kommandolinje
+        - Andet
+    validations:
+      required: true
+  - type: dropdown
+    id: filer
+    attributes:
+      label: Skete der noget med dine filer?
+      description: Er en fil væk, flyttet forkert eller overskrevet, bliver sagen taget først.
+      options:
+        - Nej
+        - Ja, en fil blev flyttet forkert
+        - Ja, en fil mangler eller blev overskrevet
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version af Stifinder og Windows
+      description: Højreklik på Stifinder.exe, vælg Egenskaber og Detaljer. Windows' version ses med winver.
+      placeholder: Stifinder 1.0.0, Windows 11 25H2
+    validations:
+      required: true
