@@ -6,7 +6,11 @@ namespace Stifinder.Cli;
 /// <summary>Finds the command, runs it, and turns every outcome into an exit code.</summary>
 internal static class CliApp
 {
-    public static IReadOnlyList<CommandSpec> Commands { get; } = [];
+    public static IReadOnlyList<CommandSpec> Commands { get; } =
+    [
+        IndexCommand.Spec,
+        FindCommand.Spec,
+    ];
 
     public static async Task<int> RunAsync(IReadOnlyList<string> arguments, CliEnvironment environment, CancellationToken cancellationToken)
     {
