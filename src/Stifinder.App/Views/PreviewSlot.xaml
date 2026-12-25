@@ -5,6 +5,9 @@
              xmlns:d="clr-namespace:Stifinder.App.Demo"
              xmlns:preview="clr-namespace:Stifinder.Preview;assembly=Stifinder.Preview"
              Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/Theme/PreviewControls.xaml" />
+    </UserControl.Resources>
     <Grid>
         <Grid x:Name="Place" Visibility="{Binding Subject, Converter={x:Static c:ShowWhen.Instance}}">
             <preview:PreviewPane x:Name="Pane" Path="{Binding Subject.Path}" OpenCommand="{Binding OpenCommand}" LinkRequested="OnLink" />
