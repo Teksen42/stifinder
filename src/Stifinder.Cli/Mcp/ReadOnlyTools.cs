@@ -30,11 +30,10 @@ internal sealed class ReadOnlyTools(Task ready, IFileIndex index, ISmartSearch s
     private const int MostFiles = 50;
     private const int MostProjects = 50;
 
-    // Relaxed, so æ, ø and å take one character and not six.
+    // Relaxed, so æ, ø and å take one character and not six. Null is written, because the schema says that every field is there.
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() },
         TypeInfoResolver = new DefaultJsonTypeInfoResolver(),
     };

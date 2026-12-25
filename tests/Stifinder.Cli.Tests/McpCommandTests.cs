@@ -73,6 +73,22 @@ public sealed class McpCommandTests : IAsyncDisposable
     }
 
     [Theory]
+    [InlineData("find_files")]
+    [InlineData("list_projects")]
+    public async Task The_answer_keeps_what_the_schema_promises(string name)
+    {
+        await using var client = await ConnectAsync();
+        var tool = (await client.ListToolsAsync(cancellationToken: _stop.Token)).Single(tool => tool.Name == name);
+
+        var result = await CallAsync(client, name, name == "find_files" ? new() { ["question"] = "kontrakt" } : []);
+
+        // A client may check the answer against the schema and throw it away.
+        var promised = tool.ProtocolTool.OutputSchema!.Value.GetProperty("required").EnumerateArray().Select(property => property.GetString()!).ToList();
+        Assert.NotEmpty(promised);
+        Assert.All(promised, property => Assert.True(result.TryGetProperty(property, out _), property));
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(-5)]
     [InlineData(100000)]
