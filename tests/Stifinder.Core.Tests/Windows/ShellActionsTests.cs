@@ -26,6 +26,34 @@ public sealed class ShellActionsTests : IDisposable
     }
 
     [Fact]
+    public void Open_asks_before_it_runs_a_program_that_looks_like_a_document()
+    {
+        var file = _temp.Write("Kontrakt Novafikt.pdf.exe");
+        var turned = _temp.Write("faktura\u202Efdp.cmd");
+
+        Create().Open(file);
+        Create().Open(turned);
+
+        Assert.Empty(_starter.Started); // the user said no
+        Assert.Equal(["Kontrakt Novafikt.pdf.exe", "fakturafdp.cmd"], _dialogs.AskedAbout);
+
+        _dialogs.SaysYes = true;
+        Create().Open(file);
+
+        Assert.Equal(file, _starter.Only.FileName);
+    }
+
+    [Fact]
+    public void Open_does_not_ask_about_a_program_that_says_it_is_one()
+    {
+        Create().Open(_temp.Write("installer.exe"));
+        Create().Open(_temp.Write("genvej.lnk"));
+
+        Assert.Equal(2, _starter.Started.Count);
+        Assert.Empty(_dialogs.AskedAbout);
+    }
+
+    [Fact]
     public void Open_asks_which_program_when_there_is_none_for_the_file()
     {
         var file = _temp.Write("a.ukendt");
@@ -153,5 +181,15 @@ public sealed class ShellActionsTests : IDisposable
         public void OpenWith(string path) => OpenedWith.Add(path);
 
         public void ShowProperties(string path, IntPtr owner) => Properties.Add((path, owner));
+
+        public List<string> AskedAbout { get; } = [];
+
+        public bool SaysYes { get; set; }
+
+        public bool ConfirmRunning(string name)
+        {
+            AskedAbout.Add(name);
+            return SaysYes;
+        }
     }
 }
