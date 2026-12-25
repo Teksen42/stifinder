@@ -31,6 +31,7 @@ internal static class ReportText
             rigtige fils plads, blandt de første {Measurement.Depth}. En næstbedst fil tæller aldrig som rigtig. Næstbedst øverst er, hvor tit
             sådan en stod først. Spørgsmål uden svar er ikke med i tabellerne, men har deres eget afsnit.
             I parentes står det område, det sande tal ligger i med 95 % sikkerhed (bootstrap over spørgsmål, {Danish.Count(Bootstrap.Resamples)} træk, frø {Bootstrap.Seed}).
+            Gik alle spørgsmål i en gruppe ens, er området tomt. Det betyder, at metoden ikke kan se usikkerheden, og ikke, at tallet er sikkert.
             Filnavnet er som i Windows: alle ord skal stå i navnet, og den nyeste fil kommer først.
             """.ReplaceLineEndings("\n"));
         to.WriteLine();

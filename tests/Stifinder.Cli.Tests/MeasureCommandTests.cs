@@ -163,6 +163,7 @@ public sealed class MeasureCommandTests : IDisposable
         Assert.StartsWith("# ", report, StringComparison.Ordinal);
         Assert.Contains("66,7 %", report, StringComparison.Ordinal);
         Assert.Contains("Næstbedst øverst", report, StringComparison.Ordinal);
+        Assert.Contains("ikke, at tallet er sikkert", report, StringComparison.Ordinal); // 100 % of three questions proves little
         Assert.Contains(@"mit \| budget", report, StringComparison.Ordinal); // a bar would break the table
     }
 
