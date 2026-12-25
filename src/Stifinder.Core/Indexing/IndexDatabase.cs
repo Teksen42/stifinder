@@ -94,7 +94,7 @@ internal sealed partial class StoredText
 /// </summary>
 internal sealed class IndexDatabase : IDisposable
 {
-    /// <summary>Raise this when the tables change, or when files should be read again because the reading has become better.</summary>
+    /// <summary>Raise this when the tables change, or when files should be read again because the reading or the masking of personal numbers has become better.</summary>
     private const int SchemaVersion = 1;
 
     private const string LastFullScanKey = "last_full_scan";
