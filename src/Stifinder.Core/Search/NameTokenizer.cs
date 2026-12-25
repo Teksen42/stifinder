@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Stifinder.Core.Text;
 
 namespace Stifinder.Core.Search;
@@ -60,13 +61,13 @@ internal static class NameTokenizer
 
             if (i - from > 1 || char.IsAsciiDigit(name[from]))
             {
-                words.Add(new NameWord(TextNormalizer.Normalize(name[from..i]), from, i - from, true));
+                words.Add(new NameWord(Normalize(name.AsSpan(from, i - from)), from, i - from, true));
             }
 
             from = i;
         }
 
-        words.Insert(first, new NameWord(TextNormalizer.Normalize(name[start..end]), start, end - start, words.Count == first));
+        words.Insert(first, new NameWord(Normalize(name.AsSpan(start, end - start)), start, end - start, words.Count == first));
     }
 
     /// <summary>True when a new word begins at <paramref name="at"/> in the run.</summary>
@@ -82,6 +83,10 @@ internal static class NameTokenizer
 
         return char.IsUpper(here) && (char.IsLower(before) || (char.IsUpper(before) && at + 1 < end && char.IsLower(name[at + 1])));
     }
+
+    /// <summary>The same as <see cref="TextNormalizer.Normalize"/>, with a short cut for the many words that only need lower case.</summary>
+    private static string Normalize(ReadOnlySpan<char> word) =>
+        Ascii.IsValid(word) ? string.Create(word.Length, word, (letters, source) => Ascii.ToLower(source, letters, out _)) : TextNormalizer.Normalize(word.ToString());
 
     private static bool IsWordCharacter(char c) =>
         char.IsLetterOrDigit(c) || (c >= 128 && CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark);

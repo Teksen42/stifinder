@@ -114,6 +114,47 @@ public class QueryParserTests
         }
     }
 
+    [Theory]
+    [InlineData("noter fra tredje semester", "tredje", "3")]
+    [InlineData("report from second semester", "second", "2")]
+    [InlineData("andet kapitel", "andet", "2")]
+    public void Ordinals_are_also_numbers(string question, string label, string number)
+    {
+        var group = Assert.Single(Parse(question).Groups, group => group.Label == label);
+
+        Assert.InRange(Weight(group, number), 0.3, 0.69);
+    }
+
+    [Theory]
+    [InlineData("noter fra 3. semester", "3", "3 semester")]
+    [InlineData("notes from third semester", "third", "3 semester")]
+    [InlineData("statistik uge 47", "47", "uge 47")]
+    [InlineData("bilag 3", "3", "bilag 3")]
+    public void A_number_belongs_to_its_noun(string question, string label, string phrase)
+    {
+        var group = Assert.Single(Parse(question).Groups, group => group.Label == label);
+
+        Assert.True(Weight(group, phrase) >= 0.85);
+    }
+
+    [Theory]
+    [InlineData("faktura 1012", "1012")]
+    [InlineData("scan_0012", "0012")]
+    public void Long_numbers_are_names(string question, string number) =>
+        Assert.Equal(1, Weight(Parse(question).Groups[1], number));
+
+    [Fact]
+    public void Something_else_is_not_number_two() => Assert.Equal(["rapport"], Labels(Parse("en rapport om noget andet")));
+
+    [Fact]
+    public void Words_for_the_edition_help_but_are_no_demand()
+    {
+        var groups = Parse("den endelige rapport").Groups;
+
+        Assert.All(groups[0].Alternatives, term => Assert.True(term.Weight < 0.7));
+        Assert.Equal(1, groups[1].Alternatives[0].Weight);
+    }
+
     // ---- Kinds ----
 
     [Theory]

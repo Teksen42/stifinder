@@ -9,7 +9,7 @@ namespace Stifinder.Core.Search;
 internal static class Synonyms
 {
     private const double SameMeaning = 0.9;
-    private const double Related = 0.6;
+    private const double Related = 0.55;
 
     /// <summary>
     /// One idea per line. Words before ~ mean the same. Words after ~ are related: they are found from the words
@@ -40,6 +40,7 @@ internal static class Synonyms
         lønseddel, lønspecifikation, payslip, pay slip, paycheck, salary slip ~ løn, salary
         løn, salary, wage, pay ~ lønseddel, lønspecifikation, payslip, timeløn
         tjener penge, indkomst, income, indtægt ~ løn, lønseddel, lønspecifikation, salary
+        tjene, tjener, earn ~ løn, lønseddel, lønspecifikation
         pension, pensionsordning ~ pensionsopsparing
         cv, resume, curriculum vitae
         ansøgning, application, jobansøgning, cover letter, motiveret ansøgning ~ motivationsbrev, motivation letter, følgebrev
@@ -67,6 +68,7 @@ internal static class Synonyms
         prisliste, price list, priser, prices ~ pris, price, koster, timepris
         pris, price, koster, cost ~ prisliste, priser, tilbud
         kunde, client, customer ~ kundeliste
+        medlem, member ~ medlemskab, membership
         kontakt, contact ~ kontaktliste, adresse
         regnskab, accounts, bogføring, accounting ~ årsregnskab, bilag
         moms, vat ~ momsindberetning, momsangivelse
@@ -175,6 +177,15 @@ internal static class Synonyms
         kladde, udkast, draft
         endelig, final, færdig
         diagram, chart ~ .drawio
+        gammel, old ~ arkiv
+        underskrevet, signed ~ underskrift
+        idé, ideer, idea, ideas ~ forslag, inspiration
+        dansk, danish
+        engelsk, english
+        tysk, german
+        svensk, swedish
+        fransk, french
+        spansk, spanish
         fejl, error, fejlmeddelelse, error message ~ bug
         backup, sikkerhedskopi
         """;

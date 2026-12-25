@@ -48,7 +48,15 @@ internal static partial class TimeWords
     private const string Moment = "(?:" + Relative + "|" + Absolute + ")";
     private const string End = @"(?![\w-])";
 
-    private static readonly string[] Months = ["jan", "feb", "mar", "apr", "ma", "jun", "jul", "aug", "sep", "o", "nov", "dec"];
+    private static readonly string[][] MonthsByNumber =
+    [
+        ["januar", "january", "jan"], ["februar", "february", "feb"], ["marts", "march", "mar"], ["april", "apr"], ["maj", "may"], ["juni", "june", "jun"],
+        ["juli", "july", "jul"], ["august", "aug"], ["september", "sept", "sep"], ["oktober", "october", "okt", "oct"], ["november", "nov"], ["december", "dec"],
+    ];
+
+    private static readonly Dictionary<string, int> MonthNumbers = MonthsByNumber
+        .SelectMany((names, at) => names.Select(name => (name, at)))
+        .ToDictionary(month => month.name, month => month.at + 1, StringComparer.Ordinal);
 
     private static readonly Dictionary<string, int> Numbers = new(StringComparer.Ordinal)
     {
@@ -119,27 +127,10 @@ internal static partial class TimeWords
     }
 
     /// <summary>1 to 12 for a month name in Danish or English, also shortened; otherwise 0.</summary>
-    public static int MonthNumber(string word)
-    {
-        if (!MonthName().IsMatch(word))
-        {
-            return 0;
-        }
-
-        return word is "maj" or "may" ? 5 : Array.FindIndex(Months, month => word.StartsWith(month, StringComparison.Ordinal)) + 1;
-    }
+    public static int MonthNumber(string word) => MonthNumbers.GetValueOrDefault(word);
 
     /// <summary>The month in Danish and English and shortened, or nothing when the word is not a month.</summary>
-    public static IReadOnlyList<string> MonthNames(string word)
-    {
-        var number = MonthNumber(word);
-        if (number == 0)
-        {
-            return [];
-        }
-
-        return [.. (Month + "|" + ShortMonth).Split('|').Where(name => MonthNumber(name) == number)];
-    }
+    public static IReadOnlyList<string> MonthNames(string word) => MonthNumber(word) is > 0 and var number ? MonthsByNumber[number - 1] : [];
 
     private readonly record struct Point(DateTime From, DateTime To, DateTime Before, DateTime After)
     {
@@ -400,9 +391,6 @@ internal static partial class TimeWords
 
     [GeneratedRegex(@"\b(?:stoerste|tungeste|largest|biggest|(?:der |som )?(?:fylder|fylde) mest|mest plads)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex Largest();
-
-    [GeneratedRegex("^(?:" + Month + "|" + ShortMonth + ")$", RegexOptions.CultureInvariant)]
-    private static partial Regex MonthName();
 
     [GeneratedRegex(@"^(?:den|d\.|the) ", RegexOptions.CultureInvariant)]
     private static partial Regex Article();

@@ -7,7 +7,7 @@ internal static class WordMatch
     public const double Inflected = 0.95;
     public const double Start = 0.8;
     public const double End = 0.72;
-    public const double Inside = 0.5;
+    public const double Inside = 0.62;
 
     /// <param name="term">What is looked for.</param>
     /// <param name="word">The word in the name, which has the term at <paramref name="at"/>.</param>

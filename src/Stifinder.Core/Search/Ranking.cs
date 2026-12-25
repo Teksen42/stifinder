@@ -12,8 +12,8 @@ internal sealed class Ranking : IDisposable
     // How much a match counts by where it is. In the name is 1.
     private const double InFolder = 0.62;
     private const double FolderFade = 0.9; // for each level further up
-    private const double InText = 0.42;
-    private const double InTextRange = 0.16; // from the worst to the best hit in the text
+    private const double InText = 0.48;
+    private const double InTextRange = 0.12; // from the worst to the best hit in the text
     private const double DateFits = 0.45; // the file is from the year or month asked for
     private const double NameDateFits = 0.9; // the name says it in numbers
 
@@ -21,7 +21,7 @@ internal sealed class Ranking : IDisposable
     private const double DemandWeight = 0.7;
 
     private const double MissingPower = 1.5;
-    private const double GoodMatch = 0.65; // of the best score, to be sorted by date among the best
+    private const double GoodMatch = 0.75; // of the best score, to be sorted by date among the best
     private const double NoMatch = 0.0001;
 
     private readonly NameIndex _names;
@@ -31,7 +31,6 @@ internal sealed class Ranking : IDisposable
     private readonly CancellationToken _cancellationToken;
     private readonly int _count;
     private readonly List<Evidence> _evidence = [];
-    private readonly HashSet<string> _folderAliases = new(StringComparer.Ordinal);
     private bool[]? _allowedFolders;
     private bool _wantsCode;
 
@@ -93,7 +92,8 @@ internal sealed class Ranking : IDisposable
         _evidence.Clear();
     }
 
-    public List<Ranked> Run()
+    /// <returns>The best files in order, at most <paramref name="limit"/>, and how many there were in all.</returns>
+    public (List<Ranked> Best, int Total) Run(int limit)
     {
         var groups = _query.Groups.ToList();
         if (_query.FolderHint is { } hint)
@@ -111,7 +111,7 @@ internal sealed class Ranking : IDisposable
 
         if (groups.Count == 0)
         {
-            return RankByFilters();
+            return RankByFilters(limit);
         }
 
         foreach (var group in groups)
@@ -120,8 +120,8 @@ internal sealed class Ranking : IDisposable
             _evidence.Add(Find(group));
         }
 
-        var ranked = RankByWords(relaxed: false);
-        return ranked.Count == 0 && _query.HasFilters ? RankByWords(relaxed: true) : ranked;
+        var ranked = RankByWords(limit, relaxed: false);
+        return ranked.Total == 0 && _query.HasFilters ? RankByWords(limit, relaxed: true) : ranked;
     }
 
     // ---- Evidence ----
@@ -330,9 +330,15 @@ internal sealed class Ranking : IDisposable
     {
         var corrections = new HashSet<string>(StringComparer.Ordinal);
         var closest = int.MaxValue;
-        foreach (var term in group.Alternatives.TakeWhile(term => term.Weight >= 0.9).Select(term => term.Text))
+        var written = group.Alternatives.TakeWhile(term => term.Weight >= 0.9).Select(term => term.Text).ToList();
+        if (written.Any(DanishWords.IsKnown))
         {
-            if (term.Length < 5 || DanishWords.IsKnown(term) || term.Contains(' ', StringComparison.Ordinal) || term.AsSpan().ContainsAnyInRange('0', '9'))
+            return; // spelled right, there just is no such file
+        }
+
+        foreach (var term in written)
+        {
+            if (term.Length < 5 || term.Contains(' ', StringComparison.Ordinal) || term.AsSpan().ContainsAnyInRange('0', '9'))
             {
                 continue;
             }
@@ -613,7 +619,7 @@ internal sealed class Ranking : IDisposable
 
     // ---- Order ----
 
-    private List<Ranked> RankByFilters()
+    private (List<Ranked> Best, int Total) RankByFilters(int limit)
     {
         var ranked = new List<Ranked>();
         var filesOnly = !_query.Kinds.Contains(FileKind.Folder) &&
@@ -642,21 +648,20 @@ internal sealed class Ranking : IDisposable
             ranked.Add(new Ranked(i, order, SortKey(entry), false));
         }
 
-        ranked.Sort((left, right) => Compare(left, right, byKey: true));
-        return ranked;
+        return (Top(ranked, limit, Compare), ranked.Count);
     }
 
-    private List<Ranked> RankByWords(bool relaxed)
+    private (List<Ranked> Best, int Total) RankByWords(int limit, bool relaxed)
     {
         var total = _evidence.Sum(evidence => evidence.Weight);
-        var ranked = new List<Ranked>();
         if (total <= 0)
         {
-            return ranked;
+            return ([], 0);
         }
 
-        var scores = new Dictionary<int, double>();
-        var demands = _evidence.Count(evidence => evidence.IsDemand && evidence.Weight > 0);
+        var evidences = _evidence.Where(evidence => evidence.Weight > 0).ToArray();
+        var demands = evidences.Count(evidence => evidence.IsDemand);
+        var scores = new double[_count];
         for (var i = 0; i < _count; i++)
         {
             Breathe(i);
@@ -664,13 +669,8 @@ internal sealed class Ranking : IDisposable
             var missing = 0.0;
             var missed = 0;
             var inName = 0;
-            foreach (var evidence in _evidence)
+            foreach (var evidence in evidences)
             {
-                if (evidence.Weight <= 0)
-                {
-                    continue;
-                }
-
                 var match = Match(evidence, i);
                 if (match <= 0)
                 {
@@ -694,25 +694,59 @@ internal sealed class Ranking : IDisposable
                 continue;
             }
 
-            var score = sum / total * Math.Pow(1 - (missing / total), MissingPower) * fit * Prior(i, inName);
+            var score = sum / total * (missed == 0 ? 1 : Math.Pow(1 - (missing / total), MissingPower)) * fit * Prior(i, inName);
 
             // Files with everything first: their half of the scale is above the others'.
-            score = (score / 2.5) + (missed == 0 ? 0.5 : 0);
-            scores[i] = Math.Clamp(score, NoMatch, 1);
+            scores[i] = Math.Clamp((score / 2.5) + (missed == 0 ? 0.5 : 0), NoMatch, 1);
         }
 
         PutCopiesBelow(scores);
-        ranked.AddRange(scores.Select(score => new Ranked(score.Key, score.Value, SortKey(_names.Entries[score.Key]), relaxed)));
-        ranked.Sort((left, right) => Compare(left, right, byKey: false));
-        if (_query.Sort != SortOrder.Relevance && ranked.Count > 1)
+        var ranked = new List<Ranked>();
+        var best = scores.Length == 0 ? 0 : scores.Max();
+        var good = best > 0.5 ? 0.5 + ((best - 0.5) * GoodMatch) : best * GoodMatch;
+        var rest = new List<Ranked>();
+        for (var i = 0; i < _count; i++)
         {
-            var good = ranked.FindIndex(hit => hit.Score < Threshold(ranked[0].Score));
-            ranked.Sort(0, good < 0 ? ranked.Count : good, Comparer<Ranked>.Create((left, right) => Compare(left with { Score = 1 }, right with { Score = 1 }, byKey: true)));
+            if (scores[i] > 0)
+            {
+                (_query.Sort == SortOrder.Relevance || scores[i] >= good ? ranked : rest).Add(new Ranked(i, scores[i], SortKey(_names.Entries[i]), relaxed));
+            }
         }
 
-        return ranked;
+        // "Nyeste cv" is the newest among the files that really are a cv, and only then the others.
+        var top = Top(ranked, limit, _query.Sort == SortOrder.Relevance ? Compare : CompareKey);
+        top.AddRange(Top(rest, limit - top.Count, Compare));
+        return (top, ranked.Count + rest.Count);
+    }
 
-        static double Threshold(double best) => best > 0.5 ? 0.5 + ((best - 0.5) * GoodMatch) : best * GoodMatch;
+    /// <summary>The first <paramref name="limit"/> in order, without sorting the thousands behind them.</summary>
+    private static List<Ranked> Top(List<Ranked> items, int limit, Comparison<Ranked> compare)
+    {
+        if (limit <= 0)
+        {
+            return [];
+        }
+
+        if (items.Count > limit * 2)
+        {
+            var worstFirst = new PriorityQueue<Ranked, Ranked>(limit + 1, Comparer<Ranked>.Create((left, right) => compare(right, left)));
+            foreach (var item in items)
+            {
+                if (worstFirst.Count < limit)
+                {
+                    worstFirst.Enqueue(item, item);
+                }
+                else if (compare(item, worstFirst.Peek()) < 0)
+                {
+                    worstFirst.DequeueEnqueue(item, item);
+                }
+            }
+
+            items = [.. worstFirst.UnorderedItems.Select(item => item.Element)];
+        }
+
+        items.Sort(compare);
+        return items.Count > limit ? items[..limit] : items;
     }
 
     /// <summary>What speaks for or against a file whatever was asked: its kind, its place, its age and how much of its name was asked for.</summary>
@@ -749,11 +783,12 @@ internal sealed class Ranking : IDisposable
     }
 
     /// <summary>"x (1).pdf" goes right after "x.pdf" when both fit the question about equally well.</summary>
-    private void PutCopiesBelow(Dictionary<int, double> scores)
+    private void PutCopiesBelow(double[] scores)
     {
-        foreach (var copy in scores.Keys.Where(entry => _names.Originals[entry] >= 0).ToList())
+        foreach (var copy in _names.Copies)
         {
-            if (scores.TryGetValue(_names.Originals[copy], out var original) && original >= scores[copy] * 0.85)
+            var original = scores[_names.Originals[copy]];
+            if (original > 0 && original >= scores[copy] * 0.85)
             {
                 scores[copy] = Math.Min(scores[copy], original * 0.9999);
             }
@@ -772,14 +807,15 @@ internal sealed class Ranking : IDisposable
         };
     }
 
-    private int Compare(Ranked left, Ranked right, bool byKey)
+    private int Compare(Ranked left, Ranked right)
     {
         var order = right.Score.CompareTo(left.Score);
-        if (order == 0 || (byKey && left.Score == right.Score))
-        {
-            order = right.SortKey.CompareTo(left.SortKey);
-        }
+        return order != 0 ? order : CompareKey(left, right);
+    }
 
+    private int CompareKey(Ranked left, Ranked right)
+    {
+        var order = right.SortKey.CompareTo(left.SortKey);
         return order != 0 ? order : string.CompareOrdinal(_names.Entries[left.Entry].Path, _names.Entries[right.Entry].Path);
     }
 
@@ -893,7 +929,7 @@ internal sealed class Ranking : IDisposable
             parts.Add(parts.Count == 0 ? "Står inde i filen" : "resten står inde i filen");
         }
 
-        if (folder is not null)
+        if (folder is not null && parts.Count < 2)
         {
             parts.Add((parts.Count == 0 ? "Ligger i mappen " : "ligger i mappen ") + folder);
         }

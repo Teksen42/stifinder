@@ -153,6 +153,19 @@ public class SearchEngineTests
         Assert.Equal(["Kontrakt.pdf"], Names(Search(new FakeFiles().Add("Kontrakt.pdf").Add("Ferie.pdf"), "kontrakt zebrafinke")));
 
     [Fact]
+    public void A_numbered_thing_is_found_by_its_number()
+    {
+        var files = new FakeFiles()
+            .Add(@"Studie\3. semester\Rapport.pdf")
+            .Add(@"Studie\4. semester\Rapport endelig.pdf")
+            .Add(@"Studie\4. semester\Noter uge47.pdf")
+            .Add(@"Studie\4. semester\Noter uge 46.pdf");
+
+        Assert.Equal(@"C:\Users\test\Studie\3. semester\Rapport.pdf", Search(files, "endelig rapport fra tredje semester").Hits[0].Entry.Path);
+        Assert.Equal("Noter uge47.pdf", Names(Search(files, "noter uge 47"))[0]);
+    }
+
+    [Fact]
     public void Quoted_words_must_stand_together()
     {
         var files = new FakeFiles()
@@ -465,6 +478,24 @@ public class SearchEngineTests
 
         Assert.Equal(["Ferieplan.pdf"], Names(engine.Search(query, cancellationToken: TestContext.Current.CancellationToken)));
     }
+
+    [Fact]
+    public void A_file_that_grows_is_seen_with_its_new_size()
+    {
+        var index = new FakeFiles().Add("a.pdf", size: 10).Add("b.pdf", size: 20).Build();
+        var engine = new SearchEngine(index);
+        engine.Prepare();
+        var query = Parser.Parse("største filer", DateTime.Now);
+        Assert.Equal(["b.pdf", "a.pdf"], Names(engine.Search(query, cancellationToken: TestContext.Current.CancellationToken)));
+
+        index.Replace([.. index.Snapshot().Select(file => file.Name == "a.pdf" ? file with { Size = 30 } : file)]);
+
+        Assert.Equal(["a.pdf", "b.pdf"], Names(engine.Search(query, cancellationToken: TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public void The_folder_that_holds_everything_says_nothing() =>
+        Assert.Empty(Search(new FakeFiles().Add(@"Job\a.pdf").Add(@"Job\b.pdf"), "test").Hits); // the user is called "test"
 
     [Fact]
     public void Can_be_cancelled()

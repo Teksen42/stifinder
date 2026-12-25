@@ -1,7 +1,5 @@
-using System.Buffers;
 using System.Diagnostics;
 using Stifinder.Core.Model;
-using Stifinder.Core.Text;
 
 namespace Stifinder.Core.Search;
 
@@ -21,6 +19,12 @@ public sealed class SearchEngine(IFileIndex index, TimeProvider? time = null)
     private readonly Lock _gate = new();
     private volatile NameIndex? _names;
 
+    /// <summary>
+    /// Works through all names now, so the first search is as fast as the next ones. Call it from a background thread
+    /// when the index has been loaded. It costs nothing when it has been done already.
+    /// </summary>
+    public void Prepare() => Names();
+
     public SearchResult Search(SearchQuery query, int limit = 200, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -33,15 +37,15 @@ public sealed class SearchEngine(IFileIndex index, TimeProvider? time = null)
 
         var names = Names();
         using var search = new Ranking(names, index, query, _time.GetUtcNow().UtcDateTime, cancellationToken);
-        var ranked = search.Run();
-        var hits = new List<SearchHit>(Math.Min(limit, ranked.Count));
-        for (var i = 0; i < ranked.Count && i < limit; i++)
+        var (ranked, total) = search.Run(limit);
+        var hits = new List<SearchHit>(ranked.Count);
+        for (var i = 0; i < ranked.Count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             hits.Add(search.Describe(ranked[i], withSnippet: i < SnippetCount));
         }
 
-        return new SearchResult(query, hits, ranked.Count, Stopwatch.GetElapsedTime(started));
+        return new SearchResult(query, hits, total, Stopwatch.GetElapsedTime(started));
     }
 
     /// <summary>The names, worked out again only when the index has changed.</summary>

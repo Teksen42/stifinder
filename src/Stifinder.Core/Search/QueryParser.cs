@@ -15,8 +15,21 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     // Weights below 0.7 tell the engine that a word helps the ranking but is not a demand.
     private const double PeriodWeight = 0.5;
     private const double NumberWeight = 0.5;
+    private const double QualifierWeight = 0.5;
     private const int LongestWord = 40;
     private const int MostGroups = 16;
+
+    /// <summary>Which edition of a thing, not what it is. "Den endelige rapport" is still the report when nothing is called final.</summary>
+    private static readonly HashSet<string> Qualifiers = new(
+        "endelig endelige final faerdig faerdige gammel gamle old kladde kladden udkast udkastet draft underskrevet underskrevne signed original originale kopi kopien copy scan scannet scanning".Split(' '),
+        StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> Ordinals = new(StringComparer.Ordinal)
+    {
+        ["foerste"] = "1", ["first"] = "1", ["anden"] = "2", ["andet"] = "2", ["second"] = "2", ["tredje"] = "3", ["third"] = "3", ["fjerde"] = "4", ["fourth"] = "4",
+        ["femte"] = "5", ["fifth"] = "5", ["sjette"] = "6", ["sixth"] = "6", ["syvende"] = "7", ["seventh"] = "7", ["ottende"] = "8", ["eighth"] = "8",
+        ["niende"] = "9", ["ninth"] = "9", ["tiende"] = "10", ["tenth"] = "10",
+    };
 
     private readonly TimeZoneInfo _zone = zone ?? TimeZoneInfo.Local;
 
@@ -172,9 +185,11 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
                 continue;
             }
 
-            if (!FillerWords.Contains(token.Text))
+            // "Andet semester" is number two, but "noget andet" is nothing.
+            var isFiller = Ordinals.ContainsKey(token.Text) ? next.Length == 0 || FillerWords.Contains(next) : FillerWords.Contains(token.Text);
+            if (!isFiller)
             {
-                groups.Add(new TermGroup(Original(question, mapped, token.Start, token.Length), Expand(token.Text)));
+                groups.Add(new TermGroup(Original(question, mapped, token.Start, token.Length), [.. Expand(token.Text), .. WithNoun(tokens, i)]));
             }
         }
 
@@ -182,6 +197,31 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         {
             kinds.UnionWith([FileKind.Document, FileKind.Pdf, FileKind.Text, FileKind.Spreadsheet, FileKind.Presentation]);
         }
+    }
+
+    /// <summary>"3. semester", "third semester" and "uge 47" are one thing, so the number is also looked for together with its noun.</summary>
+    private static IEnumerable<SearchTerm> WithNoun(List<Token> tokens, int at)
+    {
+        var token = tokens[at];
+        var isOrdinal = Ordinals.TryGetValue(token.Text, out var number);
+        number ??= token.Text;
+        if (number.Length > 2 || !number.All(char.IsAsciiDigit))
+        {
+            yield break;
+        }
+
+        var after = at + 1 < tokens.Count && tokens[at + 1].NextToPrevious ? tokens[at + 1] : default;
+        var before = at > 0 && token.NextToPrevious ? tokens[at - 1] : default;
+        if (after.Text is not null && (isOrdinal || after.Start > token.End + 1) && IsNoun(after.Text))
+        {
+            yield return new SearchTerm($"{number} {DanishWords.KnownBase(after.Text) ?? after.Text}", 0.9);
+        }
+        else if (!isOrdinal && before.Text is not null && IsNoun(before.Text))
+        {
+            yield return new SearchTerm($"{DanishWords.KnownBase(before.Text) ?? before.Text} {number}", 0.9);
+        }
+
+        static bool IsNoun(string word) => word.Length >= 3 && !FillerWords.Contains(word) && !word.AsSpan().ContainsAnyInRange('0', '9');
     }
 
     /// <summary>Two or three words that are one thing: "cover letter", or a compound written apart, "leje kontrakt".</summary>
@@ -215,6 +255,12 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 
     /// <summary>The word itself first, then its other forms, synonyms and the parts of a compound.</summary>
     internal static IReadOnlyList<SearchTerm> Expand(string word)
+    {
+        var terms = ExpandFully(word);
+        return Qualifiers.Contains(word) ? [.. terms.Select(term => term with { Weight = term.Weight * QualifierWeight })] : terms;
+    }
+
+    private static List<SearchTerm> ExpandFully(string word)
     {
         var alternatives = new Alternatives();
         if (NumberOrPeriod(word, alternatives))
@@ -277,7 +323,15 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     {
         if (word.Length <= 4 && word.All(char.IsAsciiDigit))
         {
-            alternatives.Add(word, word.Length == 4 ? PeriodWeight : NumberWeight);
+            // A long number that is not a year is a name in itself: "faktura 1012".
+            alternatives.Add(word, word.Length <= 2 ? NumberWeight : word.Length == 4 && word[..2] is "19" or "20" ? PeriodWeight : 1);
+            return true;
+        }
+
+        if (Ordinals.TryGetValue(word, out var ordinal))
+        {
+            alternatives.Add(word, NumberWeight);
+            alternatives.Add(ordinal, NumberWeight * 0.95);
             return true;
         }
 
@@ -328,7 +382,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             }
 
             var between = tokens.Count == 0 ? "|" : text[tokens[^1].End..start];
-            var near = between.All(c => char.IsWhiteSpace(c) || c == '-');
+            var near = between.All(c => char.IsWhiteSpace(c) || c == '-') || (between == ". " && char.IsAsciiDigit(tokens[^1].Text[0]));
             tokens.Add(new Token(word, start, length, isExtension, near));
         }
 
