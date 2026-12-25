@@ -155,7 +155,8 @@ function Get-Indhold([string]$Mappe, [string]$Foran = '') {
 function Get-NytIndhold([string]$Mappe) {
     foreach ($sti in @(Get-Indhold $Mappe | Where-Object { -not $_.EndsWith('\') -and $_ -ne $ListeNavn })) {
         $fil = Join-Path $Mappe $sti
-        $strøm = [IO.File]::Open($fil, 'Open', 'ReadWrite', 'Read')
+        $adgang = if (Test-Flag (Get-Attributter $fil) 'ReadOnly') { 'Read' } else { 'ReadWrite' }
+        $strøm = [IO.File]::Open($fil, 'Open', $adgang, 'Read')
         try { $strøm.Flush($true) } finally { $strøm.Dispose() }
         [pscustomobject]@{ Sti = $sti; Aftryk = Get-Aftryk $fil }
     }
@@ -227,7 +228,11 @@ function Show-Rester([string]$Mappe) {
     $liste = Read-Filliste $Mappe
     $vores = @{ $ListeNavn = $true }
     if ($null -ne $liste) { foreach ($fil in $liste.Filer) { $vores[$fil.Sti] = $true } }
-    $rester = @(Get-Indhold $Mappe | Where-Object { -not $vores.ContainsKey($_) })
+    try { $rester = @(Get-Indhold $Mappe | Where-Object { -not $vores.ContainsKey($_) }) }
+    catch {
+        Write-Obs "Der ligger også noget i $Mappe, som Windows ikke giver lov til at se. Det er ikke rørt."
+        return
+    }
     if ($rester.Count -eq 0) { return }
 
     Write-Obs "Dette i $Mappe er ikke Stifinders, eller det er ændret siden. Det er ikke rørt:"

@@ -206,6 +206,20 @@ public sealed class InstallerFilesTests : IClassFixture<InstallerFunctions>, IDi
         AssertVersion(Version1, (@"runtimes\win\ny.dll", "min egen"));
     }
 
+    [Fact]
+    public async Task Read_only_files_can_be_installed_updated_and_removed()
+    {
+        Write(_target + ".ny", Version1);
+        File.SetAttributes(Path.Combine(_target + ".ny", "Stifinder.dll"), FileAttributes.ReadOnly);
+        var (code, output) = await Switch();
+        Assert.True(code == 0, output);
+
+        await Install(Version2);
+        await Uninstall();
+
+        Assert.False(Directory.Exists(_target));
+    }
+
     /// <summary>A virus scanner or another program can hold on to any of the files.</summary>
     [Theory]
     [InlineData("Stifinder.exe")]
@@ -357,6 +371,32 @@ public sealed class InstallerFilesTests : IClassFixture<InstallerFunctions>, IDi
         Assert.True(code == 0, output);
         Assert.Equal(others.Order(StringComparer.Ordinal), Files().Keys.Order(StringComparer.Ordinal));
         Assert.Contains("speciale.docx", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_link_in_the_data_folder_is_not_followed()
+    {
+        Put("indstillinger.json", "{}");
+        var outside = _temp.Write(@"andet sted\dagbog.jsonl", "min");
+        Junction.Create(Path.Combine(_target, "oprydninger"), _temp.Combine("andet sted"));
+
+        var (code, output) = await _functions.Run($"Remove-Data {Target}");
+
+        Assert.True(code == 0, output);
+        Assert.Equal("min", File.ReadAllText(outside));
+        Assert.Empty(Files());
+    }
+
+    [Fact]
+    public async Task A_target_that_is_a_link_is_refused()
+    {
+        Directory.CreateDirectory(_temp.Combine("andet sted"));
+        Junction.Create(_target, _temp.Combine("andet sted"));
+
+        var (code, output) = await InstallerScript.Run("installer.ps1", "-Proev", "-Maalmappe", _target);
+
+        Assert.Equal(1, code);
+        Assert.Contains("en genvej til et andet sted", output, StringComparison.Ordinal);
     }
 
     /// <summary>With -Proev the scripts take the answer Enter would give, so this is what happens to somebody in a hurry.</summary>
