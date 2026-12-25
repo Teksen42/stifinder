@@ -17,9 +17,9 @@ internal static class DanishWords
         info institut kaffe kamera kantine kasse kategori klinik klub kode konference konto kontor kort krav kreds kunst kurv kvartal køkken leje leverandør liste
         lokale lyd læge lærer læser løb løn mad maskine materiale medicin medlem menu menukort middag mobil model mor morgen museum musik måned møde navn
         netværk note nummer nyhed nytår nøgle opgave oplysning opskrift opsummering oversigt papir penge person plads plan pleje post problem produkt
-        profil program projekt protokol pung påske rapport regel regnskab rejse restaurant rum ruter samling samtale semester server service side sikkerhed
+        profil program projekt protokol pung påske rapport regel regnskab rejse restaurant rum ruter sag samling samtale semester server service side sikkerhed
         skat skema skole skriv skærm sommer spil sport sprog status sted student studerende studie studio stue svar system søster tale taske
-        tavle tekst telefon tid tilmelding tjek togt træning tur uddannelse udgift udstyr uge undervisning undersøgelse universitet vand varme vask vej vejr
+        tavle tekst telefon tid tilmelding ting tjek togt træning tur uddannelse udgift udstyr uge undervisning undersøgelse universitet vand varme vask vej vejr
         ven vinter vurdering værelse værksted web weekend år årsag øl økonomi ønske
         """;
 
@@ -160,7 +160,8 @@ internal static class DanishWords
                 return (modifier, head);
             }
 
-            if (at >= 4 && head.Length >= 4 && HasVowel(left))
+            // Before "ting" the first word must be known, for "marketing" and "accounting" are no things.
+            if (at >= 4 && head.Length >= 4 && head != "ting" && HasVowel(left))
             {
                 return (left.EndsWith('s') ? left[..^1] : left, head);
             }

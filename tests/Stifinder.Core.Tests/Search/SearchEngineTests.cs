@@ -607,6 +607,16 @@ public class SearchEngineTests
         Assert.Equal(name, Names(Search(files, question))[0]);
     }
 
+    [Theory]
+    [InlineData("mine spejderting")]
+    [InlineData("spejdersager")]
+    public void Things_on_something_are_whatever_is_about_it(string question)
+    {
+        var files = new FakeFiles().Add("Spejder").Add(@"Spejder\Sangbog.pdf").Add("Andet.pdf");
+
+        Assert.Equal(["Spejder", "Sangbog.pdf"], Names(Search(files, question)));
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)
