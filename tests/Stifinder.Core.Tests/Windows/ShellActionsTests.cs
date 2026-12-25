@@ -168,6 +168,72 @@ public sealed class ShellActionsTests : IDisposable
         Assert.Equal(["-d", _temp.Combine("under")], _starter.Only.ArgumentList);
     }
 
+    /// <summary>Names made to become something else than a name on the way to another program.</summary>
+    private static readonly string[] HostileNames =
+    [
+        "%USERPROFILE% & calc ^ x",
+        "-rf --help",
+        "--goto",
+        "a;b; calc",
+        "$(calc) `calc` 'x'",
+        "{0} {{1}}",
+        "a,b",
+        "to  mellemrum ",
+        "æøå 😀",
+        new string('n', 200),
+    ];
+
+    [Fact]
+    public void Names_with_signs_in_them_reach_the_terminal_and_explorer_as_one_piece()
+    {
+        foreach (var name in HostileNames)
+        {
+            var folder = _temp.Combine(name.TrimEnd());
+            Directory.CreateDirectory(folder);
+            var file = Path.Combine(folder, "fil.txt");
+            File.WriteAllText(file, "");
+            _starter.Started.Clear();
+
+            Create(Terminal).OpenTerminal(folder);
+            Create().OpenTerminal(folder);
+            Create().ShowInExplorer(file);
+
+            Assert.Equal(["-d", folder.Replace(";", @"\;", StringComparison.Ordinal)], _starter.Started[0].ArgumentList);
+            Assert.Empty(_starter.Started[0].Arguments);
+            Assert.Equal(folder, _starter.Started[1].WorkingDirectory);
+            Assert.Equal(["-NoExit"], _starter.Started[1].ArgumentList);
+            Assert.Equal(["explorer.exe", "/select," + file], CommandLine.Split("explorer.exe " + _starter.Started[2].Arguments));
+            Assert.All(_starter.Started, info => Assert.False(info.UseShellExecute));
+            Assert.All(_starter.Started, info => Assert.True(Path.IsPathFullyQualified(info.FileName)));
+        }
+    }
+
+    [Fact]
+    public void A_list_of_arguments_arrives_at_a_real_program_as_it_was_written()
+    {
+        // The promise that a name can never become an option or a command rests on this: what is put in the list is
+        // what the other program gets. Tried here with a real program, Windows PowerShell, that writes down what it got.
+        var script = _temp.Write("skriv.ps1", "[IO.File]::WriteAllLines($args[0], [string[]]($args | Select-Object -Skip 1), [Text.UTF8Encoding]::new($false))");
+        var answer = _temp.Combine("svar.txt");
+        string[] sent = [.. HostileNames.Select(name => _temp.Combine(name)), _temp.Combine(@"mappe med mellemrum") + @"\", @"C:\"];
+        var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+        };
+        foreach (var argument in (string[])["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, answer, .. sent])
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        using (var process = System.Diagnostics.Process.Start(info)!)
+        {
+            Assert.True(process.WaitForExit(TimeSpan.FromSeconds(60)));
+        }
+
+        Assert.Equal(sent, File.ReadAllLines(answer));
+    }
+
     private static string Message(Action action) => Assert.ThrowsAny<IOException>(action).Message;
 
     private ShellActions Create(string? terminal = null) => new(_starter, _dialogs, terminal);
