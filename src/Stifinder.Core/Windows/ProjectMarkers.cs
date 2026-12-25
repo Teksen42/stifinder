@@ -11,7 +11,14 @@ internal static class ProjectMarkers
     /// everything the user owns into one project.
     /// </summary>
     public static IReadOnlySet<string> UsersOwnFolders() => AsSet(
-        [KnownFolders.UserProfile, .. KnownFolders.All().Select(folder => folder.Path)]);
+    [
+        KnownFolders.UserProfile,
+        .. KnownFolders.All().Select(folder => folder.Path),
+
+        // A student or employee can have a private OneDrive beside the one from school or work.
+        Environment.GetEnvironmentVariable("OneDriveConsumer") ?? "",
+        Environment.GetEnvironmentVariable("OneDriveCommercial") ?? "",
+    ]);
 
     public static IReadOnlySet<string> AsSet(IEnumerable<string> folders) =>
         folders.Where(folder => folder.Length > 0).Select(Path.TrimEndingDirectorySeparator).ToHashSet(StringComparer.OrdinalIgnoreCase);
