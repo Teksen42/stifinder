@@ -31,6 +31,8 @@ internal sealed class Ranking : IDisposable
     private const int FewNames = 5;
     private const double Excused = 0.5; // a word the file may do without
 
+    private const double OnlyRelated = 0.6; // for how sure a hit is, when the name has no more than that
+
     private readonly NameIndex _names;
     private readonly IFileIndex _index;
     private readonly SearchQuery _query;
@@ -255,8 +257,8 @@ internal sealed class Ranking : IDisposable
             return FindPhraseInNames(evidence, term);
         }
 
-        // "server" may be cut down to "serv", which must not lead to "service".
-        var isShortStem = term.Text.Length < 5 && term.Text.Length < typed.Length && typed.StartsWith(term.Text, StringComparison.Ordinal);
+        // "server" may be cut down to "serv", which must not lead to "service". But "sort" for "sortering" is a word.
+        var isShortStem = term.Text.Length < 5 && term.Text.Length < typed.Length && typed.StartsWith(term.Text, StringComparison.Ordinal) && !DanishWords.IsKnown(term.Text);
         var best = 0.0;
         foreach (var (word, quality) in FindWords(term.Text, isShortStem))
         {
@@ -377,16 +379,19 @@ internal sealed class Ranking : IDisposable
     /// <returns>True when the word as it was written, or one that means the same, is in a text.</returns>
     private bool FindInText(Evidence evidence, IReadOnlyList<SearchTerm> alternatives)
     {
-        // Two questions to the index instead of one for each word: the word itself, and the looser ways to say it.
+        // At most three questions to the index instead of one for each word: the word as it was written, other words for
+        // the same, and the looser ways to say it. The first is kept apart, as "rent" for "husleje" also finds "renten".
         var words = alternatives.Where(term => !term.Text.StartsWith('.') && (term.Text.Length > 1 || term.Weight >= 1)).ToList();
         if (words.Count == 0 || (evidence.TopWeight < SoftWords.Demand && words[0].Text.Length < 4))
         {
             return false; // "3" is in every text
         }
 
-        var limit = evidence.TopWeight * 0.85;
-        var strong = Ask([.. words.Where(term => term.Weight >= limit)]);
-        Ask([.. words.Where(term => term.Weight < limit)]);
+        var written = evidence.TopWeight * 0.95;
+        var same = evidence.TopWeight * 0.85;
+        var strong = Ask([.. words.Where(term => term.Weight >= written)]);
+        strong |= Ask([.. words.Where(term => term.Weight < written && term.Weight >= same).Select(term => term with { Weight = written })]);
+        Ask([.. words.Where(term => term.Weight < same)]);
         return strong;
 
         bool Ask(SearchTerm[] terms)
@@ -790,7 +795,7 @@ internal sealed class Ranking : IDisposable
             var sum = 0.0;
             var missing = 0.0;
             var missed = 0;
-            var inName = 0;
+            var inName = 0.0;
             foreach (var evidence in evidences)
             {
                 var match = Match(evidence, i);
@@ -808,7 +813,7 @@ internal sealed class Ranking : IDisposable
                 }
 
                 sum += match * evidence.Weight;
-                inName += evidence.Name[i] >= 0.3 * evidence.TopWeight ? 1 : 0;
+                inName += Math.Min(1, evidence.Name[i] / evidence.TopWeight);
             }
 
             if (sum <= 0 || (demands > 0 && missed == demands))
@@ -908,7 +913,7 @@ internal sealed class Ranking : IDisposable
     }
 
     /// <summary>What speaks for or against a file whatever was asked: its kind, its place, its age and how much of its name was asked for.</summary>
-    private double Prior(int i, int inName)
+    private double Prior(int i, double inName)
     {
         var entry = _names.Entries[i];
         var traits = _names.Folders[_names.FolderOf[i]].Traits;
@@ -936,7 +941,7 @@ internal sealed class Ranking : IDisposable
         }
 
         var age = Math.Max(0, (_now - entry.ModifiedUtc).TotalDays);
-        var covered = Math.Min(1.0, (double)inName / _names.Documents[i].PartCount);
+        var covered = Math.Min(1, inName / _names.Documents[i].PartCount);
         return value * (1 + (0.06 * Math.Exp(-age / 365))) * (1 + (0.12 * covered));
     }
 
@@ -1000,7 +1005,7 @@ internal sealed class Ranking : IDisposable
         foreach (var evidence in asked)
         {
             var weight = evidence.Weight > 0 ? evidence.Weight : evidence.TopWeight; // found nowhere, so as rare as can be
-            var match = Match(evidence, hit.Entry);
+            var match = Certainty(evidence, hit.Entry);
             var mayBeTrue = match <= 0 && IsExcused(evidence, hit.Entry) ? Excused : 0;
             total += weight;
             answered += weight * Math.Max(match, mayBeTrue);
@@ -1008,6 +1013,18 @@ internal sealed class Ranking : IDisposable
         }
 
         return answered / total * (there / total) * (hit.Relaxed ? 0.35 : 1);
+    }
+
+    /// <summary>
+    /// The best sign that the file has what one word asks for. Unlike in <see cref="Match"/>, many weak signs do not make a
+    /// strong one, and a name with only a related word or a loose part of the word says less than a text with the word itself.
+    /// </summary>
+    private double Certainty(Evidence evidence, int entry)
+    {
+        var name = evidence.Name[entry] / evidence.TopWeight;
+        var folder = evidence.Folder[_names.FolderOf[entry]] * InFolder / evidence.TopWeight;
+        name *= name <= Synonyms.Related ? OnlyRelated : 1;
+        return Math.Min(1, Math.Max(Math.Max(name, folder), Math.Max(evidence.Text[entry], evidence.Both?[entry] ?? 0) / evidence.TopWeight));
     }
 
     public SearchHit Describe(Ranked hit, bool withSnippet)
@@ -1088,7 +1105,8 @@ internal sealed class Ranking : IDisposable
             {
                 name = true;
                 mistake |= evidence.Mistakes.Count > 0;
-                partly |= evidence.Terms.Count > 0 && QueryParser.Halves(evidence.Terms[0].Text) is not null && !evidence.IsPhrase && inName < 0.7 * evidence.TopWeight && (evidence.Both?[hit.Entry] ?? 0) <= 0;
+                partly |= evidence.IsDemand && Certainty(evidence, hit.Entry) < SearchResult.LowestFit ||
+                    (evidence.Terms.Count > 0 && QueryParser.Halves(evidence.Terms[0].Text) is not null && !evidence.IsPhrase && inName < 0.7 * evidence.TopWeight && (evidence.Both?[hit.Entry] ?? 0) <= 0);
             }
             else if (inFolder >= inText)
             {

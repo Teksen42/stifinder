@@ -51,10 +51,11 @@ public sealed record SearchHit(
 {
     /// <summary>
     /// How much of the question this file answers, from 0 to 1, or null when it was not measured. Each word counts by how
-    /// rare it is: in full when it is in the name as it was written, about half when it is only in the text or only a
-    /// related word, a third when it is only a loose part such as "håndbog" for "medarbejderhåndbog", and nothing when it
-    /// is missing. Missing words pull the rest down with them. Unlike <see cref="Score"/>, which only puts files in
-    /// order, it can be compared between questions.
+    /// rare it is: in full when it is in the name as it was written, about half when it is only in the text or in the
+    /// folder, a third or less when there is only a related word or a loose part ("håndbog" for "medarbejderhåndbog"), and
+    /// nothing when it is missing. A word that means the same, also in English, is as good as the word itself. Missing
+    /// words pull the rest down with them. Unlike <see cref="Score"/>, which only puts files in order, it can be compared
+    /// between questions.
     /// </summary>
     public double? Fit { get; init; }
 }

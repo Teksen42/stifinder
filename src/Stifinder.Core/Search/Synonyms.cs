@@ -9,7 +9,7 @@ namespace Stifinder.Core.Search;
 internal static class Synonyms
 {
     private const double SameMeaning = 0.9;
-    private const double Related = 0.5;
+    public const double Related = 0.5;
 
     /// <summary>
     /// One idea per line. Words before ~ mean the same. Words after ~ are related: they are found from the words
@@ -82,7 +82,7 @@ internal static class Synonyms
         betalingsservice, direct debit ~ opkrævning, betaling
         betaling, payment ~ kvittering, opkrævning, regning, betalingsservice
         rykker, betalingspåmindelse, rykkerbrev, rykkerskrivelse, reminder, payment reminder ~ faktura, inkasso, ubetalt
-        ubetalt, unpaid, overdue ~ rykker, betalingspåmindelse
+        ubetalt, unpaid, overdue, ikke betalt, not paid ~ rykker, betalingspåmindelse
         inkasso, debt collection ~ rykker, gæld
         gæld, debt, skylde, skylder, owe, owes ~ lån, låneaftale, inkasso, udlæg
         gældsbevis, låneaftale, lånekontrakt, loan agreement, promissory note ~ lån, loan, gæld

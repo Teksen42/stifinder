@@ -704,6 +704,39 @@ public class SearchEngineTests
         Assert.All(result.Hits, hit => Assert.True(hit.Fit < SearchResult.LowestFit, $"{hit.Entry.Name} {hit.Fit}"));
     }
 
+    /// <summary>Another insurance is worth showing, but it is not the one for the car.</summary>
+    [Fact]
+    public void Many_related_words_do_not_make_an_answer()
+    {
+        var files = new FakeFiles().Add(@"Forsikring\Indboforsikring police.pdf", text: "Policen er en forsikring mod tyveri.");
+
+        var result = Search(files, "bilforsikring");
+
+        Assert.Equal("Indboforsikring police.pdf", result.Hits[0].Entry.Name);
+        Assert.True(result.NothingFits, $"{result.BestFit}");
+        Assert.StartsWith("Navnet passer delvist", result.Hits[0].Reason, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("elregning", "Måned.pdf", "Elregning for september.")] // only in the text
+    [InlineData("medarbejderhåndbogen", "Employee handbook.pdf", null)] // the same in another language
+    [InlineData("sortering", "mergesort.pdf", null)] // the last part of the name
+    public void The_word_itself_or_one_that_means_the_same_is_an_answer(string question, string name, string? text)
+    {
+        var files = new FakeFiles().Add(name, text: text).Add("Noter.pdf");
+
+        Assert.False(Search(files, question).NothingFits);
+    }
+
+    [Fact]
+    public void In_a_text_the_word_itself_beats_a_word_that_looks_like_a_synonym()
+    {
+        // "Rent" is husleje in English, but "renten" is not.
+        var files = new FakeFiles().Add("A.pdf", "2026-11-01", text: "Renten er 4 procent.").Add("B.pdf", "2024-11-01", text: "Husleje 4.600 kr.");
+
+        Assert.Equal("B.pdf", Names(Search(files, "husleje"))[0]);
+    }
+
     [Fact]
     public void Every_hit_says_how_well_it_fits()
     {
