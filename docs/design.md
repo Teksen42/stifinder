@@ -1,0 +1,56 @@
+# Stifinder: design
+
+A file explorer for Windows with search in plain Danish. "find min kontrakt fra novafikt" finds the contract,
+even when the file is called something else. One right-click opens a folder in VS Code or IntelliJ, and a messy
+folder can be tidied up with a plan the user approves and can undo.
+
+The user is Danish, so everything on screen is Danish. Code, comments and this document are English.
+
+## Rules that are never bent
+
+1. **Nothing is deleted permanently.** Only the Recycle Bin, and never when Windows would have deleted instead.
+2. **Nothing is moved without the user's yes.** Every tidy-up is a plan first, and it can be undone.
+3. **Nothing is overwritten.** A taken name becomes "navn (2).pdf".
+4. **CPR numbers never reach the index.** Text is masked before it is stored, shown or sent.
+5. **File contents stay on the computer.** Claude gets the question and file names. Excerpts are sent only when the
+   user has switched it on, and are masked.
+6. **OneDrive files that are only in the cloud are not downloaded.** Their name is searchable, their text is not.
+7. **Everything works without AI, without a key and without a network.** AI makes it better, never possible.
+8. **The API key** is encrypted with DPAPI, never logged and never shown again.
+
+## Parts
+
+| Part | Namespace | What it does |
+|---|---|---|
+| Contracts | `Stifinder.Core.Model` | Records and interfaces everything else is written against |
+| Text | `Stifinder.Core.Text` | One way of writing text: å = aa, æ = ae, ø = oe, no accents, lower case |
+| Settings | `Stifinder.Core.Settings` | JSON settings, the user's own folders |
+| Index | `Stifinder.Core.Indexing` | Scan, text from PDF/Office/text/pictures, SQLite FTS5, watching for changes |
+| Search | `Stifinder.Core.Search` | Understands the question, ranks files, combines with Claude |
+| Measuring | `Stifinder.Core.Evaluation` | Runs a set of questions with known answers and counts how often the right file is found |
+| Tidy | `Stifinder.Core.Tidy` | Plans, carries out and undoes a tidy-up |
+| AI | `Stifinder.Core.Ai` | Claude through the official Anthropic SDK, and the encrypted key |
+| Windows | `Stifinder.Core.Windows` | Editors, right-click menu, Recycle Bin, autostart, start arguments |
+| Window | `Stifinder.App` | WPF, MVVM with CommunityToolkit |
+
+`Model/Services.cs` has the interfaces the window uses, gathered in `AppServices`.
+
+## Start arguments
+
+| Arguments | What happens |
+|---|---|
+| none, or a folder | Opens the window, at the folder when there is one |
+| `--baggrund` | Starts hidden in the tray |
+| `--editor vscode <path>` / `--editor intellij <path>` | Opens the path in the editor and ends, without a window |
+| `--vis <path>` | Opens the window at the item |
+| `--ryd-op <folder>` | Opens the window with a tidy-up plan for the folder |
+| `--demo` | Runs on made-up files and touches nothing |
+
+The program runs once: a second start hands its arguments to the first and ends.
+
+## Conventions
+
+- .NET 10, C#, warnings are errors. Comments say why, in plain English, and only where the code does not say it.
+- Tests are xUnit v3, on real files in `TempFolder`, and never touch the user's own files, registry or key.
+- `STIFINDER_DATA` points the app's own data somewhere else. `STIFINDER_ARTIFACTS` does the same for build output.
+- Commit messages are in Danish, short, one thing per commit, with no co-author line.

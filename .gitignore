@@ -1,0 +1,17 @@
+bin/
+obj/
+artifacts/
+.vs/
+.vscode/
+.idea/
+*.user
+TestResults/
+publish/
+# Lokale data og nøgler hører aldrig til i git
+*.db
+*.db-shm
+*.db-wal
+.env
+appsettings.Local.json
+# Egne spørgsmål med rigtige filnavne til søgemålingen
+evals/private/

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Stifinder.App/Stifinder.App.csproj" />
+    <Project Path="src/Stifinder.Cli/Stifinder.Cli.csproj" />
+    <Project Path="src/Stifinder.Core/Stifinder.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Stifinder.Core.Tests/Stifinder.Core.Tests.csproj" />
+  </Folder>
+</Solution>

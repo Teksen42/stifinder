@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- CA1848/CA1873: high-performance logging is not relevant in a desktop app. CA1707: test names use underscores. -->
+    <NoWarn>$(NoWarn);CA1848;CA1873</NoWarn>
+    <NeutralLanguage>da</NeutralLanguage>
+    <Version>1.0.0</Version>
+    <Company>Yasir Lokman Teksen</Company>
+    <Product>Stifinder</Product>
+    <!-- Keep build output out of OneDrive: set STIFINDER_ARTIFACTS, or it lands in the temp folder. -->
+    <UseArtifactsOutput>true</UseArtifactsOutput>
+    <ArtifactsPath Condition="'$(STIFINDER_ARTIFACTS)' != ''">$(STIFINDER_ARTIFACTS)</ArtifactsPath>
+    <ArtifactsPath Condition="'$(STIFINDER_ARTIFACTS)' == ''">$([System.IO.Path]::GetTempPath())stifinder-build</ArtifactsPath>
+  </PropertyGroup>
+</Project>
