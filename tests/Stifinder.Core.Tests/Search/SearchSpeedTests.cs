@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using Stifinder.Core.Evaluation;
 using Stifinder.Core.Model;
 using Stifinder.Core.Search;
+using Stifinder.Core.Tests.Evaluation;
 
 namespace Stifinder.Core.Tests.Search;
 

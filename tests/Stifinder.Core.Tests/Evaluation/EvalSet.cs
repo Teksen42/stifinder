@@ -4,7 +4,7 @@ using Stifinder.Core.Model;
 using Stifinder.Core.Search;
 using Stifinder.Core.Settings;
 
-namespace Stifinder.Core.Evaluation;
+namespace Stifinder.Core.Tests.Evaluation;
 
 /// <param name="Part">
 /// "udvikling" for the questions the first version was tuned on, "test" for the ones that were kept apart from it. Both

@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Stifinder.Core.Evaluation;
 using Stifinder.Core.Model;
 
 namespace Stifinder.Core.Tests.Evaluation;
@@ -12,7 +11,7 @@ public class SearchQualityTests
     private static string Folder([CallerFilePath] string here = "") =>
         Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "..", "evals"));
 
-    private static async Task<EvalReport> Measure(string part) => await Evaluator.RunAsync(
+    private static EvalReport Measure(string part) => Evaluator.Run(
         "Stifinder", Set.CreateSearch(Set.CreateIndex(), new NoAssistant(), () => new()), Set.Part(part), cancellationToken: TestContext.Current.CancellationToken);
 
     [Fact]
@@ -49,9 +48,9 @@ public class SearchQualityTests
     [Theory]
     [InlineData(EvalSet.Development, 0.88, 0.96, 0.98, 0.92)]
     [InlineData(EvalSet.Test, 0.92, 0.95, 0.97, 0.94)]
-    public async Task The_search_stays_as_good_as_it_is(string part, double first, double topThree, double topTen, double mrr)
+    public void The_search_stays_as_good_as_it_is(string part, double first, double topThree, double topTen, double mrr)
     {
-        var score = (await Measure(part)).Total;
+        var score = Measure(part).Total;
 
         Assert.True(
             score.HitAt1 >= first && score.HitAt3 >= topThree && score.HitAt10 >= topTen && score.Mrr >= mrr,
@@ -83,12 +82,12 @@ public class SearchQualityTests
     [Theory]
     [InlineData(EvalSet.Development)]
     [InlineData(EvalSet.Test)]
-    public async Task The_search_is_far_better_than_file_names_alone(string part)
+    public void The_search_is_far_better_than_file_names_alone(string part)
     {
-        var names = await Evaluator.RunAsync(
+        var names = Evaluator.Run(
             "Filnavne", new FileNameSearch(Set.CreateIndex(), withoutFiller: true), Set.Part(part), cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.True((await Measure(part)).Total.HitAt1 >= names.Total.HitAt1 + 0.5);
+        Assert.True(Measure(part).Total.HitAt1 >= names.Total.HitAt1 + 0.5);
     }
 
     /// <summary>
@@ -111,7 +110,7 @@ public class SearchQualityTests
                 (new FileNameSearch(index), "Kun filnavne"),
             })
             {
-                reports.Add(await Evaluator.RunAsync($"{title}, {name}", search, Set.Part(part), cancellationToken: TestContext.Current.CancellationToken));
+                reports.Add(Evaluator.Run($"{title}, {name}", search, Set.Part(part), cancellationToken: TestContext.Current.CancellationToken));
             }
         }
 

@@ -1,7 +1,6 @@
-using System.Diagnostics;
 using Stifinder.Core.Model;
 
-namespace Stifinder.Core.Evaluation;
+namespace Stifinder.Core.Tests.Evaluation;
 
 /// <summary>
 /// How often a right file is first, among the first three and among the first ten, as shares from 0 to 1.
@@ -16,31 +15,20 @@ public sealed record EvalReport(
     string Name,
     EvalScore Total,
     IReadOnlyDictionary<string, EvalScore> ByCategory,
-    IReadOnlyList<EvalMiss> Misses,
-    TimeSpan MeanTime);
+    IReadOnlyList<EvalMiss> Misses);
 
-/// <summary>Asks a search the questions and counts how well it did.</summary>
+/// <summary>Asks the local search the questions and counts how well it did.</summary>
 public static class Evaluator
 {
     private const int Depth = 200;
 
-    /// <param name="useAssistant">Ask the full search, which may use Claude and cost money. Off means the local search.</param>
-    public static async Task<EvalReport> RunAsync(
-        string name, ISmartSearch search, IReadOnlyList<EvalQuestion> questions, bool useAssistant = false, CancellationToken cancellationToken = default)
+    public static EvalReport Run(string name, ISmartSearch search, IReadOnlyList<EvalQuestion> questions, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(search);
-        ArgumentNullException.ThrowIfNull(questions);
         var ranks = new List<(EvalQuestion Question, int? Rank)>();
         var misses = new List<EvalMiss>();
-        var time = TimeSpan.Zero;
         foreach (var question in questions)
         {
-            var started = Stopwatch.GetTimestamp();
-            var result = useAssistant
-                ? (await search.AskAsync(question.Question, cancellationToken).ConfigureAwait(false)).Result
-                : search.SearchLocal(question.Question, Depth, cancellationToken);
-            time += Stopwatch.GetElapsedTime(started);
-
+            var result = search.SearchLocal(question.Question, Depth, cancellationToken);
             var answers = question.Answers.ToHashSet(StringComparer.OrdinalIgnoreCase);
             int? rank = null;
             for (var i = 0; i < result.Hits.Count && rank is null; i++)
@@ -59,8 +47,7 @@ public static class Evaluator
             name,
             Score(ranks),
             new SortedDictionary<string, EvalScore>(ranks.GroupBy(item => item.Question.Category).ToDictionary(group => group.Key, Score), StringComparer.Ordinal),
-            misses,
-            questions.Count == 0 ? TimeSpan.Zero : time / questions.Count);
+            misses);
     }
 
     private static EvalScore Score(IEnumerable<(EvalQuestion Question, int? Rank)> items)

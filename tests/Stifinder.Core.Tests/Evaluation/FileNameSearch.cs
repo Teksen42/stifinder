@@ -1,14 +1,14 @@
 using System.Diagnostics;
 using Stifinder.Core.Model;
 using Stifinder.Core.Search;
+using Stifinder.Core.Text;
 
-namespace Stifinder.Core.Evaluation;
+namespace Stifinder.Core.Tests.Evaluation;
 
 /// <summary>
 /// What the search is measured against: every word typed must be in the file name, and the newest file comes first.
 /// That is about what the search box in Windows does with names.
 /// </summary>
-/// <param name="index">Where the files come from.</param>
 /// <param name="withoutFiller">Helps it by leaving out words such as "find" and "min", which a Windows user would not type.</param>
 public sealed class FileNameSearch(IFileIndex index, bool withoutFiller = false) : ISmartSearch
 {
@@ -17,7 +17,7 @@ public sealed class FileNameSearch(IFileIndex index, bool withoutFiller = false)
         ArgumentNullException.ThrowIfNull(question);
         var started = Stopwatch.GetTimestamp();
         var words = question.Split([' ', ',', '?', '!'], StringSplitOptions.RemoveEmptyEntries)
-            .Where(word => !withoutFiller || !FillerWords.Contains(Text.TextNormalizer.Normalize(word)))
+            .Where(word => !withoutFiller || !FillerWords.Contains(TextNormalizer.Normalize(word)))
             .ToList();
         var files = words.Count == 0
             ? []

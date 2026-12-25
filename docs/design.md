@@ -29,7 +29,7 @@ The user is Danish, so everything on screen is Danish. Code, comments and this d
 | Settings | `Stifinder.Core.Settings` | JSON settings, the user's own folders |
 | Index | `Stifinder.Core.Indexing` | Scan, text from PDF/Office/text/pictures, SQLite FTS5, watching for changes |
 | Search | `Stifinder.Core.Search` | Understands the question, ranks files, combines with Claude |
-| Measuring | `Stifinder.Core.Evaluation` | Runs a set of questions with known answers and counts how often the right file is found |
+| Measuring | `Stifinder.Cli.Measuring` | Runs a set of questions with known answers and counts how often the right file is found |
 | Tidy | `Stifinder.Core.Tidy` | Plans, carries out and undoes a tidy-up |
 | AI | `Stifinder.Core.Ai` | Claude through the official Anthropic SDK, and the encrypted key |
 | Windows | `Stifinder.Core.Windows` | Editors, right-click menu, Recycle Bin, autostart, start arguments |
