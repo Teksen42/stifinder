@@ -122,6 +122,17 @@ public sealed class NothingIsOverwrittenTests : TidyTest
     }
 
     [Fact]
+    public async Task Undo_gives_a_file_a_number_when_its_old_name_is_taken()
+    {
+        var outcome = await ExecuteAsync(ThreeFiles());
+        Box.Write("a.txt", "en ny fil med samme navn");
+
+        await UndoAsync(outcome);
+
+        Assert.Equal("indhold af a.txt", File.ReadAllText(Box.In("a (2).txt")));
+    }
+
+    [Fact]
     public async Task Undo_loses_nothing_when_an_old_name_is_taken()
     {
         var outcome = await ExecuteAsync(ThreeFiles());

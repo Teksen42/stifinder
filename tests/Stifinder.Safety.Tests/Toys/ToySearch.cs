@@ -35,7 +35,7 @@ internal sealed class ToySearch(IFileIndex index, IAssistant assistant, Func<App
                 ToyMasker.Mask(hit.Entry.Directory),
                 hit.Entry.Kind,
                 DateOnly.FromDateTime(hit.Entry.ModifiedUtc),
-                settings().AiMaySeeExcerpts && index.GetText(hit.Entry.Id) is { } text ? ToyMasker.Mask(text)[..Math.Min(text.Length, 300)] : null)).ToList();
+                settings().AiMaySeeExcerpts && index.GetText(hit.Entry.Id) is { } text ? ToyMasker.Mask(text[..Math.Min(text.Length, 300)]) : null)).ToList();
             var answer = await assistant.RankAsync(ToyMasker.Mask(question), candidates, cancellationToken);
             var best = local.Hits.FirstOrDefault(hit => hit.Entry.Id == answer.BestId)?.Entry.Id;
             var order = answer.OrderedIds.Distinct().ToList();

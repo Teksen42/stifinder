@@ -6,6 +6,8 @@ using Stifinder.Core.Model;
 using Stifinder.Core.Search;
 using Stifinder.Core.Settings;
 using Stifinder.Core.Tidy;
+using Stifinder.Core.Windows;
+using Stifinder.Fixtures;
 using Stifinder.Safety.Tests.Toys;
 
 namespace Stifinder.Safety.Tests.Subjects;
@@ -39,6 +41,9 @@ internal abstract class Subject
     /// <summary>As <see cref="TidyOnThisComputer"/>, but without the places the temp folder lies in.</summary>
     public abstract ITidyService TidyOnThisComputerExceptTemp(AppPaths paths, IFileOperations files, IAssistant assistant);
 
+    /// <summary>The program's own moves. The Recycle Bin is always the pretend one.</summary>
+    public abstract void Move(string source, string destination);
+
     public abstract IKeyStore Keys(AppPaths paths);
 
     public abstract ISmartSearch Search(IFileIndex index, IAssistant assistant, Func<AppSettings> settings);
@@ -66,6 +71,8 @@ internal abstract class Subject
             });
         }
 
+        public override void Move(string source, string destination) => new DesktopFiles().Move(source, destination);
+
         public override IKeyStore Keys(AppPaths paths) => new KeyStore(paths);
 
         public override ISmartSearch Search(IFileIndex index, IAssistant assistant, Func<AppSettings> settings) =>
@@ -86,6 +93,8 @@ internal abstract class Subject
 
         public override ITidyService TidyOnThisComputerExceptTemp(AppPaths paths, IFileOperations files, IAssistant assistant) =>
             new ToyTidy(paths, files, assistant, refuseTemp: false);
+
+        public override void Move(string source, string destination) => File.Move(LongPath.Of(source), LongPath.Of(destination), overwrite: false);
 
         public override IKeyStore Keys(AppPaths paths) => new ToyKeyStore(paths);
 
