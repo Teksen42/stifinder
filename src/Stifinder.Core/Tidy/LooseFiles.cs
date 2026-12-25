@@ -52,7 +52,7 @@ internal static class LooseFiles
                     files.Add(Describe(file, nowUtc));
                 }
             }
-            else if (!hidden && !entry.Name.StartsWith('.') && IsDirectlyIn(entry.FullName, realRoot) && !TidyGuard.IsProject(entry.FullName))
+            else if (!hidden && !entry.Name.StartsWith('.') && FolderNames.IsUsable(entry.Name) && IsDirectlyIn(entry.FullName, realRoot) && !TidyGuard.IsProject(entry.FullName))
             {
                 targets.Add(entry.Name);
             }

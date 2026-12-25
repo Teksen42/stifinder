@@ -95,6 +95,23 @@ public sealed class TidyAiPlanTests : IDisposable
     }
 
     [Fact]
+    public async Task A_folder_that_windows_shows_as_something_else_is_never_used()
+    {
+        const string Bin = "R.{645FF040-5081-101B-9F08-00AA002F954E}"; // Explorer calls it "R" and opens the Recycle Bin.
+        _h.Folder(Bin);
+        _h.AddAll("regning maj.pdf", "regning juni.pdf", "hund.jpg", "kat.jpg");
+        _h.Assistant.Answer = (files, _) => Suggest([.. files.Select(file => (file.Name, Bin))]);
+
+        var plan = await _h.Plan(useAi: true);
+        var outcome = await _h.Execute([new(Path.Combine(_h.Root, "hund.jpg"), TidyAction.Move, Bin, "", true)]);
+
+        Assert.Empty(plan.Moves());
+        Assert.Empty(Assert.Single(_h.Assistant.Asked).Existing);
+        Assert.Equal(0, outcome.Moved);
+        Assert.True(File.Exists(Path.Combine(_h.Root, "hund.jpg")));
+    }
+
+    [Fact]
     public async Task Near_duplicates_of_folders_become_one()
     {
         _h.Folder("Billeder");
