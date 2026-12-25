@@ -421,6 +421,11 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         var parts = query.Groups.Select(group => group.Label).ToList();
         parts.AddRange(query.Kinds.Select(FileKinds.DanishName));
         parts.AddRange(query.Extensions.Select(extension => "." + extension));
+        if (Danish.SizeRange(query.MinSize, query.MaxSize) is { } size)
+        {
+            parts.Add(size);
+        }
+
         if (Danish.Period(query.FromUtc, query.ToUtc, DateTime.Now) is { } period)
         {
             parts.Add(period);
@@ -431,9 +436,17 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             parts.Add($"i {folder}");
         }
 
-        if (query.Sort is SortOrder.Newest or SortOrder.Oldest or SortOrder.Largest)
+        var order = query.Sort switch
         {
-            parts.Add(query.Sort switch { SortOrder.Newest => "nyeste først", SortOrder.Oldest => "ældste først", _ => "største først" });
+            SortOrder.Newest => "nyeste først",
+            SortOrder.Oldest => "ældste først",
+            SortOrder.Largest => "største først",
+            SortOrder.Smallest => "mindste først",
+            _ => null,
+        };
+        if (order is not null)
+        {
+            parts.Add(order);
         }
 
         return parts.Count == 0 ? null : string.Join("  ·  ", parts);

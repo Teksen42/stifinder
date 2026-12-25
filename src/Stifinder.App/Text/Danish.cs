@@ -32,6 +32,28 @@ internal static class Danish
         return $"{text} {Units[unit]}";
     }
 
+    /// <summary>The size a question asks for: "over 5 MB", "under 1 GB" or "mellem 10 og 50 MB".</summary>
+    public static string? SizeRange(long? min, long? max)
+    {
+        switch (min, max)
+        {
+            case (null, null):
+                return null;
+            case (_, 0):
+                return "tomme";
+            case ({ } from, null):
+                return "over " + Size(from);
+            case (null, { } to):
+                return "under " + Size(to);
+            case ({ } from, { } to):
+                var (first, last) = (Size(from), Size(to));
+                var unit = last[last.LastIndexOf(' ')..];
+                return first == last ? last
+                    : first.EndsWith(unit, StringComparison.Ordinal) ? $"mellem {first[..^unit.Length]} og {last}"
+                    : $"mellem {first} og {last}";
+        }
+    }
+
     public static string When(DateTime utc, DateTime now)
     {
         var local = utc.ToLocalTime();

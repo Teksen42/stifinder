@@ -59,4 +59,18 @@ public sealed class DanishTests
     private static DateTime? Utc(string? local) => local is null
         ? null
         : DateTime.SpecifyKind(DateTime.Parse(local, System.Globalization.CultureInfo.InvariantCulture), DateTimeKind.Local).ToUniversalTime();
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(5 * Mb, null, "over 5 MB")]
+    [InlineData(null, 1024 * Mb, "under 1 GB")]
+    [InlineData(5 * Mb, 1024 * Mb, "mellem 5 MB og 1 GB")]
+    [InlineData(10 * Mb, 50 * Mb, "mellem 10 og 50 MB")]
+    [InlineData(1536 * Mb, 2560 * Mb, "mellem 1,5 og 2,5 GB")]
+    [InlineData(4 * Mb, 4 * Mb, "4 MB")]
+    [InlineData(null, 0L, "tomme")]
+    [InlineData(0L, 0L, "tomme")]
+    public void The_size_asked_for_is_said_in_words(long? min, long? max, string? expected) => Assert.Equal(expected, Danish.SizeRange(min, max));
+
+    private const long Mb = 1024 * 1024;
 }
