@@ -129,13 +129,24 @@ internal sealed class TidyGuard(ProtectedPlaces protectedPlaces)
             }
         }
 
-        return ProjectAround(real) is { } project
-            ? $"Mappen hører til kodeprojektet \"{Path.GetFileName(project)}\". Filerne i et projekt skal blive, hvor de er."
+        if (Around(real, (path, isPersonal) => HasMarker(path, repositoryOnly: isPersonal) ? Path.GetFileName(path) : null) is { } project)
+        {
+            return $"Mappen hører til kodeprojektet \"{project.Name}\". Filerne i et projekt skal blive, hvor de er.";
+        }
+
+        // A program in the downloads folder says nothing about the folders beside it.
+        return Around(real, (path, isPersonal) => isPersonal && !IsSame(path, real) ? null : ProgramIn(path, ignoreInstallers: isPersonal)) is { } program
+            ? IsSame(program.Folder, real)
+                ? $"Her ligger programmet \"{program.Name}\" sammen med de filer, det skal bruge. Flyttes de, holder det op med at virke. Læg programmet i en mappe for sig selv, hvis resten skal ryddes op."
+                : $"Mappen hører til programmet \"{program.Name}\". Flyttes filerne, kan det holde op med at virke."
             : null;
     }
 
     /// <summary>True for a folder with a repository or a project file directly in it.</summary>
     public static bool IsProject(string folder) => HasMarker(folder, repositoryOnly: false);
+
+    /// <summary>True for a project or a program. Its files belong together, and other files do not belong there.</summary>
+    public static bool IsWhole(string folder) => IsProject(folder) || ProgramIn(folder, ignoreInstallers: false) is not null;
 
     public static bool IsSame(string one, string other) =>
         string.Equals(Path.TrimEndingDirectorySeparator(one), Path.TrimEndingDirectorySeparator(other), StringComparison.OrdinalIgnoreCase);
@@ -145,7 +156,8 @@ internal sealed class TidyGuard(ProtectedPlaces protectedPlaces)
 
     private static bool IsDriveRoot(string path) => IsSame(path, Path.GetPathRoot(path) ?? "");
 
-    private string? ProjectAround(string folder)
+    /// <summary>The folder or the nearest one around it that <paramref name="nameOf"/> has a name for. The second argument is true for personal folders.</summary>
+    private (string Folder, string Name)? Around(string folder, Func<string, bool, string?> nameOf)
     {
         for (var current = folder; current is not null && !IsDriveRoot(current); current = Path.GetDirectoryName(current))
         {
@@ -155,10 +167,42 @@ internal sealed class TidyGuard(ProtectedPlaces protectedPlaces)
                 return null;
             }
 
-            if (HasMarker(current, repositoryOnly: _places.Personal.Any(personal => IsSame(current, personal))))
+            if (nameOf(current, _places.Personal.Any(personal => IsSame(current, personal))) is { } name)
             {
-                return current;
+                return (current, name);
             }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The .exe that lies next to .dll files. Such a program runs from its folder without having been installed, and
+    /// nobody can tell which of the other files it needs. Installers are ignored where one expects to find them.
+    /// </summary>
+    private static string? ProgramIn(string folder, bool ignoreInstallers)
+    {
+        string? program = null;
+        var hasLibrary = false;
+        try
+        {
+            foreach (var name in Directory.EnumerateFiles(folder, "*", Everything).Select(path => Path.GetFileName(path)))
+            {
+                hasLibrary |= name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+                if (program is null && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && !(ignoreInstallers && TidyRules.IsInstallerName(name)))
+                {
+                    program = name;
+                }
+
+                if (hasLibrary && program is not null)
+                {
+                    return program;
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // What cannot be read cannot be tidied either.
         }
 
         return null;

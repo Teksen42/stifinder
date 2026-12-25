@@ -38,7 +38,8 @@ internal sealed class TidyHarness : IDisposable
     public TidyService Service => _service ??= NewService();
 
     /// <summary>As after a restart of the program.</summary>
-    public TidyService NewService() => new(Paths, Files, Assistant, () => Settings, new FixedTime(Now), Places);
+    public TidyService NewService(Func<string, FileMode, FileAccess, FileStream>? openJournal = null) =>
+        new(Paths, Files, Assistant, () => Settings, new FixedTime(Now), Places) { OpenJournal = openJournal ?? JournalFile.Open };
 
     /// <summary>A file with content of its own that was last changed some days ago.</summary>
     public string Add(string name, double daysOld = 10, string? content = null)

@@ -93,7 +93,10 @@ internal static partial class TidyRules
     /// <summary>True for a program that is there to be run once. A program without an installer's name may be the program itself.</summary>
     public static bool IsInstaller(LooseFile file) =>
         file.Kind == FileKind.Installer &&
-        (!file.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || InstallerName().IsMatch(file.Name));
+        (!file.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || IsInstallerName(file.Name));
+
+    /// <summary>For .exe files, which can just as well be the program itself.</summary>
+    public static bool IsInstallerName(string name) => InstallerName().IsMatch(name);
 
     private static readonly string[] Categories =
         ["Skærmbilleder", "Billeder", "Dokumenter", "Regneark", "Præsentationer", "Videoer", "Lyd", "Zip-filer", "Programmer", "Kode"];
