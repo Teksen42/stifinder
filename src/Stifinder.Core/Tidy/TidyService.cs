@@ -120,7 +120,7 @@ public sealed class TidyService : ITidyService, IDisposable
 
         if (content.IsEmpty)
         {
-            return new TidyPlan(root, [], false, null, "Mappen er tom.", null);
+            return new TidyPlan(root, [], false, "Mappen er tom.", null, null);
         }
 
         var bin = await ForTheBinAsync(content.Files, cancellationToken).ConfigureAwait(false);

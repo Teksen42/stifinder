@@ -52,7 +52,7 @@ internal static class LooseFiles
                     files.Add(Describe(file, nowUtc));
                 }
             }
-            else if (!hidden && !entry.Name.StartsWith('.') && FolderNames.IsUsable(entry.Name) && IsDirectlyIn(entry.FullName, realRoot) && !TidyGuard.IsProject(entry.FullName))
+            else if (!hidden && !entry.Name.StartsWith('.') && FolderNames.IsUsable(entry.Name) && IsDirectlyIn(entry.FullName, realRoot) && !TidyGuard.IsWhole(entry.FullName))
             {
                 targets.Add(entry.Name);
             }
@@ -78,6 +78,7 @@ internal static class LooseFiles
             !file.Name.StartsWith('.') &&
             !file.Name.StartsWith("~$", StringComparison.Ordinal) && // Office's own mark for an open document
             file.Name[^1] is not ('.' or ' ') && // Windows drops these, and could then take another file for this one.
+            !FolderNames.HasBrokenCharacter(file.Name) &&
             file.LinkTarget is null;
         var stays =
             !isWhole ||

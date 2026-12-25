@@ -78,9 +78,27 @@ internal static class FolderNames
         name.Length <= 255 &&
         name.IndexOfAny(Invalid) < 0 &&
         name.IndexOfAny(Braces) < 0 &&
+        !HasBrokenCharacter(name) &&
         name[^1] is not ('.' or ' ') &&
         name[0] != ' ' &&
         !Reserved.Contains(name.Split('.')[0].TrimEnd());
+
+    /// <summary>
+    /// True when there is half an emoji in the name. Windows allows it, but no text file can hold it, so the journal would
+    /// write another name down and the undo would never find the file.
+    /// </summary>
+    public static bool HasBrokenCharacter(string name)
+    {
+        for (var i = 0; i < name.Length; i++)
+        {
+            if (char.IsSurrogate(name[i]) && !char.IsSurrogatePair(name, i++))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     /// <summary>The folder that is there already under this name or one that means the same.</summary>
     public static string? FindExisting(string name, IEnumerable<string> existing)
