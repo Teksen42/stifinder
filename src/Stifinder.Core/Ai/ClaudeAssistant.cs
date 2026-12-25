@@ -9,6 +9,9 @@ using Stifinder.Core.Settings;
 
 namespace Stifinder.Core.Ai;
 
+/// <summary>What the answers so far have cost. A request that failed is not in here.</summary>
+public sealed record ClaudeUsage(int Requests, long InputTokens, long OutputTokens);
+
 /// <summary>
 /// Claude through the official SDK. Every failure becomes an <see cref="AssistantException"/> with a short Danish
 /// message, so the caller can go on without Claude. Nothing that is sent or received is logged or put in an exception.
@@ -23,28 +26,52 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
     private readonly Func<AppSettings> _settings;
     private readonly Func<string?> _environmentKey;
     private readonly TimeSpan? _timeLimit;
+    private readonly bool _keyFromEnvironmentToo;
     private readonly HttpClient _http;
+    private readonly Lock _counting = new();
+    private ClaudeUsage _usage = new(0, 0, 0);
 
-    public ClaudeAssistant(IKeyStore keys, Func<AppSettings> settings)
+    /// <param name="keys">The key the user has saved.</param>
+    /// <param name="settings">The settings as they are now.</param>
+    /// <param name="keyFromEnvironmentToo">
+    /// Use ANTHROPIC_API_KEY when no key is saved. Only for a command where the user asks for Claude each time: a
+    /// variable that was set for another program is not a yes to sending file names from this one.
+    /// </param>
+    public ClaudeAssistant(IKeyStore keys, Func<AppSettings> settings, bool keyFromEnvironmentToo = false)
         : this(
             keys,
             settings,
             new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) },
-            () => Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"))
+            () => Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"),
+            keyFromEnvironmentToo: keyFromEnvironmentToo)
     {
     }
 
     /// <summary>For tests: another end of the wire, and a stand-in for the environment.</summary>
-    internal ClaudeAssistant(IKeyStore keys, Func<AppSettings> settings, HttpMessageHandler handler, Func<string?> environmentKey, TimeSpan? timeLimit = null)
+    internal ClaudeAssistant(
+        IKeyStore keys, Func<AppSettings> settings, HttpMessageHandler handler, Func<string?> environmentKey, TimeSpan? timeLimit = null, bool keyFromEnvironmentToo = false)
     {
         _keys = keys;
         _settings = settings;
         _environmentKey = environmentKey;
+        _keyFromEnvironmentToo = keyFromEnvironmentToo;
         _timeLimit = timeLimit;
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan }; // Each call has its own limit instead.
     }
 
     public bool IsReady => _settings().AiEnabled && Key() is not null;
+
+    /// <summary>Counted from when this object was made.</summary>
+    public ClaudeUsage Usage
+    {
+        get
+        {
+            lock (_counting)
+            {
+                return _usage;
+            }
+        }
+    }
 
     public async Task<Interpretation> InterpretAsync(string question, DateOnly today, CancellationToken cancellationToken = default)
     {
@@ -218,12 +245,12 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
         {
             try
             {
-                return await client.Messages.Create(request, timer.Token).ConfigureAwait(false);
+                return Count(await client.Messages.Create(request, timer.Token).ConfigureAwait(false));
             }
             catch (Anthropic5xxException)
             {
                 await Task.Delay(PauseBeforeRetry, timer.Token).ConfigureAwait(false);
-                return await client.Messages.Create(request, timer.Token).ConfigureAwait(false);
+                return Count(await client.Messages.Create(request, timer.Token).ConfigureAwait(false));
             }
         }
         catch (Exception e)
@@ -231,6 +258,26 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             throw Translate(e);
         }
+    }
+
+    private Message Count(Message message)
+    {
+        var (input, output) = (0L, 0L);
+        try
+        {
+            (input, output) = (message.Usage.InputTokens, message.Usage.OutputTokens);
+        }
+        catch (AnthropicException)
+        {
+            // The answer is still good when it does not say what it cost.
+        }
+
+        lock (_counting)
+        {
+            _usage = new(_usage.Requests + 1, _usage.InputTokens + input, _usage.OutputTokens + output);
+        }
+
+        return message;
     }
 
     private static AssistantException Translate(Exception exception) => exception switch
@@ -288,7 +335,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
 
     private static AssistantException BadAnswer() => new(AssistantError.BadAnswer, "Claudes svar kunne ikke læses.");
 
-    /// <summary>The saved key first. The variable is for those who already have one set up.</summary>
+    /// <summary>The saved key first.</summary>
     private string? Key()
     {
         if (_keys.Read() is { Length: > 0 } saved)
@@ -296,7 +343,7 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
             return saved;
         }
 
-        var fromEnvironment = _environmentKey()?.Trim();
+        var fromEnvironment = _keyFromEnvironmentToo ? _environmentKey()?.Trim() : null;
         return string.IsNullOrEmpty(fromEnvironment) ? null : fromEnvironment;
     }
 
