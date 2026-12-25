@@ -9,7 +9,7 @@ internal static class MeasureCommand
 {
     public static CommandSpec Spec { get; } = new(
         "maal",
-        "--filer <filer.json> --spoergsmaal <spoergsmaal.json>",
+        "--filer <fil> --spoergsmaal <fil>",
         "Måler, hvor tit søgningen finder den rigtige fil.",
         """
         Stiller spørgsmål med kendte svar til filer, der er fundet på til formålet. Brugerens egne filer og indeks bliver
