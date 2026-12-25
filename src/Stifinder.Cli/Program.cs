@@ -3,6 +3,12 @@ using Stifinder.Cli;
 using Stifinder.Cli.Commands;
 using Stifinder.Core;
 
+if (Stifinder.Core.Indexing.ReadingWorker.IsAskedFor(args))
+{
+    // Started by the program itself to read files. Standard output is the answers and nothing else.
+    return Stifinder.Core.Indexing.ReadingWorker.Run();
+}
+
 using var console = new ConsoleScope();
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>

@@ -28,6 +28,7 @@ public sealed class FileIndexer : IIndexControl
     private readonly Lock _startGate = new();
     private readonly Lock _publishGate = new();
     private readonly Timer _publishTimer;
+    private readonly ReadingHost? _readingHost;
 
     private Task? _start;
     private Task? _dispose;
@@ -52,6 +53,27 @@ public sealed class FileIndexer : IIndexControl
     public FileIndexer(AppPaths paths, Func<AppSettings> settings)
         : this(paths, settings, new IndexerOptions())
     {
+    }
+
+    /// <param name="paths">Where the index is kept.</param>
+    /// <param name="settings">The settings as they are now.</param>
+    /// <param name="readerProgram">
+    /// The program file to start as a reading process, so the files are read outside the program itself. See
+    /// <see cref="ReadingWorker"/>. Null reads them in the program.
+    /// </param>
+    public FileIndexer(AppPaths paths, Func<AppSettings> settings, string? readerProgram)
+        : this(paths, settings, new IndexerOptions(), readerProgram is null ? null : new ReadingHost(readerProgram))
+    {
+    }
+
+    private FileIndexer(AppPaths paths, Func<AppSettings> settings, IndexerOptions options, ReadingHost? readingHost)
+        : this(paths, settings, readingHost is null ? options : options with { ReadText = readingHost.ReadText, ReadPicture = readingHost.ReadPicture })
+    {
+        _readingHost = readingHost;
+        if (readingHost is not null)
+        {
+            readingHost.Log = (what, error) => _log.Write(what, error);
+        }
     }
 
     internal FileIndexer(AppPaths paths, Func<AppSettings> settings, IndexerOptions options)
@@ -260,6 +282,7 @@ public sealed class FileIndexer : IIndexControl
         await _stop.CancelAsync().ConfigureAwait(false);
         _queue.Close();
         _disk.Stop(Patience);
+        _readingHost?.Dispose(); // stops the reading processes, so the threads that wait for them come back at once
         _textPool?.Stop(Patience);
         _slowPool?.Stop(Patience);
         _writer?.Stop(Patience * 5);
@@ -501,15 +524,11 @@ public sealed class FileIndexer : IIndexControl
 
     /// <summary>The file itself is the problem, so trying again will not help.</summary>
     private static bool IsBroken(Exception e) =>
-        e is not (OperationCanceledException or CloudOnlyException or UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException) && !IsPassing(e);
+        e is not (OperationCanceledException or CloudOnlyException or UglyToad.PdfPig.Exceptions.PdfDocumentEncryptedException or ReadingFailedException { IsEncrypted: true }) &&
+        !IsPassing(e);
 
     /// <summary>Locked by another program, or gone. Says nothing about the file, so it is tried again when it is seen next.</summary>
-    private static bool IsPassing(Exception e)
-    {
-        const int SharingViolation = unchecked((int)0x80070020);
-        const int LockViolation = unchecked((int)0x80070021);
-        return e is FileNotFoundException or DirectoryNotFoundException || (e is IOException && e.HResult is SharingViolation or LockViolation);
-    }
+    private static bool IsPassing(Exception e) => ReadingWorker.IsPassing(e);
 
     private void FinishSlow(ReadingJob job, ReadingAnswer? answer)
     {
