@@ -130,6 +130,9 @@ internal static class SoftWords
     /// <summary>True for a word that only says what was done: "ændret", "redigerede".</summary>
     public static bool IsAction(string word) => Weights.TryGetValue(word, out var weight) && weight == Action;
 
+    /// <summary>True for a word that says there are several of the same.</summary>
+    public static bool IsVersion(string word) => word is "version" or "versionen" or "udgave" or "udgaven" or "edition";
+
     /// <summary>True for a word that asks for an old one, where otherwise a new one is more likely.</summary>
     public static bool AsksForOld(string word) => word is "gammel" or "gamle" or "gammelt" or "old" or "tidligere" or "forrige" or "previous";
 

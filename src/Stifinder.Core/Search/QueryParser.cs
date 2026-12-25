@@ -71,6 +71,12 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             folder ??= "Downloads";
         }
 
+        // "Nyeste version af min rapport" is the newest report, and not the one with "version" in its name.
+        if (sort is SortOrder.Newest or SortOrder.Oldest && groups.Exists(group => !SoftWords.IsVersion(group.Alternatives[0].Text)))
+        {
+            groups.RemoveAll(group => SoftWords.IsVersion(group.Alternatives[0].Text));
+        }
+
         var query = new SearchQuery(
             question,
             Distinct(groups),

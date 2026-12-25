@@ -617,6 +617,18 @@ public class SearchEngineTests
         Assert.Equal(["Spejder", "Sangbog.pdf"], Names(Search(files, question)));
     }
 
+    [Theory]
+    [InlineData("nyeste version af min rapport", "Rapport.docx")]
+    [InlineData("den sidste nye udgave af rapporten", "Rapport.docx")]
+    [InlineData("latest version of the report", "Rapport.docx")]
+    [InlineData("rapport version 2", "Rapport version 2.docx")]
+    public void The_newest_version_need_not_be_called_a_version(string question, string name)
+    {
+        var files = new FakeFiles().Add("Rapport version 2.docx", "2026-05-01").Add("Rapport.docx", "2026-11-01").Add("Version.txt", "2026-11-19");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
     private static FakeFiles Sizes() => new FakeFiles()
         .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
         .Add(@"Film\ferie.mp4", size: 3L << 30)
