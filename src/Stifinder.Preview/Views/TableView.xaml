@@ -30,7 +30,7 @@
             </ListBox.ItemTemplate>
         </ListBox>
         <ScrollViewer x:Name="HeadScroll" Grid.Row="1" Focusable="False" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
-            <views:TableRowView x:Name="Head" Margin="4,4,24,0" HorizontalAlignment="Left" IsHead="True" />
+            <views:TableRowView x:Name="Head" Margin="4,4,4,0" IsHead="True" />
         </ScrollViewer>
         <ItemsControl x:Name="Rows"
                       Grid.Row="2"
@@ -40,7 +40,6 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
                     <views:TableRowView Margin="4,0"
-                                        HorizontalAlignment="Left"
                                         Cells="{Binding Mode=OneTime}"
                                         Columns="{Binding Columns, ElementName=Head}" />
                 </DataTemplate>

@@ -6,7 +6,8 @@ using Stifinder.Preview.Readers;
 namespace Stifinder.Preview.Views;
 
 /// <summary>Where the columns are. Shared by all rows of a table.</summary>
-internal sealed record TableColumns(IReadOnlyList<double> Widths, bool HasPositions)
+/// <param name="IsNumbers">For each column, whether it mostly holds numbers. Those stand to the right.</param>
+internal sealed record TableColumns(IReadOnlyList<double> Widths, IReadOnlyList<bool> IsNumbers, bool HasPositions)
 {
     public double Total { get; } = Widths.Sum();
 }
@@ -105,7 +106,7 @@ internal sealed class TableRowView : FrameworkElement
                 text.MaxTextWidth = Math.Max(1, width - (2 * Padding));
                 text.MaxLineCount = 1;
                 text.Trimming = TextTrimming.CharacterEllipsis;
-                text.TextAlignment = i == 0 && columns.HasPositions || (!IsHead && NumberText.IsNumber(cells[i])) ? TextAlignment.Right : TextAlignment.Left;
+                text.TextAlignment = (IsHead ? columns.IsNumbers[i] : NumberText.IsNumber(cells[i])) ? TextAlignment.Right : TextAlignment.Left;
                 drawingContext.DrawText(text, new Point(x + Padding, Math.Round((RowHeight - text.Height) / 2)));
             }
 

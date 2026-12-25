@@ -80,6 +80,14 @@ internal sealed class DocBlockView : Decorator
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, MinWidth = 20 });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         var marker = Text([new DocSpan(block.Marker ?? "•")], 14, new Thickness(2, 0, 8, 0));
+        if (block.Marker is "☐" or "☑")
+        {
+            // The two boxes come from different fonts in Windows, so the icon font draws both.
+            marker.Text = block.Marker == "☐" ? "\uE739" : "\uE73A";
+            marker.SetResourceReference(TextBlock.FontFamilyProperty, "PreviewIconFont");
+            marker.Margin = new Thickness(0, 3, 8, 0);
+        }
+
         marker.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
         var text = Text(block.Spans, 14, default);
         Grid.SetColumn(text, 1);

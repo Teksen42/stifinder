@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Stifinder.Preview.Content;
+using Stifinder.Preview.Readers;
 
 namespace Stifinder.Preview.Views;
 
@@ -43,7 +44,12 @@ internal sealed partial class TableView : UserControl
         var measured = sheet.Rows.Take(MeasuredRows).ToList();
         var widths = header.Select((name, column) =>
             TableRowView.WidthOf(measured.Select(row => column < row.Count ? row[column] : "").Append(name), FontFamily, pixelsPerDip));
-        Head.Columns = new TableColumns([.. widths], sheet.HasPositions);
+        var isNumbers = header.Select((_, column) =>
+        {
+            var filled = measured.Where(row => column < row.Count && row[column].Length > 0).ToList();
+            return filled.Count(row => NumberText.IsNumber(row[column])) * 2 > filled.Count;
+        });
+        Head.Columns = new TableColumns([.. widths], [.. isNumbers], sheet.HasPositions);
         Head.Cells = header;
         Rows.ItemsSource = sheet.Rows;
         var isEmpty = sheet.Rows.Count == 0;

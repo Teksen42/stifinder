@@ -45,7 +45,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     // Read by the loader on another thread, and always replaced as a whole.
     private volatile PreviewSize _room = new(800, 800);
     private bool? _isWide;
-    private bool _isRunning;
+    private string? _shownPath;
     private PreviewItem? _item;
 
     public PreviewPane()
@@ -62,8 +62,8 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         Palette.Apply(this, Foreground);
         _resized.Tick += (_, _) => Sharpen();
         _copied.Tick += (_, _) => ShowCopied(false);
-        IsVisibleChanged += (_, _) => Restart();
-        SizeChanged += (_, e) => Arrange(e.NewSize.Width >= WideFrom);
+        IsVisibleChanged += (_, _) => OnVisibleChanged();
+        SizeChanged += (_, e) => OnSizeChanged(e.NewSize);
         Unloaded += (_, _) => Release();
     }
 
@@ -149,9 +149,9 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         }
     }
 
-    void IPreviewScreen.ShowNothing() => ShowText("Vælg en fil for at se den her");
+    void IPreviewScreen.ShowNothing() => Clear("Vælg en fil for at se den her");
 
-    void IPreviewScreen.ShowMissing(string path) => ShowText(PreviewLoader.MissingMessage);
+    void IPreviewScreen.ShowMissing(string path) => Clear(PreviewLoader.MissingMessage);
 
     void IPreviewScreen.ShowWaiting(PreviewItem item)
     {
@@ -188,21 +188,52 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     private void Restart()
     {
         // Nothing is read for a pane nobody can see.
-        if (IsVisible || _isRunning)
+        if (IsVisible)
         {
             Start();
         }
     }
 
-    private void Start()
+    private void Start() => Loading = _session.ShowAsync(Path);
+
+    private void OnVisibleChanged()
     {
-        _isRunning = IsVisible && !string.IsNullOrEmpty(Path);
-        Loading = _session.ShowAsync(IsVisible ? Path : null);
+        if (!IsVisible)
+        {
+            Release();
+            _session.Stop();
+            return;
+        }
+
+        // The file from last time is only left on screen while it is read again. Another one must not show even briefly.
+        if (_shownPath != Path)
+        {
+            Clear("");
+        }
+
+        Start();
     }
 
-    private void ShowText(string text)
+    private void OnSizeChanged(Size size)
+    {
+        Arrange(size.Width >= WideFrom);
+        if (Filled.Visibility != Visibility.Visible)
+        {
+            // The first picture is read before the stage has ever been laid out.
+            SetRoom(size.Width, size.Height * 0.8);
+        }
+    }
+
+    private void SetRoom(double width, double height)
+    {
+        var dpi = VisualTreeHelper.GetDpi(this);
+        _room = new PreviewSize((int)(width * dpi.DpiScaleX), (int)(height * dpi.DpiScaleY));
+    }
+
+    private void Clear(string text)
     {
         _item = null;
+        _shownPath = null;
         NothingText.Text = text;
         Nothing.Visibility = Visibility.Visible;
         Filled.Visibility = Visibility.Collapsed;
@@ -214,6 +245,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     private void ShowItem(PreviewItem item, IReadOnlyList<Fact> more)
     {
         _item = item;
+        _shownPath = Path;
         Nothing.Visibility = Visibility.Collapsed;
         Filled.Visibility = Visibility.Visible;
         FileName.Text = item.Name;
@@ -260,8 +292,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     {
         var (width, height) = (StageInside.ActualWidth, StageInside.ActualHeight);
         StageInside.Clip = new RectangleGeometry(new Rect(0, 0, width, height), 11, 11);
-        var dpi = VisualTreeHelper.GetDpi(this);
-        _room = new PreviewSize((int)(width * dpi.DpiScaleX), (int)(height * dpi.DpiScaleY));
+        SetRoom(width, height);
         _resized.Stop();
         _resized.Start();
     }

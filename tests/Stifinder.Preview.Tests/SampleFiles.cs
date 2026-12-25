@@ -78,7 +78,7 @@ internal static class SampleFiles
         return path;
     }
 
-    /// <summary>A quiet tone.</summary>
+    /// <summary>Sound with nothing to hear, so a test never makes noise.</summary>
     public static string Sound(string path, double seconds)
     {
         const int rate = 8000;
@@ -96,10 +96,7 @@ internal static class SampleFiles
         writer.Write((short)16);
         writer.Write("data"u8);
         writer.Write(samples * 2);
-        for (var i = 0; i < samples; i++)
-        {
-            writer.Write((short)(Math.Sin(i * 440 * 2 * Math.PI / rate) * 300));
-        }
+        writer.Write(new byte[samples * 2]);
 
         return path;
     }

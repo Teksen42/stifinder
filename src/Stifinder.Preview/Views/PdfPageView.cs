@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -26,6 +27,7 @@ internal sealed class PdfPageView : FrameworkElement
     private BitmapSource? _picture;
     private CancellationTokenSource? _drawing;
     private int _askedWidth;
+    private bool _hasFailed;
 
     public PdfPageView()
     {
@@ -53,16 +55,16 @@ internal sealed class PdfPageView : FrameworkElement
         set => SetValue(PaperProperty, value);
     }
 
+    internal bool IsDrawn => _picture is not null;
+
+    // An ordinary page until the real one is known. With no height at all, every page of the file would seem to fit.
+    private double Ratio => Pages is not null && Page >= 0 ? Pages.HeightPerWidth(Page) : 1.414;
+
     protected override Size MeasureOverride(Size availableSize)
     {
-        if (Pages is null || Page < 0)
-        {
-            return default;
-        }
-
         var room = double.IsInfinity(availableSize.Width) ? Widest : availableSize.Width;
         var width = Math.Max(20, Math.Min(room - (2 * Side), Widest));
-        return new Size(width + (2 * Side), Math.Round(width * Pages.HeightPerWidth(Page)) + Gap);
+        return new Size(width + (2 * Side), Math.Round(width * Ratio) + Gap);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
@@ -94,6 +96,11 @@ internal sealed class PdfPageView : FrameworkElement
         {
             drawingContext.DrawImage(_picture, place);
         }
+        else if (_hasFailed)
+        {
+            var text = new FormattedText("Siden kan ikke vises", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 13, Brushes.DimGray, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            drawingContext.DrawText(text, new Point(place.Left + ((place.Width - text.Width) / 2), place.Top + ((place.Height - text.Height) / 2)));
+        }
     }
 
     private async Task DrawAsync(int pixels)
@@ -107,9 +114,11 @@ internal sealed class PdfPageView : FrameworkElement
             // A page that only passes by is not drawn, and neither is every step of a window being resized.
             await Task.Delay(_picture is null ? 30 : 180, mine.Token);
             var picture = await Task.Run(() => pages.DrawAsync(page, pixels, mine.Token), mine.Token);
-            if (!mine.IsCancellationRequested && picture is not null)
+            if (!mine.IsCancellationRequested)
             {
-                _picture = picture;
+                // A sharper version that fails leaves the one that is there.
+                _picture = picture ?? _picture;
+                _hasFailed = _picture is null;
                 InvalidateVisual();
             }
         }
@@ -124,6 +133,7 @@ internal sealed class PdfPageView : FrameworkElement
         Interlocked.Exchange(ref _drawing, null)?.Cancel();
         _picture = null;
         _askedWidth = 0;
+        _hasFailed = false;
     }
 
     private static Brush Shade(byte alpha)

@@ -10,7 +10,7 @@ internal static class Palette
     private static readonly (string Name, object Light, object Dark)[] Defaults =
     [
         (PreviewResources.Keyword, "AccentTextFillColorPrimaryBrush", "AccentTextFillColorPrimaryBrush"),
-        (PreviewResources.Comment, "TextFillColorSecondaryBrush", "TextFillColorSecondaryBrush"),
+        (PreviewResources.Comment, "TextFillColorSecondaryBrush", "TextFillColorTertiaryBrush"),
         (PreviewResources.CodeString, Brush(0xFF, 0xA3, 0x45, 0x0C), Brush(0xFF, 0xF2, 0xB2, 0x7E)),
         (PreviewResources.CodeNumber, Brush(0xFF, 0xB0, 0x30, 0x6A), Brush(0xFF, 0xF2, 0x9B, 0xC0)),
         (PreviewResources.CodeName, Brush(0xFF, 0x1F, 0x5F, 0xBF), Brush(0xFF, 0x9C, 0xC2, 0xFF)),

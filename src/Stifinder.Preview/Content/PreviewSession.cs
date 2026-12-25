@@ -35,6 +35,9 @@ internal sealed class PreviewSession(
 {
     private CancellationTokenSource? _current;
 
+    /// <summary>Drops what is being read, and leaves the screen as it is.</summary>
+    public void Stop() => Interlocked.Exchange(ref _current, null)?.Cancel();
+
     /// <summary>Completes when the file is on screen or another has taken its place. Never throws.</summary>
     public async Task ShowAsync(string? path)
     {

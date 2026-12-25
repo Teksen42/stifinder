@@ -30,6 +30,8 @@ internal sealed class PictureView : FrameworkElement
         set => SetValue(CheckerProperty, value);
     }
 
+    internal int PixelWidth => _image.PixelWidth;
+
     /// <summary>True when there is a sharper version to get for a pane of this size.</summary>
     public bool WantsSharper(Content.PreviewSize size)
     {
