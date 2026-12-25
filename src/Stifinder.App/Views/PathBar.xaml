@@ -63,7 +63,7 @@
         </Border>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="10,0,0,0">
-            <c:EditorButtons ForFolders="True" Actions="{Binding Actions}" Path="{Binding Folder.Folder}" VerticalAlignment="Center" />
+            <c:EditorButtons Actions="{Binding Actions}" Path="{Binding Folder.Folder}" VerticalAlignment="Center" />
             <Rectangle Width="1" Height="18" Fill="{DynamicResource Line}" Margin="8,0" />
             <Button Style="{StaticResource IconButton}" Content="&#xE8F4;" Command="{Binding Folder.NewFolderCommand}" ToolTip="Ny mappe (Ctrl+Shift+N)" AutomationProperties.Name="Ny mappe" />
             <Button Style="{StaticResource GlassButton}" Content="Ryd op" Command="{Binding TidyHereCommand}" Margin="8,0,0,0" VerticalAlignment="Center" ToolTip="Få et forslag til, hvor filerne kan ligge" />

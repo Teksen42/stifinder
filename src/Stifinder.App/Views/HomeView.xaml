@@ -61,7 +61,7 @@
                                                    Text="{Binding KindMark}" HorizontalAlignment="Right" VerticalAlignment="Bottom" />
                                     </Grid>
                                 </Button>
-                                <c:EditorButtons ShowNames="True" ForFolders="True" Path="{Binding Path}" Margin="16,0,16,14" VerticalAlignment="Bottom" HorizontalAlignment="Left"
+                                <c:EditorButtons ShowNames="True" Path="{Binding Path}" Margin="16,0,16,14" VerticalAlignment="Bottom" HorizontalAlignment="Left"
                                                  Actions="{Binding DataContext.Actions, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                             </Grid>
                         </DataTemplate>

@@ -5,7 +5,7 @@ using Stifinder.App.ViewModels;
 
 namespace Stifinder.App.Controls;
 
-/// <summary>One small button for each installed editor. The buttons are made the first time they are seen, so hidden rows cost nothing.</summary>
+/// <summary>One small button next to a folder for each installed editor. The buttons are made the first time they are seen, so hidden rows cost nothing.</summary>
 internal sealed class EditorButtons : StackPanel
 {
     public static readonly DependencyProperty ActionsProperty = DependencyProperty.Register(
@@ -32,9 +32,6 @@ internal sealed class EditorButtons : StackPanel
         set => SetValue(PathProperty, value);
     }
 
-    /// <summary>With Claude Code too, which only takes folders.</summary>
-    public bool ForFolders { get; set; }
-
     /// <summary>With the name of the editor next to its icon. Claude Code only has its icon, or a card would be too narrow.</summary>
     public bool ShowNames { get; set; }
 
@@ -47,7 +44,7 @@ internal sealed class EditorButtons : StackPanel
             return;
         }
 
-        foreach (var editor in Actions.Editors.Where(editor => ForFolders || !editor.WantsFolder))
+        foreach (var editor in Actions.Editors)
         {
             var showName = ShowNames && !editor.WantsFolder;
             var name = ItemMenu.ShortName(editor);
