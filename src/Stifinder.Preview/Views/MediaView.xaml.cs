@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Stifinder.Preview.Content;
@@ -75,8 +77,19 @@ internal sealed partial class MediaView : UserControl
         }
         else
         {
-            Start();
-            _player!.Play();
+            try
+            {
+                Start();
+                _player!.Play();
+            }
+            catch (Exception e2) when (e2 is InvalidWmpVersionException or NotSupportedException or COMException)
+            {
+                // There is no player in this Windows, as in the editions with an N in the name.
+                Stop();
+                ShowProblem();
+                return;
+            }
+
             _timer.Start();
         }
 

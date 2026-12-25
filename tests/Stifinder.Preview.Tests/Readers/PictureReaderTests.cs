@@ -84,7 +84,7 @@ public sealed class PictureReaderTests : IDisposable
 
     /// <summary>
     /// Both kept a processor busy in the window's own process for more than 40 seconds when this was written, and there
-    /// was no way to stop them.
+    /// was no way to stop them. Which limit they meet first, the time or the memory, depends on how fast the computer is.
     /// </summary>
     [Theory]
     [InlineData("passes.jpg")]
@@ -101,9 +101,15 @@ public sealed class PictureReaderTests : IDisposable
 
         var problem = await Assert.ThrowsAsync<PreviewProblemException>(() => PictureReader.ReadAsync(drawing, path, 400, 400, None));
 
-        Assert.Contains("for lang tid", problem.Message, StringComparison.Ordinal);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed}");
-        await Drawings.WaitUntilGoneAsync(process);
+        Assert.Contains(problem.Message, new[] { "Billedet tager for lang tid at læse.", "Billedet er for stort til at blive vist her." });
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(15), $"{clock.Elapsed}");
+        if (problem.Message.Contains("tid", StringComparison.Ordinal))
+        {
+            await Drawings.WaitUntilGoneAsync(process);
+        }
+
+        // Nothing goes on in the background, and the next picture is not kept waiting.
+        Assert.Equal(40, (await PictureReader.ReadAsync(drawing, _folder.Combine("a.png"), 400, 400, None)).Width);
     }
 
     [Fact]

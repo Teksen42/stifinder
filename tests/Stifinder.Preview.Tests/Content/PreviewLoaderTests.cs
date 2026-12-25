@@ -99,6 +99,17 @@ public sealed class PreviewLoaderTests : IDisposable
         Assert.False(Assert.IsType<MediaContent>(content).CanPlay);
     }
 
+    [Theory]
+    [InlineData("a.wav")]
+    [InlineData("a.mp4")]
+    public async Task Music_is_not_played_when_there_is_no_process_to_look_at_it(string name)
+    {
+        var item = _files.Look(SampleFiles.Sound(_folder.Combine(name), 1))!;
+        using var nobody = new DrawingHost(_folder.Combine("findes-ikke.exe"), DrawingLimits.Usual);
+        var content = await new PreviewLoader(_files, nobody).LoadAsync(item, Size, TestContext.Current.CancellationToken);
+        Assert.False(Assert.IsType<MediaContent>(content).CanPlay);
+    }
+
     /// <summary>Knows how far into a file anybody has been.</summary>
     private sealed class WatchedFiles : IPreviewFiles
     {

@@ -15,8 +15,8 @@ internal sealed record MediaFacts(TimeSpan? Duration, int Width, int Height, str
 internal static class MediaReader
 {
     /// <returns>
-    /// Null when the file stopped the process that read it, or kept it busy. Playing happens in the window's own process,
-    /// so such a file is not to be played.
+    /// Null when there was no answer, whether the file stopped the process that read it, kept it busy, or there was no
+    /// process at all. Playing happens in the window's own process, so a file nobody has looked at is not to be played.
     /// </returns>
     /// <exception cref="CloudOnlyException">OneDrive freed up the space in the meantime.</exception>
     public static async Task<MediaFacts?> ReadAsync(DrawingHost drawing, string path, bool isVideo, CancellationToken cancellationToken)
@@ -31,12 +31,7 @@ internal static class MediaReader
         }
         catch (DrawingException e)
         {
-            return e.Problem switch
-            {
-                DrawingProblem.CloudOnly => throw new CloudOnlyException(),
-                DrawingProblem.TookTooLong or DrawingProblem.Broken => null,
-                _ => MediaFacts.None,
-            };
+            return e.Problem == DrawingProblem.CloudOnly ? throw new CloudOnlyException() : null;
         }
     }
 

@@ -9,7 +9,7 @@
             <TextBlock x:Name="More" Margin="0,4,0,0" HorizontalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextAlignment="Center" TextWrapping="Wrap" />
             <StackPanel x:Name="NewestPart" Margin="0,18,0,0">
                 <TextBlock Margin="0,0,0,4" FontWeight="SemiBold" Style="{DynamicResource PreviewCaption}" Text="Senest ændret" />
-                <ItemsControl x:Name="Newest" Focusable="False">
+                <ItemsControl x:Name="Newest" Focusable="False" ItemContainerStyle="{DynamicResource PreviewRow}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">

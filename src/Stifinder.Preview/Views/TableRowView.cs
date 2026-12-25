@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Media;
 using Stifinder.Preview.Readers;
 
@@ -131,7 +133,10 @@ internal sealed class TableRowView : FrameworkElement
     private static DependencyProperty BrushProperty(string name) => DependencyProperty.Register(
         name, typeof(Brush), typeof(TableRowView), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    /// <summary>The rows are spoken by the list they are in. The names of the columns stand alone, and nobody else speaks them.</summary>
+    protected override AutomationPeer? OnCreateAutomationPeer() => IsHead ? new FrameworkElementAutomationPeer(this) : null;
+
     /// <summary>Drawn text is invisible to a screen reader, so the row says it out loud.</summary>
     private void Describe() =>
-        System.Windows.Automation.AutomationProperties.SetName(this, string.Join("; ", Cells?.Where(cell => cell.Length > 0) ?? []));
+        AutomationProperties.SetName(this, RowNames.Of(Cells));
 }
