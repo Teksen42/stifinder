@@ -33,10 +33,34 @@ internal static partial class SizeWords
 
     private static readonly Dictionary<string, double> Numbers = new(StringComparer.Ordinal)
     {
-        ["en halv"] = 0.5, ["et halvt"] = 0.5, ["half a"] = 0.5, ["half an"] = 0.5, ["halvanden"] = 1.5, ["halvandet"] = 1.5,
-        ["en"] = 1, ["et"] = 1, ["a"] = 1, ["an"] = 1, ["one"] = 1, ["to"] = 2, ["two"] = 2, ["tre"] = 3, ["three"] = 3, ["fire"] = 4, ["four"] = 4,
-        ["fem"] = 5, ["five"] = 5, ["ti"] = 10, ["ten"] = 10, ["tyve"] = 20, ["twenty"] = 20, ["halvtreds"] = 50, ["fifty"] = 50,
-        ["hundrede"] = 100, ["et hundrede"] = 100, ["a hundred"] = 100,
+        ["en halv"] = 0.5,
+        ["et halvt"] = 0.5,
+        ["half a"] = 0.5,
+        ["half an"] = 0.5,
+        ["halvanden"] = 1.5,
+        ["halvandet"] = 1.5,
+        ["en"] = 1,
+        ["et"] = 1,
+        ["a"] = 1,
+        ["an"] = 1,
+        ["one"] = 1,
+        ["to"] = 2,
+        ["two"] = 2,
+        ["tre"] = 3,
+        ["three"] = 3,
+        ["fire"] = 4,
+        ["four"] = 4,
+        ["fem"] = 5,
+        ["five"] = 5,
+        ["ti"] = 10,
+        ["ten"] = 10,
+        ["tyve"] = 20,
+        ["twenty"] = 20,
+        ["halvtreds"] = 50,
+        ["fifty"] = 50,
+        ["hundrede"] = 100,
+        ["et hundrede"] = 100,
+        ["a hundred"] = 100,
     };
 
     public static SizeReading Read(string text)

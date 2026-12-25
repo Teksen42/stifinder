@@ -24,9 +24,27 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 
     private static readonly Dictionary<string, string> Ordinals = new(StringComparer.Ordinal)
     {
-        ["foerste"] = "1", ["first"] = "1", ["anden"] = "2", ["andet"] = "2", ["second"] = "2", ["tredje"] = "3", ["third"] = "3", ["fjerde"] = "4", ["fourth"] = "4",
-        ["femte"] = "5", ["fifth"] = "5", ["sjette"] = "6", ["sixth"] = "6", ["syvende"] = "7", ["seventh"] = "7", ["ottende"] = "8", ["eighth"] = "8",
-        ["niende"] = "9", ["ninth"] = "9", ["tiende"] = "10", ["tenth"] = "10",
+        ["foerste"] = "1",
+        ["first"] = "1",
+        ["anden"] = "2",
+        ["andet"] = "2",
+        ["second"] = "2",
+        ["tredje"] = "3",
+        ["third"] = "3",
+        ["fjerde"] = "4",
+        ["fourth"] = "4",
+        ["femte"] = "5",
+        ["fifth"] = "5",
+        ["sjette"] = "6",
+        ["sixth"] = "6",
+        ["syvende"] = "7",
+        ["seventh"] = "7",
+        ["ottende"] = "8",
+        ["eighth"] = "8",
+        ["niende"] = "9",
+        ["ninth"] = "9",
+        ["tiende"] = "10",
+        ["tenth"] = "10",
     };
 
     private static readonly Lazy<SearchQuery> FirstQuestion = new(() =>

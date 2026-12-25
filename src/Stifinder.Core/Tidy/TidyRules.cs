@@ -130,7 +130,7 @@ internal static partial class TidyRules
         IReadOnlyList<LooseFile> files, Dictionary<LooseFile, Dictionary<string, NameWord>> words, int total, string rootName)
     {
         var left = files.Where(HasTopic).ToList();
-        
+
         // What the folder is about already, and whose computer it is, tells no files apart.
         var given = Tokens(rootName).Concat(Tokens(Environment.UserName)).Select(token => FolderNames.Stem(Normal(token))).ToHashSet(StringComparer.Ordinal);
         for (var i = 0; i < MaxNewTopics; i++)
