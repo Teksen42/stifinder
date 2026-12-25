@@ -64,7 +64,8 @@ knappen, når planen er god.
 - Intet slettes for altid, og ingen fil bliver overskrevet.
 - **Fortryd** lægger filerne tilbage. Mangler der noget, siger den hvad og hvorfor.
 
-Prøv det første gang på en lille mappe, som du har en kopi af.
+Prøv det første gang på en kopi af en lille mappe, og tryk Fortryd bagefter, så du har set, at det virker hos dig. Er
+papirkurven næsten fuld, så tøm den først. Ellers siger Stifinder nej, fordi Windows kunne slette noget for altid.
 
 ## Brug Claude, hvis du vil
 
@@ -80,6 +81,12 @@ den er hurtigst og billigst. Du kan vælge Sonnet eller Opus i stedet.
 Når du trykker Enter, sendes dit spørgsmål og navn, mappe, type, størrelse og dato for de filer, der passer bedst.
 Tekst fra filerne sendes kun, hvis du selv slår det til. Tal, der ligner CPR-numre, bliver skjult først. Filtret
 kan tage fejl, så hold mapper ude, hvis de aldrig må nævnes for andre.
+
+## Det gemmer den om dig
+
+Teksten fra dine filer ligger i `%LOCALAPPDATA%\Stifinder` på din egen computer. Den er ikke krypteret, så se efter i
+Windows' indstillinger, at BitLocker eller enhedskryptering er slået til. CPR-numre bliver skjult i teksten, men filnavne
+gemmes, som de er.
 
 ## Genveje
 
