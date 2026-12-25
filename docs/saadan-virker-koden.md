@@ -23,7 +23,7 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 ### Når du skriver
 
 1. **Feltet.** Teksten i [SearchField.xaml:31](../src/Stifinder.App/Views/SearchField.xaml#L31) er bundet til `Question` i
-   `SearchViewModel`. Hvert tegn kalder [SearchViewModel.cs:123](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L123), som stopper den
+   `SearchViewModel`. Hvert tegn kalder [SearchViewModel.cs:125](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L125), som stopper den
    forrige søgning og venter 60 millisekunder, så der ikke søges midt i et ord.
 2. **Den lokale søgning.** [SmartSearch.cs:29](../src/Stifinder.Core/Search/SmartSearch.cs#L29) sender spørgsmålet videre. Alt herfra
    til punkt 7 sker på din egen computer.
@@ -42,12 +42,12 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 7. **Hver fil får en forklaring.** [Ranking.Hits.cs:47](../src/Stifinder.Core/Search/Ranking.Hits.cs#L47) laver uddraget, de markerede ord og
    grunden. Den regner også ud, hvor godt filen passer. Er det bedste under 0,4, siger programmet, at intet passer godt:
    [Search.cs:86](../src/Stifinder.Core/Model/Search.cs#L86).
-8. **Listen vises.** [SearchViewModel.cs:350](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L350) lægger filerne i den liste, som
+8. **Listen vises.** [SearchViewModel.cs:352](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L352) lægger filerne i den liste, som
    `SearchView.xaml` tegner. Vælger du en fil, vises den ved siden af listen: [PreviewPane.xaml.cs:74](../src/Stifinder.Preview/PreviewPane.xaml.cs#L74).
 
 ### Når du trykker Enter
 
-[SearchViewModel.cs:144](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L144) åbner den fil, du har valgt, gennem
+[SearchViewModel.cs:146](../src/Stifinder.App/ViewModels/SearchViewModel.cs#L146) åbner den fil, du har valgt, gennem
 [MainViewModel.cs:141](../src/Stifinder.App/ViewModels/MainViewModel.cs#L141). Har du ikke valgt en, spørger den
 [SmartSearch.cs:32](../src/Stifinder.Core/Search/SmartSearch.cs#L32). Uden en nøgle til Claude får du det lokale svar. Med en
 nøgle bliver Claude spurgt to gange: først "hvad mener brugeren?", så "hvilken af de her højst 40 filer er det?". Det sker i

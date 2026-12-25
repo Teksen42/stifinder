@@ -110,6 +110,8 @@ gemmes, som de er.
 | Ctrl+L | Skriv en sti |
 | Alt+venstre, Alt+højre, Alt+op | Tilbage, frem og op |
 
+F2, Delete, Ctrl+Shift+N, Ctrl+Shift+C og Alt+op virker, når du står i en mappe. I søgningen retter Delete i det, du har skrevet.
+
 ## Hvis noget driller
 
 - **Den finder ikke en fil:** Se under Indstillinger, om mappen er med, og om der stadig læses filer.
