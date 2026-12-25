@@ -35,8 +35,122 @@ public class SearchEngineTests
     [InlineData("Ha\u030Andbog.pdf", "håndbog")] // å as a + ring, from a Mac
     [InlineData("Cykler.pdf", "cykel")]
     [InlineData("Cyklen.pdf", "cykel")]
+    [InlineData("Lønsedler.pdf", "lønseddel")]
+    [InlineData("Lønseddel.pdf", "lønsedlerne")]
     public void Names_are_found_however_they_are_written(string name, string question) =>
         Assert.Equal([name], Names(Search(new FakeFiles().Add(name).Add("Noget andet.pdf"), question)));
+
+    // A download or an old program may lose or change æ, ø and å in a name. It is still the same word.
+    [Theory]
+    [InlineData("Medarbejderhndbog.pdf")]
+    [InlineData("medarbejderhndbogen_2026.pdf")]
+    [InlineData("Novafikt Medarbejderhndbog v2.pdf")]
+    [InlineData("Medarbejderh_ndbog.pdf")]
+    [InlineData("Medarbejderh-ndbog.pdf")]
+    [InlineData("Medarbejderh ndbog.pdf")]
+    [InlineData("Medarbejderhandbog.pdf")]
+    [InlineData("Medarbejderhaandbog.pdf")]
+    [InlineData("Medarbejderhondbog.pdf")]
+    [InlineData("Medarbejderh\uFFFDndbog.pdf")]
+    [InlineData("MedarbejderhÃ¥ndbog.pdf")]
+    [InlineData("Medarbejderha\u030Andbog.pdf")]
+    [InlineData("Medarbejderh%C3%A5ndbog.pdf")]
+    [InlineData("Medarbejderh%E5ndbog.pdf")]
+    [InlineData("Medarbejderh†ndbog.pdf")]
+    public void A_name_that_has_lost_its_danish_letters_is_still_that_name(string name)
+    {
+        var files = new FakeFiles()
+            .Add("Ansættelseskontrakt.pdf", "2026-11-18", "Medarbejderen skal læse medarbejderhåndbogen. Medarbejderhåndbogen gælder for alle medarbejdere.")
+            .Add("Håndbog i sejlads.pdf")
+            .Add("Medarbejdere.xlsx", "2026-11-19")
+            .Add(name, "2024-02-01");
+
+        foreach (var question in (string[])["find medarbejderhåndbogen", "medarbejderhåndbog", "medarbejderhaandbogen", "medarbejderhåndbogen fra novafikt"])
+        {
+            var hits = Search(files, question).Hits;
+
+            Assert.Equal(name, hits[0].Entry.Name);
+            Assert.True(question.Contains("novafikt", StringComparison.Ordinal) || hits[0].Fit > 0.8, $"{question}: {hits[0].Fit}");
+            Assert.StartsWith("Navnet passer", hits[0].Reason, StringComparison.Ordinal);
+            Assert.NotEmpty(hits[0].NameHighlights);
+        }
+    }
+
+    [Theory]
+    [InlineData("årsopgørelse 2024", "rsopgrelse 2024.pdf")]
+    [InlineData("årsopgørelse 2024", "%C3%85rsopg%C3%B8relse_2024.pdf")]
+    [InlineData("lønseddel", "L_nseddel_marts.pdf")]
+    [InlineData("lønsedler", "Lnseddel 03.pdf")]
+    [InlineData("ansøgning", "Ansogning.docx")]
+    [InlineData("fødselsattest", "FÃ¸dselsattest.pdf")]
+    [InlineData("løn", "LÃ¸n.xlsx")]
+    [InlineData("møde", "MÃ¸de med banken.docx")]
+    [InlineData("mødenoter", "M?denoter.docx")]
+    [InlineData("håndbog", "Novafikt Medarbejderhndbog.pdf")]
+    public void Lost_letters_are_found_in_any_long_word_and_broken_ones_in_any(string question, string name)
+    {
+        var files = new FakeFiles().Add("Noter.docx", text: question).Add("Skema.xlsx").Add("Billede.png").Add(name);
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
+    [Theory]
+    [InlineData("løn", "ln.exe")]
+    [InlineData("møde", "mode.css")]
+    [InlineData("påske", "p ske.txt")]
+    public void Short_words_must_have_their_letters(string question, string name) =>
+        Assert.Empty(Search(new FakeFiles().Add(name).Add("Andet.pdf"), question).Hits);
+
+    [Fact]
+    public void The_name_with_its_letters_comes_before_the_one_without()
+    {
+        var files = new FakeFiles().Add("Personalehndbog.pdf").Add("Medarbejderhndbog.pdf").Add("Medarbejderhåndbog.pdf").Add("Andet.pdf");
+
+        Assert.Equal(["Medarbejderhåndbog.pdf", "Medarbejderhndbog.pdf", "Personalehndbog.pdf"], Names(Search(files, "find medarbejderhåndbogen")));
+    }
+
+    [Fact]
+    public void A_folder_may_have_lost_its_letters_too()
+    {
+        var files = new FakeFiles().Add("Forsikringspolicer").Add("Årsopgrelser").Add(@"Årsopgrelser\2024.pdf").Add("Andet.pdf");
+
+        Assert.Equal(["Årsopgrelser", "2024.pdf"], Names(Search(files, "årsopgørelser")).Order(StringComparer.Ordinal).Reverse());
+    }
+
+    /// <summary>A job search as it looks on a real computer: every application lies together with the advert it answers.</summary>
+    private static FakeFiles JobSearch()
+    {
+        var files = new FakeFiles()
+            .Add(@"Job\Ansøgning_Alma_Studenterstudievejleder_Nordby.pdf", "2026-10-01", "Kære ansættelsesudvalg. Jeg søger jobbet som studenterstudievejleder, fordi jeg gerne vil hjælpe andre studerende.")
+            .Add(@"Job\Jobopslag Studievejleder Nordby.pdf", "2026-10-02", "Studievejleder søges. Send din ansøgning og dit cv senest den 1. november. Som studievejleder skal du vejlede studerende. Ansøgningen sendes digitalt.")
+            .Add(@"Job\Jobopslag Studievejleder Sydby.docx", "2026-11-10", "Vi søger en studievejleder. Din ansøgning skal vedlægges eksamensudskrift. Jobbet som studievejleder er på 15 timer.")
+            .Add(@"Job\CV_Alma_Studievejleder.pdf", "2026-10-01", "Alma. Erfaring som mentor.");
+        for (var i = 0; i < 30; i++)
+        {
+            // So many that "ansøgning" is a common word and says little about which file it is.
+            files.Add($@"Job\Ansøgning_Alma_Firma{i}.pdf", "2026-09-01", "Jeg søger jobbet hos jer.")
+                .Add($@"Job\Jobopslag Firma{i}.pdf", "2026-09-01", "Send din ansøgning til os.");
+        }
+
+        for (var i = 1; i <= 60; i++)
+        {
+            files.Add($@"Studie\Forelæsning {i}.pdf", "2026-05-01", "Noter fra forelæsningen.");
+        }
+
+        return files;
+    }
+
+    [Theory]
+    [InlineData("ansøgning til studievejleder")]
+    [InlineData("find min ansøgning som studievejleder")]
+    [InlineData("studievejleder ansøgning")]
+    [InlineData("ansøgningen til jobbet som studievejleder")]
+    public void The_word_that_was_written_beats_a_related_one(string question) =>
+        Assert.Equal("Ansøgning_Alma_Studenterstudievejleder_Nordby.pdf", Names(Search(JobSearch(), question))[0]);
+
+    [Fact]
+    public void The_related_word_is_found_when_that_is_what_was_written() =>
+        Assert.StartsWith("Jobopslag Studievejleder", Names(Search(JobSearch(), "jobopslag studievejleder"))[0], StringComparison.Ordinal);
 
     [Fact]
     public void Extension_is_not_part_of_the_name() =>
@@ -347,6 +461,201 @@ public class SearchEngineTests
 
         Assert.Equal(["stor.iso", "mellem.zip", "lille.zip"], Names(Search(files, "største filer i downloads")));
     }
+
+    [Theory]
+    [InlineData("zip", "a.zip|b.rar")]
+    [InlineData("største zip-fil", "b.rar|a.zip")]
+    [InlineData("iso", "c.iso")]
+    public void A_disk_image_is_not_a_zip_file(string question, string names)
+    {
+        var files = new FakeFiles().Add("a.zip", "2026-01-01").Add("b.rar", "2025-01-01", size: 5000).Add("c.iso", size: 90000);
+
+        Assert.Equal(names.Split('|'), Names(Search(files, question)));
+    }
+
+    /// <summary>A computer with the folders people ask for: some named after what is in them, some not.</summary>
+    private static FakeFiles Folders()
+    {
+        var files = new FakeFiles()
+            .Add("Studie").Add(@"Studie\\P3").Add(@"Studie\\P3\\P3 rapport.docx").Add(@"Studie\\P3\\Projektplan.xlsx").Add(@"Studie\\Karakterer.pdf")
+            .Add("Løn").Add(@"Løn\\2026-09.pdf", text: "Lønseddel for september").Add(@"Løn\\2026-10.pdf", text: "Lønseddel for oktober")
+            .Add("Spejder").Add(@"Spejder\\Sange.pdf")
+            .Add("Bank og skat").Add(@"Bank og skat\\Årsopgørelse.pdf")
+            .Add("Diverse").Add(@"Diverse\\Lejekontrakt.pdf").Add(@"Diverse\\Husorden.pdf").Add(@"Diverse\\Husleje 2026.pdf").Add(@"Diverse\\Indflytningsrapport.pdf")
+            .Add("Rod").Add(@"Rod\\Lejekontrakt kopi.pdf").Add(@"Rod\\Sang.mp3").Add(@"Rod\\Kort.png").Add(@"Rod\\Liste.txt").Add(@"Rod\\Tegning.pdf")
+            .Add("Opskrifter").Add(@"Opskrifter\\Suppe.docx").Add(@"Opskrifter\\Lasagne.docx").Add("opskrift på boller.pdf", "2026-11-19")
+            .Add("GitHub").Add(@"GitHub\\bogklub-web").Add(@"GitHub\\bogklub-web\\package.json").Add(@"GitHub\\bogklub-web\\README.md", text: "Et projekt om en bogklub")
+            .Add(@"GitHub\\bogklub-web\\src").Add(@"GitHub\\bogklub-web\\src\\App.jsx").Add(@"GitHub\\bogklub-web\\src\\bogklub.png");
+        for (var i = 1; i <= 40; i++)
+        {
+            files.Add($@"Billeder\\IMG_{i:0000}.jpg", "2026-05-01");
+        }
+
+        return files;
+    }
+
+    [Theory]
+    [InlineData("spejdermappen", "Spejder")]
+    [InlineData("åbn min spejder-mappe", "Spejder")]
+    [InlineData("skattemappen", "Bank og skat")]
+    [InlineData("min studiemappe", "Studie")]
+    [InlineData("mappen med mine lønsedler", "Løn")]
+    [InlineData("the folder with my payslips", "Løn")]
+    [InlineData("mappen med papirer om lejligheden", "Diverse")]
+    [InlineData("hvilken mappe ligger lejekontrakten i", "Diverse")]
+    [InlineData("hvor ligger mit bogklub projekt", "bogklub-web")]
+    [InlineData("mit projekt om en bogklub", "bogklub-web")]
+    [InlineData("where is my bogklub repo", "bogklub-web")]
+    [InlineData("bogklub appen", "bogklub-web")]
+    [InlineData("mit p3 projekt", "P3")]
+    [InlineData("hvor er mine opskrifter", "Opskrifter")]
+    public void The_folder_that_is_asked_for(string question, string folder) => Assert.Equal(folder, Names(Search(Folders(), question))[0]);
+
+    [Theory]
+    [InlineData("rapporten fra p3 projektet", "P3 rapport.docx")]
+    [InlineData("projektplan p3", "Projektplan.xlsx")]
+    [InlineData("husorden", "Husorden.pdf")]
+    [InlineData("hvor er min lejekontrakt", "Lejekontrakt.pdf")]
+    [InlineData("karakterer i studiemappen", "Karakterer.pdf")]
+    [InlineData("årsopgørelse fra skattemappen", "Årsopgørelse.pdf")]
+    public void A_file_is_still_a_file(string question, string file) => Assert.Equal(file, Names(Search(Folders(), question))[0]);
+
+    [Fact]
+    public void A_folder_that_is_named_after_something_else_says_why_it_fits() =>
+        Assert.Equal("Filerne i mappen passer", Search(Folders(), "mappen med mine lønsedler").Hits[0].Reason);
+
+    [Fact]
+    public void A_short_english_word_does_not_begin_a_danish_one()
+    {
+        var files = new FakeFiles().Add("Billeder").Add("Billet til koncert.pdf").Add("Rente.xlsx").Add("bill_june.pdf").Add("rent.txt");
+
+        Assert.Equal(["bill_june.pdf"], Names(Search(files, "faktura")));
+        Assert.Equal(["rent.txt"], Names(Search(files, "husleje")));
+    }
+
+    [Fact]
+    public void A_short_word_still_begins_its_own_compounds() =>
+        Assert.Equal(["Skattekort.pdf"], Names(Search(new FakeFiles().Add("Skattekort.pdf").Add("Andet.pdf"), "tax")));
+
+    [Fact]
+    public void Old_leans_towards_the_oldest()
+    {
+        var files = new FakeFiles().Add("CV 2.docx", "2026-11-01").Add("CV 1.docx", "2024-01-01").Add("CV 3.docx", "2026-11-02").Add("Andet.docx");
+
+        Assert.Equal("CV 1.docx", Names(Search(files, "mit gamle cv"))[0]);
+        Assert.Equal("CV 3.docx", Names(Search(files, "mit cv"))[0]);
+    }
+
+    [Theory]
+    [InlineData("filer jeg har ændret i dag")]
+    [InlineData("files i edited today")]
+    [InlineData("hvad redigerede jeg i dag")]
+    public void What_was_done_to_the_files_is_not_in_their_names(string question)
+    {
+        var files = new FakeFiles().Add("Brev.docx", "2026-11-20T07:00").Add("Liste.xlsx", "2026-11-20T08:00").Add("Gammel.docx");
+
+        var result = Search(files, question);
+
+        Assert.Equal(["Liste.xlsx", "Brev.docx"], Names(result));
+        Assert.Empty(result.Query.Groups);
+        Assert.False(result.NothingFits);
+    }
+
+    [Fact]
+    public void Unless_one_of_them_is_called_so()
+    {
+        var files = new FakeFiles().Add("cover-foto.png", "2025-01-01").Add("Ferie.jpg", "2026-11-19").Add("Skærm.png", "2026-11-18");
+
+        Assert.Equal("cover-foto.png", Names(Search(files, "cover foto"))[0]);
+    }
+
+    [Theory]
+    [InlineData("nyeste formelsamling", "Formelsamling.pdf")]
+    [InlineData("nyeste lønseddel december", "Lønseddel december 2025.pdf")]
+    [InlineData("nyeste lønseddel", "Lønseddel 2026-10.pdf")]
+    [InlineData("nyeste kontrakt", "Kontrakt 2.pdf")]
+    [InlineData("nyeste medarbejderhåndbog", "Medarbejderhndbog.pdf")]
+    public void The_newest_of_what_was_written(string question, string name)
+    {
+        var files = new FakeFiles()
+            .Add("Cheat sheet.pdf", "2026-11-19").Add("Formelsamling.pdf", "2026-02-01")
+            .Add("Lønseddel december 2025.pdf", "2025-12-30").Add("Lønseddel 2026-10.pdf", "2026-10-30").Add("Payslip.pdf", "2026-11-10")
+            .Add("Kontrakt.pdf", "2024-05-01").Add("Kontrakt 2.pdf", "2026-08-01").Add("Aftale.pdf", "2026-11-18").Add("Kontrakter", "2026-11-19")
+            .Add("Medarbejderhndbog.pdf", "2026-01-01").Add("Employee handbook.pdf", "2026-11-01");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
+    [Theory]
+    [InlineData("downloads mappen", "Downloads")]
+    [InlineData("hvor er min downloads mappe", "Downloads")]
+    [InlineData("my downloads folder", "Downloads")]
+    [InlineData("mappen dokumenter", "Dokumenter")]
+    [InlineData("dokumenter mappen", "Dokumenter")]
+    [InlineData("my documents folder", "Dokumenter")]
+    [InlineData("skrivebord mappen", "Skrivebord")]
+    [InlineData("the desktop folder", "Skrivebord")]
+    [InlineData("indholdet af mappen løn", "Lønseddel.pdf")]
+    [InlineData("contents of the løn folder", "Lønseddel.pdf")]
+    [InlineData("mapper i downloads", "Hentet")]
+    public void A_well_known_folder_can_be_the_answer_itself(string question, string name)
+    {
+        var files = new FakeFiles()
+            .Add("Andet").Add("Downloads").Add("Dokumenter").Add("Skrivebord").Add(@"Downloads\Hentet").Add(@"Dokumenter\Løn")
+            .Add(@"Dokumenter\Løn\Lønseddel.pdf").Add(@"Downloads\brev.pdf").Add(@"Downloads\document.pdf").Add(@"Downloads\Desktop 2.png");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
+    [Theory]
+    [InlineData("mine spejderting")]
+    [InlineData("spejdersager")]
+    public void Things_on_something_are_whatever_is_about_it(string question)
+    {
+        var files = new FakeFiles().Add("Spejder").Add(@"Spejder\Sangbog.pdf").Add("Andet.pdf");
+
+        Assert.Equal(["Spejder", "Sangbog.pdf"], Names(Search(files, question)));
+    }
+
+    [Theory]
+    [InlineData("nyeste version af min rapport", "Rapport.docx")]
+    [InlineData("den sidste nye udgave af rapporten", "Rapport.docx")]
+    [InlineData("latest version of the report", "Rapport.docx")]
+    [InlineData("rapport version 2", "Rapport version 2.docx")]
+    public void The_newest_version_need_not_be_called_a_version(string question, string name)
+    {
+        var files = new FakeFiles().Add("Rapport version 2.docx", "2026-05-01").Add("Rapport.docx", "2026-11-01").Add("Version.txt", "2026-11-19");
+
+        Assert.Equal(name, Names(Search(files, question))[0]);
+    }
+
+    private static FakeFiles Sizes() => new FakeFiles()
+        .Add("Film").Add("Papirer").Add("Papirer\\Gamle").Add("Tom mappe")
+        .Add(@"Film\ferie.mp4", size: 3L << 30)
+        .Add(@"Film\fest.mov", size: 700 << 20)
+        .Add(@"Papirer\bog.pdf", size: 30 << 20)
+        .Add(@"Papirer\Gamle\brev.pdf", size: 40 << 10)
+        .Add(@"Papirer\tom.txt", size: 0);
+
+    [Theory]
+    [InlineData("filer over 1 gb", "ferie.mp4")]
+    [InlineData("filer over 500 mb", "ferie.mp4|fest.mov")]
+    [InlineData("hvad fylder mest på computeren", "ferie.mp4|fest.mov|bog.pdf|brev.pdf|tom.txt")]
+    [InlineData("pdf'er under 1 mb", "brev.pdf")]
+    [InlineData("små pdf'er", "brev.pdf|bog.pdf")]
+    [InlineData("tomme filer", "tom.txt")]
+    [InlineData("tomme mapper", "Tom mappe")]
+    [InlineData("hvilken mappe fylder mest", "Film|Papirer|Gamle|Tom mappe")]
+    [InlineData("mapper over 1 gb", "Film")]
+    [InlineData("filer mellem 10 og 100 mb", "bog.pdf")]
+    public void Size_in_words(string question, string names) => Assert.Equal(names.Split('|'), Names(Search(Sizes(), question)));
+
+    [Theory]
+    [InlineData("filer over 500 mb", "Fylder 3 GB")]
+    [InlineData("hvilken mappe fylder mest", "Fylder 3,7 GB")]
+    [InlineData("den mindste pdf", "Fylder 40 KB")]
+    [InlineData("tomme mapper", "Mappen er tom")]
+    public void The_reason_says_the_size(string question, string reason) => Assert.Equal(reason, Search(Sizes(), question).Hits[0].Reason);
 
     [Theory]
     [InlineData("pdf i downloads")]

@@ -129,6 +129,20 @@ public sealed class MeasureCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_file_the_search_doubts_is_not_a_sure_answer()
+    {
+        _services.Answer = (_, index) => [.. index.Snapshot().Where(entry => !entry.IsFolder).Select(entry => FakeServices.Hit(entry) with { Fit = SearchResult.LowestFit / 2 })];
+
+        var json = await JsonAsync();
+        var report = await CliRun.Of(_services, _set);
+
+        Assert.Equal(0, Number(json, "noAnswer", "shownAsSure"));
+        Assert.Equal(Number(json, "noAnswer", "rightFirst"), Number(json, "noAnswer", "rightButUnsure"));
+        Assert.DoesNotContain("q4", json.GetProperty("misses").EnumerateArray().Select(miss => miss.GetProperty("id").GetString()));
+        Assert.Contains("1 af 1 er klaret rigtigt", report.Out, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_unknown_kind_stops_the_measuring()
     {
         _temp.Write("filer.json", Files.Replace("\"size\": 10", "\"kind\": \"Mappe\", \"size\": 10", StringComparison.Ordinal));

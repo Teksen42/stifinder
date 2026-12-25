@@ -65,7 +65,7 @@ internal sealed record MeasureReport(
                 .. run.Results
                     .Where(result => result.Question.HasAnswer
                         ? QuestionScore.PlaceOf(result.Question, result.Ranked) != 1
-                        : result.IsSure(noAnswer!.LowLimit))
+                        : result.IsSure)
                     .Select(result => MissOf(result, set, showQuestion: split != EvalSet.LockedSplit))
                     .OrderByDescending(miss => miss.Place ?? int.MaxValue)
                     .ThenBy(miss => miss.Id, StringComparer.Ordinal),

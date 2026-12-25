@@ -58,10 +58,11 @@ internal sealed partial class NameIndex
     private readonly int[] _entryPostingStarts;
     private readonly int[] _folderPostings;
     private readonly int[] _folderPostingStarts;
+    private readonly Dictionary<string, int> _folderIds;
 
     private NameIndex(
         IReadOnlyList<FileEntry> entries, int version, NameDocument[] documents, FolderNode[] folders, int[] folderOf, int[] originals,
-        Dictionary<long, int> byId, string words, int[] starts, (int[] Starts, int[] Items) entryPostings, (int[] Starts, int[] Items) folderPostings)
+        Dictionary<long, int> byId, Dictionary<string, int> folderIds, string words, int[] starts, (int[] Starts, int[] Items) entryPostings, (int[] Starts, int[] Items) folderPostings)
     {
         Entries = entries;
         Version = version;
@@ -70,7 +71,10 @@ internal sealed partial class NameIndex
         FolderOf = folderOf;
         Originals = originals;
         Copies = [.. Enumerable.Range(0, originals.Length).Where(entry => originals[entry] >= 0)];
+        BrokenNames = [.. Enumerable.Range(0, entries.Count).Where(entry => LostLetters.LooksBroken(entries[entry].Name))];
+        BrokenFolders = [.. Enumerable.Range(0, folders.Length).Where(folder => LostLetters.LooksBroken(folders[folder].Name))];
         ById = byId;
+        _folderIds = folderIds;
         _words = words;
         _starts = starts;
         (_entryPostingStarts, _entryPostings) = entryPostings;
@@ -87,7 +91,10 @@ internal sealed partial class NameIndex
         FolderOf = before.FolderOf;
         Originals = before.Originals;
         Copies = before.Copies;
+        BrokenNames = before.BrokenNames;
+        BrokenFolders = before.BrokenFolders;
         ById = before.ById;
+        _folderIds = before._folderIds;
         _words = before._words;
         _starts = before._starts;
         _entryPostings = before._entryPostings;
@@ -113,7 +120,35 @@ internal sealed partial class NameIndex
     /// <summary>The entries that have an original.</summary>
     public int[] Copies { get; }
 
+    /// <summary>The entries whose names have been read in the wrong alphabet, such as "LÃ¸n.xlsx".</summary>
+    public int[] BrokenNames { get; }
+
+    public int[] BrokenFolders { get; }
+
     public Dictionary<long, int> ById { get; }
+
+    /// <summary>The bytes of everything in each folder, also in the folders below. Worked out when it is asked for, as sizes change.</summary>
+    public long[] FolderSizes()
+    {
+        var sizes = new long[Folders.Length];
+        for (var i = 0; i < Entries.Count; i++)
+        {
+            sizes[FolderOf[i]] += Entries[i].Size;
+        }
+
+        for (var i = sizes.Length - 1; i > 0; i--)
+        {
+            if (Folders[i].Parent >= 0)
+            {
+                sizes[Folders[i].Parent] += sizes[i];
+            }
+        }
+
+        return sizes;
+    }
+
+    /// <summary>The folder at a path, or -1 when nothing in the index lies in it.</summary>
+    public int FolderAt(string path) => _folderIds.GetValueOrDefault(path, -1);
 
     public int WordCount => _starts.Length - 1;
 
@@ -218,8 +253,9 @@ internal sealed partial class NameIndex
             // the words cannot.
             FolderNode[] folders = [];
             int[] folderOf = [];
+            Dictionary<string, int> folderIds = [];
             Parallel.Invoke(
-                () => (folders, folderOf) = ReadFolders(entries),
+                () => (folders, folderOf, folderIds) = ReadFolders(entries),
                 () =>
                 {
                     var names = new (List<NameWord> Words, NameDate Date, string? CopyOf)[fresh.Count];
@@ -241,7 +277,7 @@ internal sealed partial class NameIndex
                 () => originals = FindOriginals(entries, documents, folderOf),
                 () => entryPostings = Postings(documents.Length, i => documents[i].Words),
                 () => folderPostings = Postings(folders.Length, i => folderWords[i]));
-            return new NameIndex(entries, version, documents, folders, folderOf, originals, byId, _text, _starts, entryPostings, folderPostings);
+            return new NameIndex(entries, version, documents, folders, folderOf, originals, byId, folderIds, _text, _starts, entryPostings, folderPostings);
         }
 
         private static (List<NameWord> Words, NameDate Date, string? CopyOf) Read(FileEntry entry)
@@ -346,7 +382,7 @@ internal sealed partial class NameIndex
             return words;
         }
 
-        private (FolderNode[] Folders, int[] FolderOf) ReadFolders(IReadOnlyList<FileEntry> entries)
+        private (FolderNode[] Folders, int[] FolderOf, Dictionary<string, int> Ids) ReadFolders(IReadOnlyList<FileEntry> entries)
         {
             var folders = new List<FolderNode>();
             var ids = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -403,7 +439,7 @@ internal sealed partial class NameIndex
                 folder.Traits = traits;
             }
 
-            return ([.. folders], folderOf);
+            return ([.. folders], folderOf, ids);
 
             int Folder(string path)
             {

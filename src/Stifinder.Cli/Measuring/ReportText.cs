@@ -67,9 +67,10 @@ internal static class ReportText
         to.WriteLine($"**{Danish.Count(none.Questions - none.ShownAsSure)} af {Danish.Count(none.Questions)} er klaret rigtigt.** Det er en fejl at vise en fil som et sikkert svar.");
         to.WriteLine();
         to.WriteLine(report.Ai is null
-            ? $"Søgningen siger ikke selv, hvor sikker den er. Her tæller en fil som et sikkert svar, når den scorer mindst {Number(none.LowLimit)}, som ni ud af ti rigtige svar gør."
-            : $"Svaret er sikkert, når Claude peger på én fil. Hvor Claude ikke var med, er det, når filen scorer mindst {Number(none.LowLimit)}, som ni ud af ti rigtige svar gør.");
+            ? "Et svar er sikkert, når søgningen ikke selv siger, at intet passer godt. Det er det, brugeren ser."
+            : "Svaret er sikkert, når Claude peger på én fil. Hvor Claude ikke var med, er det, når søgningen ikke selv siger, at intet passer godt.");
         to.WriteLine();
+        to.WriteLine($"- Den anden vej er {Danish.Count(none.RightButUnsure)} af {Danish.Count(none.RightFirst)} rigtige svar øverst vist som usikre.");
         to.WriteLine($"- {Danish.Count(none.WithoutHits)} af {Danish.Count(none.Questions)} gav ingen hits.");
         to.WriteLine($"- Topscoren er {Number(none.MedianTopScore)} i midten, mod {Number(none.MedianTopScoreWithAnswer)} for spørgsmål med et svar.");
         to.WriteLine($"- Et spørgsmål med svar scorer højere end et uden i {Percent(none.Separation)} af parrene. 50 % er et møntkast, og 100 % er helt adskilt.");

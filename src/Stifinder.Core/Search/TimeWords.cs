@@ -36,14 +36,15 @@ internal static partial class TimeWords
         "|(?:(?:starten|begyndelsen|midten|slutningen|slut|midt|start|beginning|middle|end) (?:af|i|of|in) )?(?:" + Month + @")(?: 20\d\d)?" +
         @"|(?:aaret |aar )?20\d\d" +
         "|(?:" + Weekday + ")s?" +
-        "|" + Season + ")";
+        "|(?:" + Season + @")(?: 20\d\d)?)";
 
     private const string PartOfDay = "(?:morges|formiddags|eftermiddags|aftes|aften|nat|morning|afternoon|evening|night)";
 
     /// <summary>Points in time that cannot mean anything else.</summary>
     private const string Relative =
-        "i ?dag|today|i morges|i formiddags|i eftermiddags|i ?gaar(?: " + PartOfDay + ")?|i gaars|i aftes|yesterday(?: " + PartOfDay + ")?|i ?forgaars" +
-        "|(?:i )?(?:denne|dette|this|sidste|forrige|last|previous) (?:uge|week|maaned|month|aar|year|semester|" + Season + ")" +
+        "(?:tidligere |earlier )?(?:i ?dag|today)|i morges|i formiddags|i eftermiddags|i ?gaar(?: " + PartOfDay + ")?|i gaars|i aftes|yesterday(?: " + PartOfDay + ")?|i ?forgaars" +
+        "|(?:i )?(?:denne|dette|this|sidste|forrige|last|previous) (?:uge|week|maaned|month|aar|year|semester|weekend|" + Month + "|" + Season + ")(?:['’]?s)?" +
+        "|i weekenden|(?:in |on )?the weekend|forleden(?: dag| uge)?|the other day" +
         "|i aar|i fjor" +
         "|(?:i|sidste|last|on) (?:" + Weekday + ")s?";
 
@@ -65,10 +66,39 @@ internal static partial class TimeWords
 
     private static readonly Dictionary<string, int> Numbers = new(StringComparer.Ordinal)
     {
-        ["en"] = 1, ["et"] = 1, ["a"] = 1, ["one"] = 1, ["to"] = 2, ["two"] = 2, ["par"] = 3, ["et par"] = 3, ["a couple of"] = 3,
-        ["nogle faa"] = 4, ["a few"] = 4, ["few"] = 4, ["tre"] = 3, ["three"] = 3, ["fire"] = 4, ["four"] = 4, ["fem"] = 5, ["five"] = 5,
-        ["seks"] = 6, ["six"] = 6, ["syv"] = 7, ["seven"] = 7, ["otte"] = 8, ["eight"] = 8, ["ni"] = 9, ["nine"] = 9, ["ti"] = 10, ["ten"] = 10,
-        ["elleve"] = 11, ["tolv"] = 12, ["fjorten"] = 14, ["tyve"] = 20, ["tredive"] = 30,
+        ["en"] = 1,
+        ["et"] = 1,
+        ["a"] = 1,
+        ["one"] = 1,
+        ["to"] = 2,
+        ["two"] = 2,
+        ["par"] = 3,
+        ["et par"] = 3,
+        ["a couple of"] = 3,
+        ["nogle faa"] = 4,
+        ["a few"] = 4,
+        ["few"] = 4,
+        ["tre"] = 3,
+        ["three"] = 3,
+        ["fire"] = 4,
+        ["four"] = 4,
+        ["fem"] = 5,
+        ["five"] = 5,
+        ["seks"] = 6,
+        ["six"] = 6,
+        ["syv"] = 7,
+        ["seven"] = 7,
+        ["otte"] = 8,
+        ["eight"] = 8,
+        ["ni"] = 9,
+        ["nine"] = 9,
+        ["ti"] = 10,
+        ["ten"] = 10,
+        ["elleve"] = 11,
+        ["tolv"] = 12,
+        ["fjorten"] = 14,
+        ["tyve"] = 20,
+        ["tredive"] = 30,
     };
 
     public static TimeReading Read(string text, DateTime now)
@@ -101,13 +131,14 @@ internal static partial class TimeWords
                 "siden" or "since" => new Period(moment.Before, null),
                 _ => new Period(moment.After, null),
             });
+        Order(Recently(), SortOrder.Newest);
         var hasHappened = PastTense().IsMatch(text);
         var isPlan = Plan().IsMatch(text);
         Take(In(), match => ReadMoment(match.Groups["a"].Value, today) is not { } moment || IsStillToCome(match, moment) ? null : new Period(moment.From, moment.To));
 
         Order(Newest(), SortOrder.Newest);
         Order(Oldest(), SortOrder.Oldest);
-        Order(Largest(), SortOrder.Largest);
+        Order(First(), SortOrder.Oldest);
         return new TimeReading(text, new Period(from, to), sort);
 
         // No file has been saved in a time that is still to come, so then the words are what the file is about. "I december"
@@ -207,7 +238,7 @@ internal static partial class TimeWords
 
     private static Point? ReadMoment(string text, DateTime today)
     {
-        text = Article().Replace(text, "");
+        text = Belonging().Replace(Earlier().Replace(Article().Replace(text, ""), ""), "");
         text = text.StartsWith("i gaar ", StringComparison.Ordinal) || text.StartsWith("yesterday ", StringComparison.Ordinal) ? "yesterday" : text;
         var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
         var month = new DateTime(today.Year, today.Month, 1);
@@ -221,6 +252,10 @@ internal static partial class TimeWords
                 return Point.Day(today.AddDays(-1));
             case "i forgaars" or "iforgaars":
                 return Point.Day(today.AddDays(-2));
+            case "i weekenden" or "the weekend" or "in the weekend" or "on the weekend":
+                return Weekend(0);
+            case "forleden" or "forleden dag" or "forleden uge" or "the other day":
+                return Point.Span(today.AddDays(-14), today.AddDays(1));
             case "i aar":
                 return Point.Span(year, year.AddYears(1));
             case "i fjor":
@@ -239,6 +274,8 @@ internal static partial class TimeWords
                     return Point.Span(month.AddMonths(back), month.AddMonths(back + 1));
                 case "aar" or "year":
                     return Point.Span(year.AddYears(back), year.AddYears(back + 1));
+                case "weekend":
+                    return Weekend(which.Groups["w"].Value is "denne" or "this" ? 0 : -1);
                 case "semester":
                     // Spring from February, autumn from August.
                     var start = today.Month switch
@@ -248,6 +285,14 @@ internal static partial class TimeWords
                         _ => new DateTime(today.Year, 8, 1),
                     };
                     return Point.Span(start.AddMonths(6 * back), start.AddMonths((6 * back) + 6));
+            }
+
+            if (MonthNumber(unit) is > 0 and var number)
+            {
+                // In November "sidste november" is the one a year ago.
+                var isLast = back < 0 ? number < today.Month : number <= today.Month;
+                var first = new DateTime(isLast ? today.Year : today.Year - 1, number, 1);
+                return Point.Span(first, first.AddMonths(1));
             }
 
             if (ReadSeason(unit, today) is { } season)
@@ -264,6 +309,13 @@ internal static partial class TimeWords
         }
 
         return ReadSeason(text, today) ?? ReadDate(text, today);
+
+        // The latest one that has begun. On a Saturday "sidste weekend" is the one before.
+        Point Weekend(int back)
+        {
+            var saturday = monday.AddDays(5) <= today ? monday.AddDays(5 + (7 * back)) : monday.AddDays(-2);
+            return Point.Span(saturday, saturday.AddDays(2));
+        }
     }
 
     private static Point? ReadDate(string text, DateTime today)
@@ -310,6 +362,8 @@ internal static partial class TimeWords
     /// <summary>The latest one that has begun.</summary>
     private static Point? ReadSeason(string word, DateTime today)
     {
+        var said = SeasonYear().Match(word) is { Success: true } match ? Int(match, "y") : 0;
+        word = said > 0 ? word[..^5] : word;
         Func<int, Point>? of = word switch
         {
             "christmas" => Christmas,
@@ -319,7 +373,7 @@ internal static partial class TimeWords
             "spring" => Months(3),
             "autumn" => Months(9),
             "winter" => Months(12),
-            _ when word.StartsWith("jul", StringComparison.Ordinal) && MonthNumber(word) is 0 or 7 && word is not "juli" and not "july" => Christmas,
+            "jul" or "julen" or "juleferien" => Christmas,
             _ when word.StartsWith("paaske", StringComparison.Ordinal) => Easter,
             _ when word.StartsWith("sommer", StringComparison.Ordinal) => Months(6),
             _ when word.StartsWith("foraar", StringComparison.Ordinal) => Months(3),
@@ -330,6 +384,11 @@ internal static partial class TimeWords
         if (of is null)
         {
             return null;
+        }
+
+        if (said > 0)
+        {
+            return of(said);
         }
 
         for (var year = today.Year + 1; ; year--)
@@ -412,14 +471,28 @@ internal static partial class TimeWords
     [GeneratedRegex(@"\b(?:(?:(?:fra|from) )?(?<a>" + Relative + ")|(?:(?:fra|i|in|from|on) )+(?<a>" + Absolute + "))" + End, RegexOptions.CultureInvariant)]
     private static partial Regex In();
 
-    [GeneratedRegex(@"\b(?:\d{1,3} )?(?:nyeste|seneste|sidste|sidst aendrede|sidst|newest|latest|most recent|last)" + End, RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:for nylig|nylig|nyligt|paa det seneste|recently|recent|for lidt siden|just now)" + End, RegexOptions.CultureInvariant)]
+    private static partial Regex Recently();
+
+    /// <summary>"Min første lønseddel" is the oldest one, but "mit første semester" is number one.</summary>
+    [GeneratedRegex(@"\b(?:(?<=\b(?:min|mit|mine|my|our|vores) )(?:aller|very )?(?:foerste|first)|allerfoerste|very first)(?! (?:semester|aar|year|kvartal|quarter|uge|week|del|part|kapitel|chapter)\b)" + End, RegexOptions.CultureInvariant)]
+    private static partial Regex First();
+
+    [GeneratedRegex("^(?:tidligere |earlier )", RegexOptions.CultureInvariant)]
+    private static partial Regex Earlier();
+
+    /// <summary>"Sidste uges" and "last week's". The words that may end in s by themselves are not followed by it here.</summary>
+    [GeneratedRegex("(?<=\\b(?:uge|maaned|aar|week|month|year|semester|weekend|" + Month + "))['’]?s$", RegexOptions.CultureInvariant)]
+    private static partial Regex Belonging();
+
+    [GeneratedRegex(@" (?<y>20\d\d)$", RegexOptions.CultureInvariant)]
+    private static partial Regex SeasonYear();
+
+    [GeneratedRegex(@"\b(?:\d{1,3} )?(?:sidste nye|nyeste|seneste|sidste|sidst aendrede|sidst|newest|latest|most recent|last)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex Newest();
 
     [GeneratedRegex(@"\b(?:\d{1,3} )?(?:aeldste|oldest)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex Oldest();
-
-    [GeneratedRegex(@"\b(?:\d{1,3} )?(?:stoerste|tungeste|largest|biggest|(?:der |som )?(?:fylder|fylde) mest|mest plads)" + End, RegexOptions.CultureInvariant)]
-    private static partial Regex Largest();
 
     [GeneratedRegex("^(?:" + Relative + ")$", RegexOptions.CultureInvariant)]
     private static partial Regex RelativeOnly();
@@ -441,7 +514,7 @@ internal static partial class TimeWords
     [GeneratedRegex(@"^(?:den|d\.|the) ", RegexOptions.CultureInvariant)]
     private static partial Regex Article();
 
-    [GeneratedRegex("^(?:i )?(?<w>denne|dette|this|sidste|forrige|last|previous) (?<u>uge|week|maaned|month|aar|year|semester|" + Season + ")$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("^(?:i )?(?<w>denne|dette|this|sidste|forrige|last|previous) (?<u>uge|week|maaned|month|aar|year|semester|weekend|" + Month + "|" + Season + ")$", RegexOptions.CultureInvariant)]
     private static partial Regex Which();
 
     [GeneratedRegex("^(?:(?:i|sidste|last|on) )?(?<d>" + Weekday + ")s?$", RegexOptions.CultureInvariant)]

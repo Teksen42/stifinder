@@ -15,6 +15,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     // Below SoftWords.Demand: a year or a number says which one of several files, not what the file is.
     private const double PeriodWeight = 0.5;
     private const double NumberWeight = 0.5;
+    private const double ProjectWeight = 0.6;
 
     /// <summary>The half of a compound that only says what kind of paper it is.</summary>
     private const double LoosePart = 0.3;
@@ -23,9 +24,27 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 
     private static readonly Dictionary<string, string> Ordinals = new(StringComparer.Ordinal)
     {
-        ["foerste"] = "1", ["first"] = "1", ["anden"] = "2", ["andet"] = "2", ["second"] = "2", ["tredje"] = "3", ["third"] = "3", ["fjerde"] = "4", ["fourth"] = "4",
-        ["femte"] = "5", ["fifth"] = "5", ["sjette"] = "6", ["sixth"] = "6", ["syvende"] = "7", ["seventh"] = "7", ["ottende"] = "8", ["eighth"] = "8",
-        ["niende"] = "9", ["ninth"] = "9", ["tiende"] = "10", ["tenth"] = "10",
+        ["foerste"] = "1",
+        ["first"] = "1",
+        ["anden"] = "2",
+        ["andet"] = "2",
+        ["second"] = "2",
+        ["tredje"] = "3",
+        ["third"] = "3",
+        ["fjerde"] = "4",
+        ["fourth"] = "4",
+        ["femte"] = "5",
+        ["fifth"] = "5",
+        ["sjette"] = "6",
+        ["sixth"] = "6",
+        ["syvende"] = "7",
+        ["seventh"] = "7",
+        ["ottende"] = "8",
+        ["eighth"] = "8",
+        ["niende"] = "9",
+        ["ninth"] = "9",
+        ["tiende"] = "10",
+        ["tenth"] = "10",
     };
 
     private static readonly Lazy<SearchQuery> FirstQuestion = new(() =>
@@ -49,13 +68,32 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         var folder = TakeQuotedFolder(ref text, question, mapped);
         TakeQuotes(ref text, question, mapped, groups);
         var time = TimeWords.Read(text, nowLocal);
-        text = time.Text;
+        var size = SizeWords.Read(time.Text);
+        text = size.Text;
         folder ??= TakeFolder(ref text, question, mapped);
 
+        var sort = time.Sort == SortOrder.Relevance ? size.Sort : time.Sort;
         var tokens = Tokenize(text);
+        var anywhere = Tokenize(SizeWords.WithoutEverywhere(text));
+        if (sort != SortOrder.Relevance || size.Min is not null || size.Max is not null || anywhere.TrueForAll(token => FillerWords.Contains(token.Text) || SaysOnlyWhatKind(token)))
+        {
+            tokens = anywhere;
+        }
+
         var kinds = new HashSet<FileKind>();
         var extensions = new HashSet<string>(StringComparer.Ordinal);
         ReadWords(tokens, question, mapped, groups, kinds, extensions, ref folder);
+
+        if (groups.Count == 0 && Downloaded().IsMatch(text))
+        {
+            folder ??= "Downloads";
+        }
+
+        // "Nyeste version af min rapport" is the newest report, and not the one with "version" in its name.
+        if (sort is SortOrder.Newest or SortOrder.Oldest && groups.Exists(group => !SoftWords.IsVersion(group.Alternatives[0].Text)))
+        {
+            groups.RemoveAll(group => SoftWords.IsVersion(group.Alternatives[0].Text));
+        }
 
         var query = new SearchQuery(
             question,
@@ -65,7 +103,12 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             ToUtc(time.Period.From),
             ToUtc(time.Period.To),
             folder,
-            time.Sort);
+            sort == SortOrder.Relevance && size.Min is not null && groups.Count == 0 ? SortOrder.Largest : sort)
+        {
+            MinSize = size.Min,
+            MaxSize = size.Max,
+            AsksWhereAll = WhereAll().IsMatch(text),
+        };
 
         if (query.IsEmpty && query.Sort == SortOrder.Relevance && tokens.Count > 0)
         {
@@ -114,6 +157,10 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         }
 
         var last = to is null || to == DateOnly.MaxValue ? null : to?.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var size = SizeWords.Read(TextNormalizer.Normalize(raw)); // there is no place for it in the interpretation
+        var sort = interpretation.Sort != SortOrder.Relevance ? interpretation.Sort
+            : size.Min is not null && groups.Count == 0 ? SortOrder.Largest
+            : size.Sort;
         return new SearchQuery(
             raw,
             Distinct(groups),
@@ -122,7 +169,11 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             ToUtc(from?.ToDateTime(TimeOnly.MinValue)),
             ToUtc(last),
             string.IsNullOrWhiteSpace(interpretation.FolderHint) ? null : interpretation.FolderHint.Trim(),
-            interpretation.Sort);
+            sort)
+        {
+            MinSize = size.Min,
+            MaxSize = size.Max,
+        };
     }
 
     // ---- Words ----
@@ -137,7 +188,9 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         List<Token> tokens, string question, MappedText mapped, List<TermGroup> groups, HashSet<FileKind> kinds, HashSet<string> extensions, ref string? folder)
     {
         var wantsFolder = tokens.Any(token => KindWords.Find(token.Text)?.Kind == FileKind.Folder);
+        var hasName = tokens.Any(token => !token.IsExtension && !KindWords.IsProjectWord(token.Text) && IsName(token.Text));
         var documentsOnly = false;
+        Token? place = null;
         for (var i = 0; i < tokens.Count && groups.Count < MostGroups; i++)
         {
             var token = tokens[i];
@@ -182,11 +235,18 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             if (KindWords.IsDocumentWord(token.Text) && !(next.Length > 0 && char.IsAsciiDigit(next[0])))
             {
                 documentsOnly = true;
+                place ??= token;
                 continue;
             }
 
             if (token.Text is "downloads" or "download" or "overfoersler" && folder is null)
             {
+                if (wantsFolder)
+                {
+                    place = token;
+                    continue;
+                }
+
                 folder = "Downloads";
                 continue;
             }
@@ -201,8 +261,28 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
                     terms = Scale(terms, SoftWords.ActionWeight);
                 }
 
-                groups.Add(new TermGroup(Original(question, mapped, token.Start, token.Length), [.. terms, .. WithNoun(tokens, i)]) { IsOrigin = IsOrigin(tokens, i) });
+                var isProject = hasName && KindWords.IsProjectWord(token.Text);
+                groups.Add(new TermGroup(
+                    Original(question, mapped, token.Start, token.Length),
+                    [.. isProject ? Scale(terms, ProjectWeight) : terms, .. WithNoun(tokens, i)])
+                {
+                    IsOrigin = IsOrigin(tokens, i),
+                    IsProject = isProject,
+                });
             }
+        }
+
+        // "Downloads mappen" is that folder itself, and not a folder in it.
+        if (wantsFolder && groups.Count == 0 && folder is null && place is { } itself)
+        {
+            var name = itself.Text is "overfoersler" or "download" ? "downloads" : itself.Text;
+            groups.Add(new TermGroup(Original(question, mapped, itself.Start, itself.Length), Expand(name)));
+        }
+
+        // Windows shows "Dokumenter" for a folder that is called Documents.
+        if (wantsFolder && groups.Count == 1 && OtherLanguage(groups[0].Alternatives[0].Text) is { } other)
+        {
+            groups[0] = groups[0] with { Alternatives = [.. groups[0].Alternatives, new SearchTerm(other, WordMatch.Inflected)] };
         }
 
         if (documentsOnly && groups.Count == 0 && kinds.Count == 0 && extensions.Count == 0)
@@ -210,6 +290,27 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             kinds.UnionWith([FileKind.Document, FileKind.Pdf, FileKind.Text, FileKind.Spreadsheet, FileKind.Presentation]);
         }
     }
+
+    private static string? OtherLanguage(string place) => place switch
+    {
+        "documents" => "dokumenter",
+        "dokumenter" => "documents",
+        "pictures" => "billeder",
+        "billeder" => "pictures",
+        "desktop" => "skrivebord",
+        "skrivebord" => "desktop",
+        "music" => "musik",
+        "musik" => "music",
+        "downloads" => "overfoersler",
+        _ => null,
+    };
+
+    /// <summary>True for a word that can be what something is called, and not a year, a kind of file or a word around the question.</summary>
+    private static bool IsName(string word) =>
+        !FillerWords.Contains(word) && SoftWords.Weight(word) >= 1 && TimeWords.MonthNumber(word) == 0 && !word.All(char.IsAsciiDigit) && KindWords.Find(word) is null;
+
+    private static bool SaysOnlyWhatKind(Token token) =>
+        token.IsExtension || KindWords.IsFileWord(token.Text) || KindWords.Find(token.Text) is { KeepWord: false };
 
     /// <summary>The first real word after "fra": "kontrakten fra min klub". A year or a month is a time and not a place.</summary>
     private static bool IsOrigin(List<Token> tokens, int at)
@@ -458,10 +559,30 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 
             var between = tokens.Count == 0 ? "|" : text[tokens[^1].End..start];
             var near = between.All(c => char.IsWhiteSpace(c) || c == '-') || (between == ". " && char.IsAsciiDigit(tokens[^1].Text[0]));
+            if (!isExtension && FolderIn(word) is { } folder)
+            {
+                tokens.Add(new Token(folder.Name, start, folder.Length, false, near)); // "spejdermappen" is mappen spejder
+                tokens.Add(new Token("mappe", start + folder.Length, length - folder.Length, false, true));
+                continue;
+            }
+
             tokens.Add(new Token(word, start, length, isExtension, near));
         }
 
         return tokens;
+    }
+
+    /// <summary>What a folder is about when it is said in one word, and how many letters that is: "skattemappen" is on skat.</summary>
+    private static (string Name, int Length)? FolderIn(string word)
+    {
+        var at = word.LastIndexOf("mappe", StringComparison.Ordinal);
+        if (at < 3 || word[(at + 5)..] is not ("" or "n" or "r" or "rne") || KindWords.Find(word) is not null)
+        {
+            return null;
+        }
+
+        var first = word[..at];
+        return (DanishWords.Modifier(first) ?? (first.Length > 4 && first.EndsWith('s') ? first[..^1] : first), at);
     }
 
     // ---- Quotes and places ----
@@ -540,6 +661,13 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             return Original(question, mapped, name.Index, name.Length);
         }
 
+        if (FolderInOne().Match(text) is { Success: true } inOne && FolderIn(inOne.Groups["w"].Value) is { } folder)
+        {
+            text = QueryText.Blank(text, inOne.Index, inOne.Length);
+            var written = Original(question, mapped, inOne.Groups["w"].Index, folder.Length);
+            return TextNormalizer.Normalize(written) == folder.Name ? written : folder.Name;
+        }
+
         return null;
     }
 
@@ -609,14 +737,23 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     [GeneratedRegex(@"\b(?:(?:i|fra|under|in|from|inside) )?" + Owner + "(?:mappen|mappe|folderen|folder) (?:med navnet |der hedder |kaldet |called |named )?[\"“”„»«](?<q>[^\"“”„»«]*)[\"“”„»«]", RegexOptions.CultureInvariant)]
     private static partial Regex QuotedFolder();
 
-    [GeneratedRegex(@"\b(?:i|fra|under|in|from|inside) " + Owner + @"(?:mappen|mappe|folderen|folder) (?:med navnet |der hedder |kaldet |called |named )?(?<f>[\p{L}\p{N}#+_-]+)\.?", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:i|fra|under|in|from|inside|(?:indhold(?:et)?|contents?) (?:af|i|of)) " + Owner + @"(?:mappen|mappe|folderen|folder) (?:med navnet |der hedder |kaldet |called |named )?(?<f>[\p{L}\p{N}#+_-]+)\.?", RegexOptions.CultureInvariant)]
     private static partial Regex FolderAfter();
 
-    [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside) " + Owner + @"(?<f>[\p{L}\p{N}#+_]+)[ -](?:mappen|folderen|folder)\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside|(?:indhold(?:et)?|contents?) (?:af|i|of)) " + Owner + @"(?<f>[\p{L}\p{N}#+_]+)[ -](?:mappen|folderen|folder)\b", RegexOptions.CultureInvariant)]
     private static partial Regex FolderBefore();
 
-    [GeneratedRegex(@"\b(?:(?:i|fra|paa|in|from|on|under) " + Owner + "(?:(?:mappen|the folder) )?(?<p>downloads|download|overfoersler|skrivebordet|skrivebord|desktop|github|onedrive)(?:[ -](?:mappen|folder|folderen))?|(?:i|in) " + Owner + "(?:(?:mappen|the folder) )?(?<p>dokumenter|documents|billeder|pictures|musik|music|videoer|videos))" + @"(?![\w-])", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:(?:i|fra|paa|in|from|on|under) " + Owner + "(?:(?:mappen|the folder) )?(?<p>downloads|download|overfoersler|skrivebordet|skrivebord|desktop|github|onedrive)(?:[ -](?:mappen|folder|folderen))?|(?:i|in) " + Owner + "(?:(?:mappen|the folder) )?(?<p>dokumenter|documents|billeder|pictures|musik|music|videoer|videos)(?:[ -](?:mappen|folder|folderen))?)" + @"(?![\w-])", RegexOptions.CultureInvariant)]
     private static partial Regex KnownPlace();
+
+    [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside) " + Owner + @"(?<w>\p{L}{3,}mappen)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex FolderInOne();
+
+    [GeneratedRegex(@"^\W*(?:hvor (?:er|ligger|laa|har jeg|gemmer jeg|finder jeg|lagde jeg)(?: jeg)? (?:gemt |lagt |lige |nu )*(?:alle|mine|vores)|where (?:are|did i (?:put|save) (?:all|my)|do i (?:keep|have) (?:all|my)))\b", RegexOptions.CultureInvariant)]
+    private static partial Regex WhereAll();
+
+    [GeneratedRegex(@"\b(?:hentede|hentet|downloadede|downloadet|downloaded)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Downloaded();
 
     [GeneratedRegex(@"\G[. ]+(?<w>[\p{L}\p{N}]+)", RegexOptions.CultureInvariant)]
     private static partial Regex NextWord();
