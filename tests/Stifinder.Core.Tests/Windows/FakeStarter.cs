@@ -10,10 +10,19 @@ internal sealed class FakeStarter : IProcessStarter
 
     public Exception? Failure { get; set; }
 
+    /// <summary>Thrown at the first start only.</summary>
+    public Exception? FailOnce { get; set; }
+
     public ProcessStartInfo Only => Assert.Single(Started);
 
     public void Start(ProcessStartInfo info)
     {
+        if (FailOnce is { } once)
+        {
+            FailOnce = null;
+            throw once;
+        }
+
         if (Failure is not null)
         {
             throw Failure;
