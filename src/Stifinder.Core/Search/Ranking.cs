@@ -14,6 +14,7 @@ internal sealed class Ranking : IDisposable
     private const double FolderFade = 0.9; // for each level further up
     private const double InText = 0.48;
     private const double InTextRange = 0.12; // from the worst to the best hit in the text
+    private const int MostLookups = 2; // for words like a misspelled one, which take a moment each
     private const double NamedPeriod = 1.15; // "Sommerferie 2026" for the summer, against other files from those months
     private const double LaterYear = 0.6; // the right season, but perhaps of another year
     private const double AnyFolder = 0.6; // may be a project, when that is what was asked for
@@ -66,6 +67,7 @@ internal sealed class Ranking : IDisposable
     private SearchQuery _query;
     private bool[]? _allowedFolders;
     private SaysPeriod[]? _periodInNames;
+    private int _lookups;
     private bool _wantsCode;
     private bool _asksForProject;
     private bool _asksForOld;
@@ -611,7 +613,7 @@ internal sealed class Ranking : IDisposable
             close.Try(word);
         }
 
-        if (!Correct(close))
+        if (!Correct(close) && _lookups++ < MostLookups)
         {
             // A name of a person or a place may only be in a text, and then the index knows how it is spelled.
             var inTexts = new CloseWords(misspelled, CloseWords.Allowed(misspelled));

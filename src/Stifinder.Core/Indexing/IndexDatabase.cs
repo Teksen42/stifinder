@@ -337,7 +337,8 @@ internal sealed class IndexDatabase : IDisposable
 
     /// <summary>
     /// The words closest to a misspelled one, from the full-text table's own list of them. It is the same masked text that
-    /// can be searched, and nothing more is stored. The likeliest are tried first, in case the time runs out.
+    /// can be searched, and nothing more is stored. Mistakes are mostly late in a word, so those that begin the same are
+    /// tried first, in case the time runs out.
     /// </summary>
     public IReadOnlyCollection<string> SimilarWords(string word, int mistakes, TimeSpan within)
     {
@@ -354,8 +355,15 @@ internal sealed class IndexDatabase : IDisposable
             command.CommandText = "SELECT term FROM temp.vocabulary WHERE term >= $from AND term < $to";
             var from = command.Parameters.Add("$from", SqliteType.Text);
             var to = command.Parameters.Add("$to", SqliteType.Text);
-            var start = word[..2];
-            foreach (var (first, last) in ((string, string)[])[(start, After(start)), (word[..1], start), (After(start), After(word[..1])), (word[1..2], After(word[1..2]))])
+            var (one, two, three) = (word[..1], word[..2], word[..3]);
+            (string, string)[] places =
+            [
+                (three, After(three)),
+                (two, three), (After(three), After(two)),
+                (one, two), (After(two), After(one)),
+                (word[1..2], After(word[1..2])),
+            ];
+            foreach (var (first, last) in places)
             {
                 (from.Value, to.Value) = (first, last);
                 using var row = command.ExecuteReader();
