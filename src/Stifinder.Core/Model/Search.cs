@@ -11,6 +11,9 @@ public sealed record TermGroup(string Label, IReadOnlyList<SearchTerm> Alternati
     /// itself need not mention it.
     /// </summary>
     public bool IsOrigin { get; init; }
+
+    /// <summary>"Projekt", "repo" or "app" next to the name of one. A folder with a project in it need not say so.</summary>
+    public bool IsProject { get; init; }
 }
 
 public enum SortOrder
@@ -19,6 +22,7 @@ public enum SortOrder
     Newest,
     Oldest,
     Largest,
+    Smallest,
 }
 
 public sealed record SearchQuery(
@@ -34,7 +38,17 @@ public sealed record SearchQuery(
     public static SearchQuery Empty { get; } =
         new("", [], new HashSet<FileKind>(), new HashSet<string>(), null, null, null, SortOrder.Relevance);
 
-    public bool HasFilters => Kinds.Count > 0 || Extensions.Count > 0 || FromUtc is not null || ToUtc is not null || FolderHint is not null;
+    /// <summary>Bytes. Files of exactly this size are included. A folder is as large as everything in it.</summary>
+    public long? MinSize { get; init; }
+
+    /// <summary>Bytes, also included. 0 asks for what is empty.</summary>
+    public long? MaxSize { get; init; }
+
+    /// <summary>"Hvor ligger mine opskrifter" is about many files in one place, so the folder is a better answer than one of them.</summary>
+    public bool AsksWhereAll { get; init; }
+
+    public bool HasFilters =>
+        Kinds.Count > 0 || Extensions.Count > 0 || FromUtc is not null || ToUtc is not null || FolderHint is not null || MinSize is not null || MaxSize is not null;
 
     public bool IsEmpty => Groups.Count == 0 && !HasFilters;
 }

@@ -18,6 +18,7 @@
         <KeyBinding Key="Right" Modifiers="Alt" Command="{Binding ForwardCommand}" />
         <KeyBinding Key="Up" Modifiers="Alt" Command="{Binding UpCommand}" />
         <KeyBinding Key="Home" Modifiers="Alt" Command="{Binding GoHomeCommand}" />
+        <KeyBinding Key="P" Modifiers="Alt" Command="{Binding Preview.TogglePanelCommand}" />
     </Window.InputBindings>
     <Grid x:Name="Root" Background="{DynamicResource PaperTint}">
         <c:ContourMap x:Name="Map" Height="470" VerticalAlignment="Top">
@@ -55,6 +56,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="40" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True">
@@ -63,8 +65,20 @@
                     <Button Style="{StaticResource IconButton}" Content="&#xE74A;" Command="{Binding UpCommand}" ToolTip="Op (Alt+op)" AutomationProperties.Name="En mappe op" />
                 </StackPanel>
                 <!-- Where the search field rests when it is not on the front page -->
-                <Border x:Name="DockSpot" Grid.Column="1" Height="36" MaxWidth="600" Margin="14,0,16,0" />
-                <StackPanel x:Name="CaptionButtons" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True">
+                <Border x:Name="DockSpot" Grid.Column="1" Height="36" MaxWidth="600" Margin="14,0,12,0" />
+                <Button Grid.Column="2" Content="&#xE90D;" Command="{Binding Preview.TogglePanelCommand}" ToolTip="Visning (Alt+P)" AutomationProperties.Name="Visning ved siden af filerne"
+                        WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding Preview.CanShowPanel, Converter={x:Static c:ShowWhen.Instance}}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Preview.IsPanelOpen}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+                <StackPanel x:Name="CaptionButtons" Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="OnMinimize" AutomationProperties.Name="Minimer" />
                     <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" Click="OnMaximize" AutomationProperties.Name="Maksimer" />
                     <Button x:Name="CloseButton" Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Click="OnClose" AutomationProperties.Name="Luk" />
@@ -79,6 +93,10 @@
                 <c:GlassCard IsLit="False" Corner="14" Margin="4,2,10,10" Fill="{DynamicResource PanelFill}" Edge="{DynamicResource PanelEdge}"
                              Visibility="{Binding Page, Converter={x:Static v:NotHome.Instance}}" t:Enter.IsOn="True">
                     <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
                         <Grid Visibility="{Binding Page, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Folder}">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -90,6 +108,28 @@
                         <v:SearchView x:Name="SearchPage" DataContext="{Binding Search}" Visibility="{Binding DataContext.Page, ElementName=Root, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Search}" />
                         <v:TidyView x:Name="TidyPage" DataContext="{Binding Tidy}" Visibility="{Binding DataContext.Page, ElementName=Root, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Tidy}" t:Enter.IsOn="True" />
                         <v:SettingsView x:Name="SettingsPage" DataContext="{Binding Settings}" Visibility="{Binding DataContext.Page, ElementName=Root, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=Settings}" t:Enter.IsOn="True" />
+
+                        <!-- What is chosen in the list. The edge towards the list can be dragged. -->
+                        <Border x:Name="PreviewPanel" Grid.Column="1" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0" DataContext="{Binding Preview}" t:Enter.IsOn="True"
+                                Visibility="{Binding ShowsPanel, Converter={x:Static c:ShowWhen.Instance}}">
+                            <Grid>
+                                <!-- Hidden behind a quick look, so the file is only read once and only one of them plays. -->
+                                <v:PreviewSlot x:Name="PanelPreview" Margin="14,14,14,12">
+                                    <v:PreviewSlot.Style>
+                                        <Style TargetType="v:PreviewSlot">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsQuickOpen}" Value="True"><Setter Property="Visibility" Value="Hidden" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </v:PreviewSlot.Style>
+                                </v:PreviewSlot>
+                                <Thumb Width="9" Margin="-5,0,0,0" HorizontalAlignment="Left" Cursor="SizeWE" Focusable="False" DragDelta="OnPreviewResize" DragCompleted="OnPreviewResized" AutomationProperties.Name="Bredden på visningen">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb"><Border Background="Transparent" /></ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </c:GlassCard>
             </Grid>
@@ -97,6 +137,28 @@
 
         <!-- The one search field. Its place is worked out in PlaceSearch. -->
         <v:SearchField x:Name="Search" DataContext="{Binding Search}" HorizontalAlignment="Left" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True" />
+
+        <!-- Space: a quick look at the chosen file. The keyboard stays in the list, so the arrows go on to the next one. -->
+        <Grid x:Name="Quick" DataContext="{Binding Preview}" Background="{DynamicResource PaperTint}" WindowChrome.IsHitTestVisibleInChrome="True" MouseLeftButtonDown="OnQuickBackground" KeyboardNavigation.TabNavigation="Cycle"
+              Visibility="{Binding IsQuickOpen, Converter={x:Static c:ShowWhen.Instance}}">
+            <c:GlassCard x:Name="QuickCard" Corner="18" Padding="20,18,20,12" Margin="56,44,56,40" MaxWidth="1000" MaxHeight="780" Fill="{DynamicResource PopFill}" Edge="{DynamicResource PopEdge}" t:Enter.IsOn="{Binding IsQuickOpen}">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <v:PreviewSlot x:Name="QuickPreview" />
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,12,0,0">
+                        <Border Style="{StaticResource KeyCap}"><TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource Ink2}" Text="Mellemrum" /></Border>
+                        <TextBlock Style="{StaticResource Caption}" Text="lukker" Margin="7,0,20,0" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource KeyCap}"><TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource Ink2}" Text="↑ ↓" /></Border>
+                        <TextBlock Style="{StaticResource Caption}" Text="skifter fil" Margin="7,0,20,0" VerticalAlignment="Center" />
+                        <Border Style="{StaticResource KeyCap}"><TextBlock Style="{StaticResource Caption}" Foreground="{DynamicResource Ink2}" Text="Enter" /></Border>
+                        <TextBlock Style="{StaticResource Caption}" Text="åbner" Margin="7,0,0,0" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </c:GlassCard>
+        </Grid>
 
         <!-- Messages -->
         <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="230,0,24,34" CornerRadius="12" Background="{DynamicResource PopFill}" BorderBrush="{DynamicResource PopEdge}" BorderThickness="1"

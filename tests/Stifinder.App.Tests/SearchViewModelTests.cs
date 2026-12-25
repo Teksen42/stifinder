@@ -298,26 +298,155 @@ public sealed class SearchViewModelTests
     });
 
     [Fact]
-    public void Without_a_key_the_hint_is_shown_until_it_is_dismissed() => UiThread.Run(async () =>
+    public void When_nothing_fits_it_is_said_and_the_hits_stay() => UiThread.Run(async () =>
     {
-        _assistant.IsReady = false;
+        _search.Local["a"] = [1, 2];
+        _search.Fit = 0.2;
+        var search = Create();
+
+        search.Question = "a";
+        await search.Idle;
+
+        Assert.True(search.IsUnsure);
+        Assert.False(search.HasBest);
+        Assert.Equal([1, 2], Ids(search));
+
+        _search.Local["ab"] = [1];
+        _search.Fit = 0.9;
+        search.Question = "ab";
+        await search.Idle;
+        Assert.False(search.IsUnsure);
+    });
+
+    [Fact]
+    public void Nothing_fits_is_not_said_in_the_middle_of_a_word() => UiThread.Run(async () =>
+    {
         _search.Local["a"] = [1];
+        _search.Fit = 0.2;
+        var search = new SearchViewModel(_search, _assistant, _host, debounce: TimeSpan.FromMilliseconds(1), calm: TimeSpan.FromSeconds(30));
+
+        search.Question = "a";
+        while (search.Hits.Count == 0)
+        {
+            await Task.Delay(1, TestContext.Current.CancellationToken);
+        }
+
+        Assert.False(search.IsUnsure);
+        Assert.False(search.Idle.IsCompleted);
+    });
+
+    [Fact]
+    public void Nothing_fits_is_not_said_while_claude_looks_nor_when_he_has_picked_a_file() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2];
+        _search.Fit = 0.2;
         var answer = _search.Expect("a");
         var search = Create();
         search.Question = "a";
         await search.Idle;
+        Assert.True(search.IsUnsure);
 
         var enter = search.EnterAsync();
-        Assert.False(search.IsThinking);
-        answer.SetResult(new SmartAnswer(Make.Result("a", 1), false, null, null, null));
+        Assert.False(search.IsUnsure);
+        answer.SetResult(new(Make.Result("a", 2, 1).WithFit(0.2), true, "Det er den.", 2, null));
         await enter;
+
+        Assert.False(search.IsUnsure);
+        Assert.Equal(2, search.Best!.Id);
+    });
+
+    [Fact]
+    public void When_claude_picks_nothing_his_reason_is_shown() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1, 2];
+        _search.Fit = 0.2;
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        var enter = search.EnterAsync();
+        answer.SetResult(new(Make.Result("a", 1, 2).WithFit(0.2), true, "Ingen af filerne er en vielsesattest.", null, null));
+        await enter;
+
+        Assert.True(search.IsUnsure);
+        Assert.False(search.HasBest);
+        Assert.Equal("Ingen af filerne er en vielsesattest.", search.LooseExplanation);
+        Assert.False(search.CanAskClaude); // he has just answered
+        Assert.False(search.ShowAiHint);
+    });
+
+    [Fact]
+    public void Nothing_fits_is_said_when_claude_fails() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [1];
+        _search.Fit = 0.2;
+        var answer = _search.Expect("a");
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+        var enter = search.EnterAsync();
+        answer.SetException(new InvalidOperationException("boom"));
+        await enter;
+
+        Assert.True(search.IsUnsure);
+    });
+
+    [Fact]
+    public void Without_hits_the_empty_page_says_it_alone() => UiThread.Run(async () =>
+    {
+        _search.Local["a"] = [];
+        var search = Create();
+        search.Question = "a";
+        await search.Idle;
+
+        Assert.True(search.IsEmptyHanded);
+        Assert.False(search.IsUnsure);
+    });
+
+    [Fact]
+    public void Without_a_key_the_hint_about_claude_comes_once_and_only_when_nothing_fits() => UiThread.Run(async () =>
+    {
+        _assistant.IsReady = false;
+        _search.Local["a"] = [1];
+
+        var search = await AskWithoutClaudeAsync(fit: 0.9);
+        Assert.False(search.ShowAiHint);
+        Assert.False(_host.AiHintDismissed);
+
+        search = await AskWithoutClaudeAsync(fit: 0.2);
         Assert.True(search.ShowAiHint);
+        Assert.True(_host.AiHintDismissed);
+
+        search.Question = "ab";
+        await search.Idle;
+        Assert.False(search.ShowAiHint);
+
+        search = await AskWithoutClaudeAsync(fit: 0.2);
+        Assert.False(search.ShowAiHint);
+    });
+
+    [Fact]
+    public void The_hint_about_claude_can_be_closed() => UiThread.Run(async () =>
+    {
+        _assistant.IsReady = false;
+        _search.Local["a"] = [1];
+        var search = await AskWithoutClaudeAsync(fit: 0.2);
 
         search.DismissAiHintCommand.Execute(null);
+
         Assert.False(search.ShowAiHint);
-        Assert.True(_host.AiHintDismissed);
-        Assert.False(Create().ShowAiHint);
     });
+
+    private async Task<SearchViewModel> AskWithoutClaudeAsync(double fit)
+    {
+        _search.Fit = fit;
+        _search.Expect("a").SetResult(new SmartAnswer(Make.Result("a", 1).WithFit(fit), false, null, null, null));
+        var search = Create();
+        search.Question = "a";
+        await search.EnterAsync();
+        Assert.False(search.IsThinking);
+        return search;
+    }
 
     [Fact]
     public void Coming_back_to_a_search_finds_claudes_answer_again() => UiThread.Run(async () =>
@@ -340,4 +469,82 @@ public sealed class SearchViewModelTests
         Assert.Equal(2, search.Best!.Id);
         Assert.Single(_search.LocalCalls);
     });
+
+    [Fact]
+    public void Yesterday_is_one_day_in_what_was_understood() => UiThread.Run(async () =>
+    {
+        var today = DateTime.Today;
+        _search.Query = SearchQuery.Empty with { FromUtc = today.AddDays(-1).ToUniversalTime(), ToUtc = today.ToUniversalTime() };
+        var search = Create();
+
+        search.Question = "filer fra i går";
+        await search.Idle;
+
+        Assert.Equal("i går", search.Understood);
+    });
+
+    [Fact]
+    public void Size_and_the_smallest_first_are_part_of_what_was_understood() => UiThread.Run(async () =>
+    {
+        const long mb = 1024 * 1024;
+        _search.Query = SearchQuery.Empty with { Kinds = new HashSet<FileKind> { FileKind.Pdf }, MinSize = 5 * mb, MaxSize = 1024 * mb, Sort = SortOrder.Smallest };
+        var search = Create();
+
+        search.Question = "de mindste pdf'er mellem 5 MB og 1 GB";
+        await search.Idle;
+
+        Assert.Equal($"{FileKinds.DanishName(FileKind.Pdf)}  ·  mellem 5 MB og 1 GB  ·  mindste først", search.Understood);
+    });
+
+    [Theory]
+    [InlineData("Kontrakt.pdf.exe", "Kontrakt.pdf.exe")]
+    [InlineData("Kontrakt.pdf                              .exe", "Kontrakt.pdf .exe")]
+    [InlineData("Kontrakt\u202Efdp.exe", "Kontraktfdp.exe")]
+    public void A_program_dressed_up_as_a_document_is_shown_as_what_it_is(string name, string shown)
+    {
+        var hit = new SearchHitViewModel(Hit(name), "Overførsler");
+
+        Assert.True(hit.IsDisguised);
+        Assert.Equal(shown, hit.ShownName);
+        Assert.Equal(name == shown, hit.NameHighlights.Count > 0); // the places belong to the name as it is on the disk
+        Assert.StartsWith(shown + ", er et program og ikke et dokument, i Overførsler", hit.SpokenName, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Kontrakt.pdf", false)]
+    [InlineData("installer.exe", false)]
+    [InlineData("Kontrakt.pdf.exe", true)] // a folder is not run
+    public void Everything_else_has_no_mark(string name, bool isFolder)
+    {
+        var hit = new SearchHitViewModel(Hit(name, isFolder), "Overførsler");
+
+        Assert.False(hit.IsDisguised);
+        Assert.Equal(name, hit.ShownName);
+        Assert.Single(hit.NameHighlights);
+        Assert.DoesNotContain("program og ikke", hit.SpokenName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_mark_follows_the_name_when_the_file_is_renamed()
+    {
+        var hit = new SearchHitViewModel(Hit("Kontrakt.pdf"), "Overførsler");
+        var told = new List<string?>();
+        hit.PropertyChanged += (_, e) => told.Add(e.PropertyName);
+
+        hit.Update(Hit("Kontrakt.pdf.exe"));
+
+        Assert.True(hit.IsDisguised);
+        Assert.Equal("Kontrakt.pdf.exe", hit.ShownName);
+        Assert.Contains(nameof(hit.IsDisguised), told);
+        Assert.Contains(nameof(hit.ShownName), told);
+    }
+
+    private static SearchHit Hit(string name, bool isFolder = false) =>
+        new(
+            new FileEntry(1, @"C:\Overførsler\" + name, name, @"C:\Overførsler", isFolder ? "" : Path.GetExtension(name), isFolder ? FileKind.Folder : FileKind.Other, 1, DateTime.UtcNow, DateTime.UtcNow, default),
+            1,
+            [new TextSpan(0, 8)],
+            null,
+            [],
+            "Navnet passer");
 }

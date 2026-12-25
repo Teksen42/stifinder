@@ -15,10 +15,17 @@ internal static class Log
 
     public static void Use(string file) => _file = file;
 
-    internal static string Line(DateTime now, string where, Exception exception) =>
-        string.Create(CultureInfo.InvariantCulture, $"{now:yyyy-MM-dd HH:mm:ss} {where}: {CprMasker.Mask(exception.ToString())}\n");
+    public static void Error(string where, Exception exception) => Write(Line(DateTime.Now, where, exception));
 
-    public static void Error(string where, Exception exception)
+    /// <summary>For where an error could repeat something secret: only what kind of error it was is written.</summary>
+    public static void ErrorKind(string where, Exception exception) => Write(Line(DateTime.Now, where, exception.GetType().Name));
+
+    internal static string Line(DateTime now, string where, Exception exception) => Line(now, where, exception.ToString());
+
+    private static string Line(DateTime now, string where, string what) =>
+        string.Create(CultureInfo.InvariantCulture, $"{now:yyyy-MM-dd HH:mm:ss} {where}: {CprMasker.Mask(what)}\n");
+
+    private static void Write(string line)
     {
         if (_file is null)
         {
@@ -34,7 +41,7 @@ internal static class Log
                     File.Move(_file, _file + ".gammel", overwrite: true);
                 }
 
-                File.AppendAllText(_file, Line(DateTime.Now, where, exception));
+                File.AppendAllText(_file, line);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

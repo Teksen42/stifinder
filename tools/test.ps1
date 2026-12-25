@@ -12,7 +12,7 @@ param([string] $Konfiguration = 'Release')
 
 # Gulvet for linjer i procent. Det skal kun op: når dækningen er steget, så sæt tallet lige under den nye måling.
 # Vinduet (projektet Stifinder) vises uden gulv. XAML afprøves ved at bruge programmet, og et krav dér giver kun test, der måler sig selv.
-$Gulve = @{ 'Stifinder.Core' = 40 }
+$Gulve = @{ 'Stifinder.Core' = 90; 'Stifinder.Preview' = 85 }
 
 function Format-Procent([double] $Andel) { return ('{0:0.0} %' -f ($Andel * 100)) }
 

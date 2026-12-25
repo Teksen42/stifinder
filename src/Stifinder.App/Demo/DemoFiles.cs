@@ -7,6 +7,62 @@ internal static class DemoFiles
 {
     private static readonly DateTime Now = DateTime.UtcNow;
 
+    // A few files have more than one line, so there is something to read in the preview.
+    private static readonly Dictionary<string, string> More = new()
+    {
+        ["Aftale_underskrevet_v2 (1).pdf"] = Contract,
+        ["Aftale_underskrevet_v2.pdf"] = Contract,
+        ["Holder øje med nye boliger og skriver, når der er en, der passer."] = """
+
+
+            Sådan virker det
+            Programmet henter nye annoncer hvert kvarter og sammenligner dem med dine ønsker: område, størrelse og husleje. Når en bolig passer, får du en besked med et link.
+
+            Kom i gang
+            dotnet run --project src/Boligradar
+
+            Ønskerne står i ønsker.json. Der er et eksempel i docs.
+
+            Mangler endnu
+            - Et kort over de boliger, der er fundet
+            - Besked på telefonen
+            - Færre dubletter, når den samme bolig er på to sider
+            """,
+        ["Noter databaser.md"] = """
+
+
+            Indeks
+            Et B-træ holder rækkerne sorteret, så databasen kan springe direkte til den rigtige side. Hver ny række skal også skrives i indekset.
+
+            Normalformer
+            1NF: én værdi i hvert felt.
+            2NF: alt afhænger af hele nøglen.
+            3NF: intet afhænger af andet end nøglen.
+
+            Husk til eksamen
+            Læs opgaven to gange, og tegn afhængighederne, før tabellen deles op.
+            """,
+    };
+
+    private const string Contract = """
+
+
+        1. Stilling
+        Medarbejderen ansættes som studentermedhjælper på lageret.
+
+        2. Arbejdstid
+        Arbejdstiden er 10 timer om ugen og aftales for en måned ad gangen. I eksamensperioder kan den sættes ned.
+
+        3. Løn
+        Lønnen udbetales bagud den sidste bankdag i måneden. Der optjenes feriepenge efter ferieloven.
+
+        4. Opsigelse
+        I prøvetiden er varslet 14 dage. Derefter er det en måned til udgangen af en måned.
+
+        5. Tavshedspligt
+        Medarbejderen har tavshedspligt om kunder og priser, også efter ansættelsen.
+        """;
+
     public static void Fill(DemoWorld world)
     {
         // navn | alder i dage | størrelse i KB | tekst
@@ -19,8 +75,8 @@ internal static class DemoFiles
             Præsentation projekteksamen.pptx|3.2|5230|Problemformulering, metode, krav, arkitektur, demo, konklusion
             """);
         Put(world, @"Downloads", """
-            Aftale_underskrevet_v2 (1).pdf|21|842|Ansættelseskontrakt mellem Novafikt A/S og medarbejderen. Tiltrædelse 1. februar 2027. Prøvetiden er tre måneder.
-            Aftale_underskrevet_v2.pdf|21.1|842|Ansættelseskontrakt mellem Novafikt A/S og medarbejderen. Tiltrædelse 1. februar 2027. Prøvetiden er tre måneder.
+            Aftale_underskrevet_v2 (1).pdf|21|842|Ansættelseskontrakt mellem Novafikt A/S og medarbejderen. Tiltrædelse 1. marts 2027. Prøvetiden er tre måneder.
+            Aftale_underskrevet_v2.pdf|21.1|842|Ansættelseskontrakt mellem Novafikt A/S og medarbejderen. Tiltrædelse 1. marts 2027. Prøvetiden er tre måneder.
             faktura_81723.pdf|2.4|96|Faktura for skærmarm og HDMI-kabel. I alt 548,00 kr. Betalt med kort.
             Kvittering kaffemaskine.pdf|34|120|Kvittering. To års reklamationsret. Gem kvitteringen.
             lønseddel november 2026.pdf|24|88|Lønseddel for november 2026. Timeløn, feriepenge og ATP. Udbetalt den 30. november.
@@ -120,7 +176,7 @@ internal static class DemoFiles
                 false,
                 (kilobytes * 1024) - (parts[0].Length * 7),
                 Ago(double.Parse(parts[1], CultureInfo.InvariantCulture), parts[0]),
-                parts[3].Length > 0 ? parts[3] : null));
+                parts[3].Length > 0 ? parts[3] + More.GetValueOrDefault(parts[0]) : null));
         }
     }
 
@@ -138,7 +194,7 @@ internal static class DemoFiles
         }
 
         var parts = readme.Split('|');
-        world.Add(new DemoNode(Path.Combine(root, parts[0]), false, 2048, Ago(days + 1, parts[2]), parts[2]));
+        world.Add(new DemoNode(Path.Combine(root, parts[0]), false, 2048, Ago(days + 1, parts[2]), parts[2] + More.GetValueOrDefault(parts[2])));
         world.Add(new DemoNode(Path.Combine(root, projectFile), false, 1400, Ago(days, name)));
         world.Add(new DemoNode(Path.Combine(root, ".gitignore"), false, 310, Ago(days + 20, name)));
     }

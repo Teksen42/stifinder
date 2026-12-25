@@ -19,10 +19,10 @@ public class SearchQualityTests
     public void The_questions_are_sound()
     {
         Assert.InRange(Set.Files.Count, 400, 600);
-        Assert.Equal(120, Set.Questions.Count);
+        Assert.Equal(180, Set.Questions.Count);
         Assert.Equal(40, Set.Part(EvalSet.Test).Count);
-        Assert.Equal(80, Set.Part(EvalSet.Development).Count);
-        Assert.Equal(120, Set.Questions.Select(question => question.Question).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(140, Set.Part(EvalSet.Development).Count);
+        Assert.Equal(180, Set.Questions.Select(question => question.Question).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         var paths = Set.Files.Select(file => file.Path).ToHashSet();
         Assert.All(Set.Questions, question => Assert.NotEmpty(question.Answers));
         Assert.All(Set.Questions.SelectMany(question => question.Answers), answer => Assert.Contains(answer, paths));
@@ -125,6 +125,7 @@ public class SearchQualityTests
         return $"""
         **Begge dele, "udvikling" og "test", er nu brugt til at rette søgningen til efter.** Tallene siger derfor kun, om en ændring gør søgningen dårligere, og ikke hvor god den er. Det ærlige tal kommer fra evals/blind, som den, der retter søgningen, ikke har set.
         Målt uden Claude på 500 opdigtede filer og mapper. De 40 spørgsmål i "test" var holdt for sig selv, indtil den første søgning var færdig. Dengang var den rigtige fil nummer 1 i 85 % af dem. Det er det sidste ærlige tal herfra. Siden er hverdagsord som "strøm" om en elregning kommet med i ordlisten, og det er en stor del af fremgangen.
+        60 af spørgsmålene i "udvikling" kom til senere. De handler om størrelse, mapper, steder, tid og andre ord, for dem klarede søgningen dårligst. De er taget med faste spring fra en bunke på 262, som søgningen er rettet til efter, så også dem, den ikke kan, er med.
         Søgningen siger også, når intet passer godt. Det siger den ved {unanswerable} af {Set.Unanswerable.Count} spørgsmål, som ingen af filerne svarer på, og fejlagtigt ved {answerable} af de {Set.Questions.Count}, der har et svar. Grænsen er sat efter de samme spørgsmål, og på en rigtig computer med mange flere filer er der flere tilfældige træf, så dér vil den oftere tage fejl.
         "Kun filnavne" kræver, at alle ord i spørgsmålet står i filnavnet, og viser den nyeste først. "Uden fyldord" hjælper den ved at fjerne ord som "find" og "min". Søgefeltet i Windows kan også finde tekst i filer, så det er ikke en måling af Windows.
         Filer, spørgsmål, ordliste og søgning er lavet af den samme (en AI), og tallene er sikkert højere, end de vil være på en rigtig computer.

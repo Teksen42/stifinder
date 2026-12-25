@@ -11,7 +11,9 @@ The user is Danish, so everything on screen is Danish. Code, comments and this d
 1. **Nothing is deleted permanently.** Only the Recycle Bin, and never when Windows would have deleted instead.
 2. **Nothing is moved without the user's yes.** Every tidy-up is a plan first, and it can be undone.
 3. **Nothing is overwritten.** A taken name becomes "navn (2).pdf".
-4. **CPR numbers never reach the index.** Text is masked before it is stored, shown or sent.
+4. **CPR numbers never reach the index.** Text is masked before it is stored, shown or sent. A file's name is kept as it
+   is, or the file could not be found and opened, so a number in a name is in the index. It is masked before it leaves
+   the computer.
 5. **File contents stay on the computer.** Claude gets the question and file names. Excerpts are sent only when the
    user has switched it on, and are masked.
 6. **OneDrive files that are only in the cloud are not downloaded.** Their name is searchable, their text is not.

@@ -1,0 +1,19 @@
+<UserControl x:Class="Stifinder.App.Views.PreviewSlot" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Stifinder.App.Controls"
+             xmlns:d="clr-namespace:Stifinder.App.Demo"
+             xmlns:preview="clr-namespace:Stifinder.Preview;assembly=Stifinder.Preview"
+             Focusable="False">
+    <UserControl.Resources>
+        <ResourceDictionary Source="/Theme/PreviewControls.xaml" />
+    </UserControl.Resources>
+    <Grid>
+        <Grid x:Name="Place" Visibility="{Binding Subject, Converter={x:Static c:ShowWhen.Instance}}">
+            <preview:PreviewPane x:Name="Pane" Path="{Binding Subject.Path}" OpenCommand="{Binding OpenCommand}" LinkRequested="OnLink" />
+            <d:DemoPreview x:Name="DemoPane" Path="{Binding Subject.Path}" OpenCommand="{Binding OpenCommand}" />
+        </Grid>
+        <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Ink3}" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" Text="{Binding Message}"
+                   Visibility="{Binding Subject, Converter={x:Static c:ShowWhen.Instance}, ConverterParameter=ikke}" />
+    </Grid>
+</UserControl>

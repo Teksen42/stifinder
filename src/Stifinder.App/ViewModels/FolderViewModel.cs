@@ -32,6 +32,9 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
     /// <summary>Raised when the view should mark an item and scroll to it.</summary>
     public event EventHandler<SelectionRequest>? SelectionRequested;
 
+    /// <summary>Raised when other rows are chosen, and when the chosen ones may have changed.</summary>
+    public event EventHandler? SelectionChanged;
+
     [ObservableProperty]
     public partial string? Folder { get; private set; }
 
@@ -68,6 +71,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
         StopWatching();
         Folder = folder;
         Error = null;
+        Selection = []; // the rows are from the folder before
         return Idle = LoadAsync(folder, select);
     }
 
@@ -87,6 +91,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
         RecycleCommand.NotifyCanExecuteChanged();
         CopyCommand.NotifyCanExecuteChanged();
         CutCommand.NotifyCanExecuteChanged();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Reads the folder again and changes only the rows that differ.</summary>
@@ -235,6 +240,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
             StatusText = "";
             IsEmpty = false;
             IsLoading = true;
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
 
         try
@@ -337,6 +343,7 @@ internal sealed partial class FolderViewModel : ObservableObject, IDisposable
             Items, shown, row => row.Path, item => item.Path, Create, (row, item) => row.Update(item), StringComparer.Ordinal);
         IsEmpty = Items.Count == 0;
         UpdateStatus();
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private FolderItemViewModel Create(FolderItem item) => new(item, _actions.CutPaths.Contains(item.Path));

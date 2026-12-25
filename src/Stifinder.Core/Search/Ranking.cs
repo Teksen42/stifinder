@@ -14,6 +14,9 @@ internal sealed class Ranking : IDisposable
     private const double FolderFade = 0.9; // for each level further up
     private const double InText = 0.48;
     private const double InTextRange = 0.12; // from the worst to the best hit in the text
+    private const double AnyFolder = 0.6; // may be a project, when that is what was asked for
+    private const double InFiles = 0.8; // for a folder where all files fit
+    private const double FewestInFolder = 0.12; // the share of the files that must fit
     private const double DateFits = 0.45; // the file is from the year or month asked for
     private const double NameDateFits = 0.9; // the name says it in numbers
     private const double OtherYear = 0.3; // the right month, but not the one closest to now
@@ -21,6 +24,12 @@ internal sealed class Ranking : IDisposable
     /// <summary>For having both halves of a compound, on top of what each is worth, and the most that can be.</summary>
     private const double BothHalves = 0.1;
     private const double MostForHalves = 0.92;
+
+    /// <summary>
+    /// For a name with every word that was asked for, and less for one with most of them. "Ansøgning til studievejleder" is the application, and not the advert
+    /// that is called studievejleder and tells how to apply, however common the word "ansøgning" is.
+    /// </summary>
+    private const double AllInName = 0.15;
 
     private const double MissingPower = 1.5;
     private const double GoodMatch = 0.75; // of the best score, to be sorted by date among the best
@@ -35,14 +44,17 @@ internal sealed class Ranking : IDisposable
 
     private readonly NameIndex _names;
     private readonly IFileIndex _index;
-    private readonly SearchQuery _query;
     private readonly DateTime _now;
     private readonly CancellationToken _cancellationToken;
     private readonly int _count;
     private readonly List<Evidence> _evidence = [];
+    private SearchQuery _query;
     private bool[]? _allowedFolders;
     private bool _wantsCode;
+    private bool _asksForProject;
+    private bool _asksForOld;
     private Evidence? _key;
+    private long[]? _folderSizes;
 
     public Ranking(NameIndex names, IFileIndex index, SearchQuery query, DateTime now, CancellationToken cancellationToken)
     {
@@ -67,6 +79,9 @@ internal sealed class Ranking : IDisposable
 
         public float[] Folder { get; } = Rent(folders);
 
+        /// <summary>What <see cref="Name"/> was before any other words than the one that was typed. Only kept when files are put in order by date or size.</summary>
+        public float[]? Written { get; private set; }
+
         public double TopWeight { get; } = group.Alternatives.Count == 0 ? 0 : group.Alternatives.Max(term => term.Weight);
 
         public bool IsPhrase { get; } = group.Label.StartsWith('"');
@@ -87,11 +102,17 @@ internal sealed class Ranking : IDisposable
 
         public HashSet<string> Mistakes { get; } = new(StringComparer.Ordinal);
 
+        public void KeepWritten(int entries)
+        {
+            Written = Rent(entries);
+            Name.AsSpan(0, entries).CopyTo(Written);
+        }
+
         public float[] AddBoth() => Both ??= Rent(entries);
 
         public void Return()
         {
-            foreach (var array in (float[]?[])[Name, Text, Folder, Both])
+            foreach (var array in (float[]?[])[Name, Text, Folder, Both, Written])
             {
                 if (array is not null)
                 {
@@ -118,6 +139,9 @@ internal sealed class Ranking : IDisposable
         _evidence.Clear();
     }
 
+    /// <summary>The question as it was answered.</summary>
+    public SearchQuery Query => _query;
+
     /// <returns>The best files in order, at most <paramref name="limit"/>, and how many there were in all.</returns>
     public (List<Ranked> Best, int Total) Run(int limit)
     {
@@ -140,10 +164,22 @@ internal sealed class Ranking : IDisposable
             return RankByFilters(limit);
         }
 
+        _asksForOld = groups.Exists(group => SoftWords.AsksForOld(group.Alternatives.Count > 0 ? group.Alternatives[0].Text : ""));
+        _asksForProject = groups.Exists(group => group.IsProject);
         foreach (var group in groups)
         {
             _cancellationToken.ThrowIfCancellationRequested();
             _evidence.Add(Find(group));
+        }
+
+        // "Filer jeg har ændret i dag" is all of them from today, unless one is called something with "ændret".
+        if ((_query.HasFilters || _query.Sort != SortOrder.Relevance) &&
+            groups.TrueForAll(group => SoftWords.IsAction(group.Alternatives[0].Text)) &&
+            !Enumerable.Range(0, _count).Any(i => _evidence.Exists(evidence => HasWholeWord(evidence, i)) && Fit(i) > 0))
+        {
+            Dispose();
+            _query = _query with { Groups = [] };
+            return RankByFilters(limit);
         }
 
         var ranked = RankByWords(limit, relaxed: false);
@@ -160,13 +196,31 @@ internal sealed class Ranking : IDisposable
         var inHalves = halves is null ? [] : halves.First.Concat(halves.Last).Select(term => term.Text).ToHashSet(StringComparer.Ordinal);
         var whole = halves is null ? group.Alternatives : [.. group.Alternatives.Where(term => term.Text == typed || !inHalves.Contains(term.Text))];
         var bestAsWritten = 0.0;
+        var keepWritten = _query.Sort != SortOrder.Relevance;
         foreach (var term in whole)
         {
+            if (keepWritten && term.Weight < 0.95 * whole[0].Weight)
+            {
+                FindLostLetters(evidence, [.. whole.TakeWhile(other => other != term)]);
+                evidence.KeepWritten(_count);
+                keepWritten = false;
+            }
+
             var best = FindInNames(evidence, term, typed);
             if (term.Weight >= 0.85)
             {
                 bestAsWritten = Math.Max(bestAsWritten, best);
             }
+        }
+
+        if (!evidence.IsPhrase)
+        {
+            FindLostLetters(evidence, whole);
+        }
+
+        if (keepWritten)
+        {
+            evidence.KeepWritten(_count);
         }
 
         var foundInText = FindInText(evidence, whole);
@@ -181,6 +235,16 @@ internal sealed class Ranking : IDisposable
         }
 
         FindPeriod(evidence, typed);
+        if (group.IsProject)
+        {
+            FindProjects(evidence);
+        }
+
+        if (_query.Kinds.Contains(FileKind.Folder))
+        {
+            FindInFolders(evidence);
+        }
+
         SpreadToSubfolders(evidence.Folder);
         evidence.Weight = Rarity(evidence, halves is not null) * evidence.TopWeight;
         return evidence;
@@ -259,15 +323,25 @@ internal sealed class Ranking : IDisposable
 
         // "server" may be cut down to "serv", which must not lead to "service". But "sort" for "sortering" is a word.
         var isShortStem = term.Text.Length < 5 && term.Text.Length < typed.Length && typed.StartsWith(term.Text, StringComparison.Ordinal) && !DanishWords.IsKnown(term.Text);
+        var isShort = term.Text.Length < 5 && !typed.StartsWith(term.Text, StringComparison.Ordinal);
         var best = 0.0;
         foreach (var (word, quality) in FindWords(term.Text, isShortStem))
         {
+            if (isShort && quality < WordMatch.Exact && IsAnotherWord(term.Text, _names.Word(word).ToString()))
+            {
+                continue;
+            }
+
             best = Math.Max(best, quality);
             Mark(evidence, word, quality * term.Weight);
         }
 
         return best;
     }
+
+    /// <summary>"Bill" is also a faktura, but it has nothing to do with "billeder", and "rent" not with "rente". A "skattekort" is about skat.</summary>
+    private static bool IsAnotherWord(string term, string word) =>
+        DanishWords.KnownBase(word) is { } known && known != term && DanishWords.SplitCompound(known) is var parts && parts?.Modifier != term && parts?.Head != term;
 
     private void Mark(Evidence evidence, int word, double value)
     {
@@ -372,6 +446,64 @@ internal sealed class Ranking : IDisposable
             if (_names.Entries[i].Extension == extension)
             {
                 evidence.Name[i] = Math.Max(evidence.Name[i], (float)term.Weight);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A name from a download may be "Medarbejderhndbog". That is the word itself and not a typing mistake, so it is looked
+    /// for even when other files have the word in their text.
+    /// </summary>
+    private void FindLostLetters(Evidence evidence, IReadOnlyList<SearchTerm> alternatives)
+    {
+        var shown = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var term in alternatives)
+        {
+            if (term.Weight < evidence.TopWeight * 0.85 || LostLetters.For(term.Text) is not { } word)
+            {
+                continue;
+            }
+
+            var entries = new HashSet<int>(_names.BrokenNames);
+            var folders = new HashSet<int>(_names.BrokenFolders);
+            word.Find(
+                _names,
+                (id, quality) =>
+                {
+                    Mark(evidence, id, quality * term.Weight);
+                    Show(_names.Word(id).ToString(), term);
+                },
+                id =>
+                {
+                    entries.UnionWith(_names.EntriesWith(id).ToArray());
+                    folders.UnionWith(_names.FoldersWith(id).ToArray());
+                });
+            foreach (var entry in entries)
+            {
+                Raise(evidence.Name, entry, _names.Entries[entry].Name, word, term);
+            }
+
+            foreach (var folder in folders)
+            {
+                Raise(evidence.Folder, folder, _names.Folders[folder].Name, word, term);
+            }
+        }
+
+        void Raise(float[] values, int at, string name, LostLetters word, SearchTerm term)
+        {
+            if (word.In(TextNormalizer.Normalize(name), out var found) * term.Weight is > 0 and var value && value > values[at])
+            {
+                values[at] = (float)value;
+                Show(found, term);
+            }
+        }
+
+        // The letters that are left are marked in the name.
+        void Show(string found, SearchTerm term)
+        {
+            if (shown.Add(found))
+            {
+                evidence.Terms.Add(new SearchTerm(found, term.Weight));
             }
         }
     }
@@ -488,6 +620,53 @@ internal sealed class Ranking : IDisposable
         }
     }
 
+    /// <summary>
+    /// A folder with code in it is what "mit bogklub projekt" is about, and it need not have the word in its name. Any other
+    /// folder may be a project too.
+    /// </summary>
+    private void FindProjects(Evidence evidence)
+    {
+        for (var i = 0; i < _count; i++)
+        {
+            if (_names.Entries[i].IsFolder && _names.FolderAt(_names.Entries[i].Path) is >= 0 and var at)
+            {
+                var value = _names.Folders[at].IsProject ? WordMatch.Inflected : AnyFolder;
+                evidence.Name[i] = Math.Max(evidence.Name[i], (float)(value * evidence.TopWeight));
+            }
+        }
+    }
+
+    /// <summary>
+    /// "Mappen med mine lønsedler" is the folder they lie in, whatever it is called. The more of its files that fit, the
+    /// better. One file in a folder of its own is not much to go by, and a folder with everything has a little of it all.
+    /// </summary>
+    private void FindInFolders(Evidence evidence)
+    {
+        var fits = new double[_names.Folders.Length];
+        for (var i = 0; i < _count; i++)
+        {
+            var match = Math.Max(evidence.Name[i], evidence.Text[i]) / evidence.TopWeight;
+            fits[_names.FolderOf[i]] += !_names.Entries[i].IsFolder && match >= InText ? 1 : 0;
+        }
+
+        for (var i = fits.Length - 1; i > 0; i--)
+        {
+            if (_names.Folders[i].Parent >= 0)
+            {
+                fits[_names.Folders[i].Parent] += fits[i];
+            }
+        }
+
+        for (var i = 0; i < _count; i++)
+        {
+            if (_names.Entries[i].IsFolder && _names.FolderAt(_names.Entries[i].Path) is >= 0 and var at &&
+                fits[at] / (_names.Folders[at].EntryCount + 1) is >= FewestInFolder and var share)
+            {
+                evidence.Text[i] = Math.Max(evidence.Text[i], (float)(InFiles * Math.Sqrt(share) * evidence.TopWeight));
+            }
+        }
+    }
+
     /// <summary>For "2025" and "oktober": files from that time, and names that say it in numbers.</summary>
     private void FindPeriod(Evidence evidence, string typed)
     {
@@ -510,7 +689,8 @@ internal sealed class Ranking : IDisposable
             return;
         }
 
-        // With a year in the question it is clear which one is meant: "eksamen januar 2025".
+        // With a year in the question it is clear which one is meant: "eksamen januar 2025". The newest one from a December
+        // is the last there was, and not the one next month.
         var hasYear = _query.Groups.Any(group => IsYear(group.Alternatives[0].Text));
         for (var i = 0; i < _count; i++)
         {
@@ -519,7 +699,7 @@ internal sealed class Ranking : IDisposable
             var said = evidence.Year > 0 ? date.Year == evidence.Year : date.Month == evidence.Month;
             var other = evidence.Year > 0 ? date.Year > 0 : date.Month > 0;
             var fits = evidence.Year > 0 ? modified.Year == evidence.Year : modified.Month == evidence.Month;
-            if (evidence.Month > 0 && !hasYear && !IsClosest(evidence.Month, said ? date.Year : 0, modified))
+            if (evidence.Month > 0 && !hasYear && _query.Sort == SortOrder.Relevance && !IsClosest(evidence.Month, said ? date.Year : 0, modified))
             {
                 // It is about that month, but another year.
                 evidence.Name[i] = said ? (float)(OtherYear * evidence.TopWeight) : evidence.Name[i];
@@ -684,7 +864,7 @@ internal sealed class Ranking : IDisposable
     private double Fit(int i)
     {
         var entry = _names.Entries[i];
-        if ((_query.Kinds.Count > 0 || _query.Extensions.Count > 0) && !_query.Kinds.Contains(entry.Kind) && !_query.Extensions.Contains(entry.Extension))
+        if ((_query.Kinds.Count > 0 || _query.Extensions.Count > 0) && !IsAskedKind(entry))
         {
             return 0;
         }
@@ -694,7 +874,46 @@ internal sealed class Ranking : IDisposable
             return 0;
         }
 
-        return FitsPeriod(i);
+        return FitsSize(entry) ? FitsPeriod(i) : 0;
+    }
+
+    /// <summary>An .iso is packed like a zip file, but it is a whole disk and nobody calls it one.</summary>
+    private bool IsAskedKind(FileEntry entry) =>
+        _query.Extensions.Contains(entry.Extension) || (_query.Kinds.Contains(entry.Kind) && !(entry.Kind == FileKind.Archive && entry.Extension == "iso"));
+
+    /// <summary>A folder is only an answer to a question about size when folders were asked for.</summary>
+    private bool FitsSize(FileEntry entry)
+    {
+        if (_query.MinSize is null && _query.MaxSize is null)
+        {
+            return true;
+        }
+
+        if (entry.IsFolder && !_query.Kinds.Contains(FileKind.Folder))
+        {
+            return false;
+        }
+
+        if (entry.IsFolder && _query.MaxSize == 0)
+        {
+            return IsEmptyFolder(entry); // and not one with an empty file in it
+        }
+
+        var size = SizeOf(entry);
+        return size >= (_query.MinSize ?? 0) && size <= (_query.MaxSize ?? long.MaxValue);
+    }
+
+    private bool IsEmptyFolder(FileEntry entry) => _names.FolderAt(entry.Path) is var at && (at < 0 || _names.Folders[at].EntryCount == 0);
+
+    private long SizeOf(FileEntry entry)
+    {
+        if (!entry.IsFolder)
+        {
+            return entry.Size;
+        }
+
+        _folderSizes ??= _names.FolderSizes();
+        return _names.FolderAt(entry.Path) is >= 0 and var at ? _folderSizes[at] : 0;
     }
 
     private double FitsPeriod(int i)
@@ -749,7 +968,7 @@ internal sealed class Ranking : IDisposable
     {
         var ranked = new List<Ranked>();
         var filesOnly = !_query.Kinds.Contains(FileKind.Folder) &&
-            (_query.Sort != SortOrder.Relevance || _query.FromUtc is not null || _query.ToUtc is not null);
+            (_query.Sort != SortOrder.Relevance || _query.FromUtc is not null || _query.ToUtc is not null || _query.MinSize is not null || _query.MaxSize is not null);
         for (var i = 0; i < _count; i++)
         {
             Breathe(i);
@@ -789,6 +1008,7 @@ internal sealed class Ranking : IDisposable
         var demands = evidences.Count(evidence => evidence.IsDemand);
         _key = FindKey();
         var scores = new double[_count];
+        var excused = _query.Sort == SortOrder.Relevance ? null : new bool[_count];
         for (var i = 0; i < _count; i++)
         {
             Breathe(i);
@@ -796,12 +1016,18 @@ internal sealed class Ranking : IDisposable
             var missing = 0.0;
             var missed = 0;
             var inName = 0.0;
+            var named = 0;
             foreach (var evidence in evidences)
             {
                 var match = Match(evidence, i);
                 if (match <= 0 && evidence.IsDemand && IsExcused(evidence, i))
                 {
                     sum += Excused * evidence.Weight;
+                    if (excused is not null)
+                    {
+                        excused[i] = true; // "min første lønseddel fra novafikt" is not an older one from somewhere else
+                    }
+
                     continue;
                 }
 
@@ -813,7 +1039,12 @@ internal sealed class Ranking : IDisposable
                 }
 
                 sum += match * evidence.Weight;
-                inName += Math.Min(1, evidence.Name[i] / evidence.TopWeight);
+                var nameHas = Math.Min(1, evidence.Name[i] / evidence.TopWeight);
+                if (nameHas > Synonyms.Related)
+                {
+                    inName += nameHas;
+                    named += evidence.IsDemand ? 1 : 0;
+                }
             }
 
             if (sum <= 0 || (demands > 0 && missed == demands))
@@ -827,7 +1058,8 @@ internal sealed class Ranking : IDisposable
                 continue;
             }
 
-            var score = sum / total * (missed == 0 ? 1 : Math.Pow(1 - (missing / total), MissingPower)) * fit * Prior(i, inName);
+            var score = sum / total * (missed == 0 ? 1 : Math.Pow(1 - (missing / total), MissingPower)) * fit * Prior(i, inName) *
+                (demands > 1 ? 1 + (AllInName * named * named / (demands * demands)) : 1);
 
             // Files with everything first: their half of the scale is above the others'.
             scores[i] = Math.Clamp((score / 2.5) + (missed == 0 ? 0.5 : 0), NoMatch, 1);
@@ -838,11 +1070,13 @@ internal sealed class Ranking : IDisposable
         var best = scores.Length == 0 ? 0 : scores.Max();
         var good = best > 0.5 ? 0.5 + ((best - 0.5) * GoodMatch) : best * GoodMatch;
         var rest = new List<Ranked>();
+        bool IsGood(int i) => scores[i] >= good && !excused![i];
+        var needsWritten = excused is not null && Enumerable.Range(0, _count).Any(i => IsGood(i) && IsAsWritten(evidences, i));
         for (var i = 0; i < _count; i++)
         {
             if (scores[i] > 0)
             {
-                (_query.Sort == SortOrder.Relevance || scores[i] >= good ? ranked : rest).Add(new Ranked(i, scores[i], SortKey(_names.Entries[i]), relaxed));
+                (excused is null || (IsGood(i) && (!needsWritten || IsAsWritten(evidences, i))) ? ranked : rest).Add(new Ranked(i, scores[i], SortKey(_names.Entries[i]), relaxed));
             }
         }
 
@@ -851,6 +1085,16 @@ internal sealed class Ranking : IDisposable
         top.AddRange(Top(rest, limit - top.Count, Compare));
         return (top, ranked.Count + rest.Count);
     }
+
+    /// <summary>
+    /// "Nyeste formelsamling" is the newest that is called so, and not a newer "cheat sheet", and "nyeste lønseddel december"
+    /// is from a December. A folder is new whenever anything in it is.
+    /// </summary>
+    private bool IsAsWritten(Evidence[] evidences, int entry) =>
+        (!_names.Entries[entry].IsFolder || _query.Kinds.Contains(FileKind.Folder)) &&
+        Array.TrueForAll(evidences, evidence =>
+            evidence.IsDemand ? evidence.Written![entry] >= (float)(WordMatch.Inside * evidence.TopWeight)
+            : (evidence.Year == 0 && evidence.Month == 0) || evidence.Name[entry] >= (float)(NameDateFits * evidence.TopWeight));
 
     /// <summary>
     /// The longest word asked for, when a few names have all of it: "samarbejdskontrakt" is as good as the name of the
@@ -918,12 +1162,12 @@ internal sealed class Ranking : IDisposable
     {
         var entry = _names.Entries[i];
         var traits = _names.Folders[_names.FolderOf[i]].Traits;
-        var asked = _query.Kinds.Contains(entry.Kind) || _query.Extensions.Contains(entry.Extension);
+        var asked = IsAskedKind(entry);
         var value = asked ? 1 : entry.Kind switch
         {
             FileKind.Pdf or FileKind.Document => 1,
             FileKind.Spreadsheet or FileKind.Presentation => 0.98,
-            FileKind.Folder => 0.95,
+            FileKind.Folder => _query.AsksWhereAll ? 1.12 : _asksForProject ? 1.03 : 0.95,
             FileKind.Text or FileKind.Image => 0.93,
             FileKind.Video or FileKind.Audio => 0.9,
             FileKind.Archive => 0.85,
@@ -942,8 +1186,9 @@ internal sealed class Ranking : IDisposable
         }
 
         var age = Math.Max(0, (_now - entry.ModifiedUtc).TotalDays);
+        var fresh = Math.Exp(-age / 365);
         var covered = Math.Min(1, inName / _names.Documents[i].PartCount);
-        return value * (1 + (0.06 * Math.Exp(-age / 365))) * (1 + (0.12 * covered));
+        return value * (1 + (0.06 * (_asksForOld ? 1 - fresh : fresh))) * (1 + (0.12 * covered));
     }
 
     /// <summary>"x (1).pdf" goes right after "x.pdf" when both fit the question about equally well.</summary>
@@ -966,7 +1211,8 @@ internal sealed class Ranking : IDisposable
         return _query.Sort switch
         {
             SortOrder.Oldest => -date.Ticks,
-            SortOrder.Largest => entry.Size,
+            SortOrder.Largest => SizeOf(entry),
+            SortOrder.Smallest => -SizeOf(entry),
             _ => date.Ticks,
         };
     }
@@ -1127,7 +1373,8 @@ internal sealed class Ranking : IDisposable
 
         if (text)
         {
-            parts.Add(parts.Count == 0 ? "Står inde i filen" : "resten står inde i filen");
+            parts.Add(_names.Entries[hit.Entry].IsFolder ? (parts.Count == 0 ? "Filerne i mappen passer" : "filerne i mappen passer")
+                : parts.Count == 0 ? "Står inde i filen" : "resten står inde i filen");
         }
 
         if (folder is not null && parts.Count < 2)
@@ -1155,9 +1402,9 @@ internal sealed class Ranking : IDisposable
     private string FilterReason(int i)
     {
         var entry = _names.Entries[i];
-        if (_query.Sort == SortOrder.Largest)
+        if (_query.Sort is SortOrder.Largest or SortOrder.Smallest || _query.MinSize is not null || _query.MaxSize is not null)
         {
-            return "Fylder " + Size(entry.Size);
+            return entry.IsFolder && IsEmptyFolder(entry) ? "Mappen er tom" : "Fylder " + Size(SizeOf(entry));
         }
 
         if (_query.FromUtc is not null || _query.ToUtc is not null || _query.Sort != SortOrder.Relevance)

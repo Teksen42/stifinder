@@ -53,14 +53,19 @@ internal static class KindWords
         ["latex"] = ["tex"],
     };
 
+    private static readonly HashSet<string> Projects = Set("projekt projektet project projects repo repoet repository app appen applikation applikationen application kodebase codebase");
+
+    /// <summary>True for a word that says that something is a project, when its name is next to it.</summary>
+    public static bool IsProjectWord(string word) => Projects.Contains(word);
+
     public static bool IsFileWord(string word) => FileWords.Contains(word);
 
     public static bool IsCodeWord(string word) => FileWords.Contains(word) || CodeWords.Contains(word);
 
     public static bool IsDocumentWord(string word) => Documents.Contains(word);
 
-    /// <summary>The last half of a compound that says nothing: "skattepapirer" are papers on tax.</summary>
-    public static bool IsPaperWord(string word) => word is "papir" or "dokument" or "fil" or "filer";
+    /// <summary>The last half of a compound that says nothing: "skattepapirer" are papers on tax, and "spejderting" is anything on scouting.</summary>
+    public static bool IsPaperWord(string word) => word is "papir" or "dokument" or "fil" or "filer" or "ting" or "sag" or "sager";
 
     public static string[]? Language(string word) => Languages.GetValueOrDefault(word);
 

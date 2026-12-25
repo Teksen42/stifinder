@@ -1,13 +1,14 @@
 using System.Windows;
 using System.Windows.Threading;
 using Stifinder.App.Controls;
+using Stifinder.App.Demo;
 using Stifinder.App.Shell;
 using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
 using Stifinder.App.Views;
 using Stifinder.Core.Model;
-using Stifinder.Core.Windows;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.App;
 
@@ -81,8 +82,9 @@ internal sealed partial class App : Application, IAppShell, IDisposable
     {
         base.OnStartup(e);
         ThemeManager.Start();
-        _parts = _arguments.Demo ? Composition.CreateDemo(message => _main?.Tell(message)) : Composition.CreateReal();
+        _parts = CreateParts();
         FileIcon.Icons = _parts.Icons;
+        DemoPreview.Index = _arguments.Demo ? _parts.Services.Index : null;
         _messages = new MessageWindow();
         _hotkey = new GlobalHotkey(_messages);
         _hotkey.Pressed += (_, _) => _window?.BringToFront(focusSearch: true);
@@ -123,6 +125,17 @@ internal sealed partial class App : Application, IAppShell, IDisposable
 #endif
         await StartIndexAsync(_parts.Services.Index);
         await RefreshMenuAsync(_parts.Services.ShellMenu);
+    }
+
+    private AppParts CreateParts()
+    {
+#if DEBUG
+        if (Debugging.Outside.Requested?.MakeParts(message => _main?.Tell(message)) is { } parts)
+        {
+            return parts;
+        }
+#endif
+        return _arguments.Demo ? Composition.CreateDemo(message => _main?.Tell(message)) : Composition.CreateReal();
     }
 
     private static async Task StartIndexAsync(IIndexControl index)

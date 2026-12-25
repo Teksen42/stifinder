@@ -13,4 +13,5 @@ internal sealed record AppParts(
     IFileClipboard Clipboard,
     IFileIcons Icons,
     IReadOnlyList<KnownFolder> KnownFolders,
-    UiStateStore State);
+    UiStateStore State,
+    Action<Uri> Browse);

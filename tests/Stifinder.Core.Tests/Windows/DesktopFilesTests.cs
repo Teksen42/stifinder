@@ -460,6 +460,61 @@ public sealed class DesktopFilesTests : IDisposable
         Assert.Empty(_engine.Requests);
     }
 
+    /// <summary>
+    /// Windows drops a dot or a space at the end of a name without a word, so "brev.pdf." is read as "brev.pdf". Such a
+    /// file can come from a zip file, a Mac or Linux. What the user chose must never turn into the file beside it.
+    /// </summary>
+    [Theory]
+    [InlineData("brev.pdf.")]
+    [InlineData("brev.pdf ")]
+    [InlineData("brev.pdf. .")]
+    public void A_name_windows_reads_as_the_file_beside_it_is_never_touched(string odd)
+    {
+        var real = _temp.Write("brev.pdf", "det rigtige");
+        var chosen = _temp.Combine(odd);
+        File.WriteAllText(@"\\?\" + chosen, "det med det sære navn");
+        Directory.CreateDirectory(_temp.Combine("mål"));
+
+        Assert.Contains("punktum eller et mellemrum", Message(() => _files.Recycle(chosen)), StringComparison.Ordinal);
+        Assert.ThrowsAny<IOException>(() => _files.RecycleAll([_temp.Write("andet.txt"), chosen], 0));
+        Assert.ThrowsAny<IOException>(() => _files.Rename(chosen, "nyt navn.pdf"));
+        Assert.ThrowsAny<IOException>(() => _files.Move(chosen, _temp.Combine(@"mål\brev.pdf")));
+        Assert.ThrowsAny<IOException>(() => _files.MoveInto([chosen], _temp.Combine("mål"), 0));
+        Assert.ThrowsAny<IOException>(() => _files.CopyInto([chosen], _temp.Combine("mål"), 0));
+
+        Assert.Empty(_engine.Requests);
+        Assert.Equal("det rigtige", File.ReadAllText(real));
+        Assert.Equal("det med det sære navn", File.ReadAllText(@"\\?\" + chosen));
+        Assert.Empty(Directory.GetFileSystemEntries(_temp.Combine("mål")));
+        File.Delete(@"\\?\" + chosen);
+    }
+
+    [Fact]
+    public void A_folder_on_the_way_with_such_a_name_is_not_followed_either()
+    {
+        var real = _temp.Write(@"mappe\a.txt", "den rigtige");
+        Directory.CreateDirectory(@"\\?\" + _temp.Combine("mappe."));
+        File.WriteAllText(@"\\?\" + _temp.Combine(@"mappe.\a.txt"), "den anden");
+
+        Assert.ThrowsAny<IOException>(() => _files.Recycle(_temp.Combine(@"mappe.\a.txt")));
+        Assert.ThrowsAny<IOException>(() => _files.Rename(_temp.Combine(@"mappe.\a.txt"), "b.txt"));
+
+        Assert.Empty(_engine.Requests);
+        Assert.Equal("den rigtige", File.ReadAllText(real));
+        Directory.Delete(@"\\?\" + _temp.Combine("mappe."), recursive: true);
+    }
+
+    [Fact]
+    public void Dots_that_only_say_where_to_go_are_still_fine()
+    {
+        var file = _temp.Write(@"mappe\a.txt", "a");
+
+        var renamed = _files.Rename(_temp.Combine(@"mappe\.\..\mappe\a.txt"), "b.txt");
+
+        Assert.Equal(_temp.Combine(@"mappe\b.txt"), renamed);
+        Assert.False(File.Exists(file));
+    }
+
     private static string Message(Action action) => Assert.ThrowsAny<IOException>(action).Message;
 
     private static string[] Names(string folder) =>

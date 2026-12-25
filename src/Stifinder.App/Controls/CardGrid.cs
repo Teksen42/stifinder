@@ -8,6 +8,8 @@ internal sealed class CardGrid : Panel
 {
     public double MinCardWidth { get; set; } = 240;
 
+    public double MaxCardWidth { get; set; } = double.PositiveInfinity;
+
     public double Gap { get; set; } = 12;
 
     public int MaxColumns { get; set; } = 4;
@@ -59,7 +61,7 @@ internal sealed class CardGrid : Panel
         return Math.Clamp(room, 1, Math.Max(1, Math.Min(MaxColumns, count)));
     }
 
-    private double CardWidth(double width, int columns) => Math.Max(0, (width - (Gap * (columns - 1))) / columns);
+    private double CardWidth(double width, int columns) => Math.Clamp((width - (Gap * (columns - 1))) / columns, 0, MaxCardWidth);
 
     private static List<double> Rows(List<UIElement> shown, int columns) =>
         [.. shown.Chunk(columns).Select(row => row.Max(child => child.DesiredSize.Height))];

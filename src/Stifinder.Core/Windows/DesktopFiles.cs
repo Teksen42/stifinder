@@ -219,6 +219,17 @@ public sealed class DesktopFiles : IDesktopFiles
     private static string Clean(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        // Windows drops a dot or a space at the end of a name without a word, so "brev.pdf." would become the file
+        // "brev.pdf" beside it, and that one would be moved or recycled instead of the one the user chose.
+        foreach (var name in path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            if (name.Length > 0 && name is not ("." or "..") && name[^1] is '.' or ' ')
+            {
+                throw new IOException($"Windows kan ikke arbejde med navnet \"{name}\", fordi det slutter med et punktum eller et mellemrum. Intet er rørt.");
+            }
+        }
+
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 

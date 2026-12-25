@@ -450,4 +450,101 @@ public sealed class TidyUndoTests : IDisposable
         Assert.Equal(0, undo.Restored);
         Assert.True(File.Exists(outside));
     }
+
+    /// <summary>A journal that somebody has written in. What is not a whole path is not a file to look for.</summary>
+    [Fact]
+    public async Task Lines_without_a_usable_path_stop_neither_the_history_nor_the_undo()
+    {
+        _h.Add("a.pdf");
+        var outcome = await _h.Execute([Move("a.pdf", "Dokumenter")]);
+        var journal = Path.Combine(_h.Paths.JournalFolder, outcome.JournalId + ".jsonl");
+        var root = System.Text.Json.JsonEncodedText.Encode(_h.Root).ToString();
+        await File.AppendAllLinesAsync(
+            journal,
+            [
+                $$"""{"type":"move","number":50,"from":"{{root}}\\b.pdf","to":""}""",
+                $$"""{"type":"move","number":51,"from":"","to":"{{root}}\\Dokumenter\\c.pdf"}""",
+                $$"""{"type":"move","number":52,"from":"{{root}}\\d\u0000.pdf","to":"{{root}}\\Dokumenter\\d.pdf"}""",
+                $$"""{"type":"move","number":53,"from":"e.pdf","to":"Dokumenter\\e.pdf"}""",
+                """{"type":"recycle","number":54,"from":""}""",
+                """{"type":"done","number":50}""",
+            ],
+            TestContext.Current.CancellationToken);
+
+        var service = _h.NewService();
+        Assert.Equal(1, service.History().Single().Moved);
+        var undo = await service.UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken);
+
+        Assert.Equal((1, 0), (undo.Restored, undo.Failures.Count));
+        Assert.Equal(["a.pdf"], _h.Tree());
+        Assert.True(service.History().Single().Undone);
+    }
+
+    /// <summary>
+    /// After a power cut the history tells how many files nobody can vouch for, without the user having to press undo
+    /// first. They are still counted as moved, since that is the only safe guess.
+    /// </summary>
+    [Theory]
+    [InlineData("nothing", 0)]
+    [InlineData("edited", 0)]
+    [InlineData("another file in the new place", 1)]
+    [InlineData("gone", 1)]
+    public async Task The_history_counts_the_files_nobody_knows_about(string since, int uncertain)
+    {
+        _h.AddAll("a.pdf", "b.pdf");
+        var outcome = await _h.Execute([Move("a.pdf", "Dokumenter"), Move("b.pdf", "Dokumenter")]);
+        Assert.Equal(0, _h.Service.History().Single().Uncertain);
+        await ForgetTheLastLine(outcome);
+        var moved = Path.Combine(_h.Root, @"Dokumenter\b.pdf");
+        if (since == "edited")
+        {
+            await File.AppendAllTextAsync(moved, "og en linje mere", TestContext.Current.CancellationToken);
+        }
+        else if (since != "nothing")
+        {
+            File.Move(moved, _h.Temp.Combine("gemt.pdf"));
+        }
+
+        if (since.StartsWith("another", StringComparison.Ordinal))
+        {
+            File.WriteAllText(moved, "noget andet");
+            File.SetCreationTimeUtc(moved, TidyHarness.Now.AddHours(1));
+        }
+
+        var service = _h.NewService();
+        var item = service.History().Single();
+        Assert.Equal((2, uncertain, false), (item.Moved, item.Uncertain, item.Undone));
+
+        await service.UndoAsync(outcome.JournalId, TestContext.Current.CancellationToken);
+
+        // The undo cannot find out either, so the number stays until the file is back.
+        item = service.History().Single();
+        Assert.Equal((uncertain, uncertain == 0), (item.Uncertain, item.Undone));
+        if (uncertain > 0)
+        {
+            if (File.Exists(moved))
+            {
+                File.Delete(moved);
+            }
+
+            File.Move(_h.Temp.Combine("gemt.pdf"), Path.Combine(_h.Root, "b.pdf"));
+            Assert.Equal(0, service.History().Single().Uncertain);
+        }
+    }
+
+    /// <summary>A file on its way to the bin that nobody saw arrive is one of them.</summary>
+    [Fact]
+    public async Task A_file_that_may_be_in_the_bin_is_counted_as_uncertain()
+    {
+        _h.AddAll("setup.exe", "a.pdf");
+        var outcome = await _h.Execute([new(Path.Combine(_h.Root, "setup.exe"), TidyAction.Recycle, null, "", true), Move("a.pdf", "Dokumenter")]);
+        var journal = Path.Combine(_h.Paths.JournalFolder, outcome.JournalId + ".jsonl");
+        var lines = await File.ReadAllLinesAsync(journal, TestContext.Current.CancellationToken);
+        var recycle = Array.FindIndex(lines, line => line.Contains("\"recycle\"", StringComparison.Ordinal));
+        await File.WriteAllLinesAsync(journal, lines.Where((_, index) => index != recycle + 1), TestContext.Current.CancellationToken); // Its "done".
+
+        var item = _h.NewService().History().Single();
+
+        Assert.Equal((1, 1, 1), (item.Moved, item.Recycled, item.Uncertain));
+    }
 }

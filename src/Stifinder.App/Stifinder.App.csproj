@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Stifinder.Core\Stifinder.Core.csproj" />
+    <ProjectReference Include="..\Stifinder.Preview\Stifinder.Preview.csproj" />
   </ItemGroup>
 
   <!-- As a plain page, App.xaml does not get a Main of its own. Program.Main is the one that is used. -->

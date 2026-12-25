@@ -4,37 +4,69 @@ A file explorer for Windows that understands plain Danish. Ask for "find min lej
 when the file is called `Scan_0042.pdf`. It can also tidy up a messy folder and open any folder in VS Code or IntelliJ
 with a right-click.
 
-**Under construction. There is nothing to install yet:** the window is still being built, so please don't run
-`Installer.cmd`.
+![The front page with the search field, projects and recent files](docs/billeder/hjem.png)
 
-## Where it stands
+The pictures come from the built-in demo. The files, the company and Claude's answer in them are invented.
 
-Built and covered by tests:
+[Guide in Danish](docs/vejledning.md) · [Design](docs/design.md) · [Threat model](docs/trusselsmodel.md)
 
-- **Search** in file names, folders and text, with synonyms, spelling mistakes, dates and compound words.
-- **Tidy-up** that makes a plan first, moves nothing without a yes, and can be undone.
-- **Claude as an option.** It gets the question and file names, and excerpts only if you switch that on. Everything
-  works without it. Not yet tried against the real API.
-- **Windows integration:** the right-click menu, finding the editors, and the installer. Not yet tried outside tests.
+## What it does
 
-Still being built: the index on disk, the window, the file preview and the command line.
+- **Finds files from a question.** It searches names, folders and text, and handles synonyms, spelling mistakes, dates,
+  sizes and compound words. When nothing fits well, it says so.
+- **Reads what is inside** PDF, Word, PowerPoint, Excel, code, and text in pictures.
+- **Tidies up** with a plan you approve first and can undo afterwards.
+- **Shows files** beside the list or with a press of Space.
+- **Opens projects** in VS Code or IntelliJ, from the program and from Windows' own right-click menu.
+- **Asks Claude, if you want it to.** Claude gets the question and file names, and excerpts only if you switch that on.
+  Everything else works without it.
 
-The first measurements of the search are in [evals/resultat.md](evals/resultat.md). They come from invented files and
-questions, so expect lower numbers on a real computer.
+![An answer with Claude's best guess at the top](docs/billeder/svar.png)
+
+## How well does it search?
+
+Measured on 150 invented questions about three invented people's computers. The search was tuned on
+other questions, and only the totals for these were looked at between rounds. This is the local search alone, without
+Claude:
+
+| 135 questions that have an answer | Right file first | Right file in the top three |
+|---|---:|---:|
+| File names only | 10 % | 10 % |
+| **Stifinder** | **74 %** | **84 %** |
+
+It is strong on names, contents, dates and sizes. It is weak when a question shares no words with the file: 7 % right
+first on those, which is where Claude is meant to help. In 11 of the 15 questions without an answer, it says that
+nothing fits.
 
 ## Rules it must never break
 
 Nothing is deleted for good, nothing is overwritten, and file contents stay on the computer unless you choose
-otherwise. The full list is in [docs/design.md](docs/design.md).
+otherwise. Files from strangers are read in a separate process with a time and memory limit, so a broken PDF cannot take
+the program down. The full list is in [docs/design.md](docs/design.md).
+
+## Install
+
+Needs Windows 11 and the .NET 10 SDK. Download the project and double-click `Installer.cmd`. It installs for one user,
+without administrator rights, and `Afinstaller.cmd` removes it again.
+
+`.\Installer.cmd -Proev` shows what would happen without changing anything.
+
+## Not yet tried
+
+Honest list, so nobody is surprised:
+
+- Claude's answers against the real API. The code is tested against a stand-in.
+- The installer on more than test folders, and the right-click menu on a computer used every day.
+- Files that OneDrive keeps only in the cloud, beyond leaving them alone.
 
 ## Build and test
-
-Needs Windows 11 and the .NET 10 SDK.
 
 ```
 dotnet build
 dotnet test --project tests/Stifinder.Core.Tests
 ```
+
+`tools/test.ps1` runs every test project and measures coverage.
 
 ## Who made it
 

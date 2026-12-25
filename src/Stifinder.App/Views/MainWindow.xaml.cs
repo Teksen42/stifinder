@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -22,14 +23,17 @@ internal sealed partial class MainWindow : Window
         "Hero", typeof(double), typeof(MainWindow), new PropertyMetadata(1.0, (d, _) => ((MainWindow)d).PlaceSearch()));
 
     private readonly MainViewModel _main;
+    private readonly UiStateStore _state;
     private readonly WindowPlacement _placement;
     private readonly TranslateTransform _searchPlace = new();
     private Rect _heroPlace;
     private CaptionHit? _captionHit;
+    private IInputElement? _beforeQuick;
 
     public MainWindow(MainViewModel main, UiStateStore state)
     {
         _main = main;
+        _state = state;
         _placement = new WindowPlacement(this, state);
         InitializeComponent();
         DataContext = main;
@@ -45,6 +49,7 @@ internal sealed partial class MainWindow : Window
         HomePage.LayoutUpdated += (_, _) => PlaceSearch();
         DockSpot.SizeChanged += (_, _) => PlaceSearch();
         main.PropertyChanged += OnMainChanged;
+        main.Preview.PropertyChanged += OnPreviewChanged;
         main.SearchFocusRequested += (_, _) => Search.FocusText(selectAll: true);
         ThemeManager.Changed += OnThemeChanged;
         Loaded += (_, _) => Search.FocusText(selectAll: false);
@@ -95,6 +100,7 @@ internal sealed partial class MainWindow : Window
     {
         ThemeManager.Changed -= OnThemeChanged;
         _main.PropertyChanged -= OnMainChanged;
+        _main.Preview.PropertyChanged -= OnPreviewChanged;
         base.OnClosed(e);
     }
 
@@ -161,6 +167,24 @@ internal sealed partial class MainWindow : Window
             DispatcherPriority.Loaded);
     }
 
+    private void OnPreviewChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(PreviewViewModel.IsQuickOpen))
+        {
+            return;
+        }
+
+        if (_main.Preview.IsQuickOpen)
+        {
+            _beforeQuick = Keyboard.FocusedElement;
+        }
+        else if (Quick.IsKeyboardFocusWithin)
+        {
+            // Whoever pressed a button in the quick look gets back to the list.
+            Keyboard.Focus(_beforeQuick);
+        }
+    }
+
     /// <summary>Lets the search field slide between its place on the front page and the title bar, also while the page is scrolled.</summary>
     private void PlaceSearch()
     {
@@ -193,7 +217,28 @@ internal sealed partial class MainWindow : Window
     private void Fit()
     {
         SideColumn.Width = new GridLength(ActualWidth < 1000 ? 188 : 222);
+        var room = ActualWidth - SideColumn.Width.Value;
+        _main.Preview.HasRoom = room >= 820;
+        PreviewPanel.Width = PreviewWidth(_state.Current.PreviewWidth ?? room * 0.31);
         PlaceSearch();
+    }
+
+    /// <summary>The list keeps at least 460, so its names can still be read.</summary>
+    private double PreviewWidth(double wanted) => Math.Clamp(wanted, 260, Math.Max(260, Math.Min(620, ActualWidth - SideColumn.Width.Value - 460)));
+
+    private void OnPreviewResize(object sender, DragDeltaEventArgs e) => PreviewPanel.Width = PreviewWidth(PreviewPanel.Width - e.HorizontalChange);
+
+    private void OnPreviewResized(object sender, DragCompletedEventArgs e) => _state.Change(state => state with { PreviewWidth = PreviewPanel.Width });
+
+    /// <summary>A click beside the card closes the quick look.</summary>
+    private void OnQuickBackground(object sender, MouseButtonEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, Quick))
+        {
+            _main.Preview.CloseQuick();
+        }
+
+        e.Handled = true;
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -201,6 +246,15 @@ internal sealed partial class MainWindow : Window
         var (key, modifiers) = (e.Key == Key.System ? e.SystemKey : e.Key, Keyboard.Modifiers);
         switch (key)
         {
+            case Key.Space when _main.Preview.IsQuickOpen && modifiers == ModifierKeys.None && !(Quick.IsKeyboardFocusWithin && Keyboard.FocusedElement is ButtonBase):
+                _main.Preview.CloseQuick();
+                break;
+            case Key.F2 when _main.Preview.IsQuickOpen:
+                _main.Preview.CloseQuick(); // the name is written in the list
+                return;
+            case Key.Tab when _main.Preview.IsQuickOpen && !Quick.IsKeyboardFocusWithin:
+                Quick.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                break;
             case Key.F or Key.K or Key.E when modifiers == ModifierKeys.Control:
                 Search.FocusText(selectAll: true);
                 break;

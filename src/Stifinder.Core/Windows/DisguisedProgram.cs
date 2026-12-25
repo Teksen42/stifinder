@@ -13,7 +13,7 @@ namespace Stifinder.Core.Windows;
 /// for the ones that came from the internet.
 /// </para>
 /// </summary>
-internal static class DisguisedProgram
+public static class DisguisedProgram
 {
     /// <summary>Endings that Windows runs, or follows to something it runs, when the file is opened.</summary>
     private static readonly FrozenSet<string> Runs = Set(
