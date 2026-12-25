@@ -1,4 +1,3 @@
-using Stifinder.Core.Evaluation;
 using Stifinder.Core.Tests.Search;
 
 namespace Stifinder.Core.Tests.Evaluation;

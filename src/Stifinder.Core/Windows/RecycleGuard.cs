@@ -132,7 +132,7 @@ internal sealed partial record RecycleBinInfo(DriveType Type, bool IsDisabled, l
 /// </summary>
 internal sealed class RecycleGuard(
     Func<string, RecycleBinInfo> binFor,
-    Func<FileAttributes, bool> isOnlineOnly,
+    Func<FileAttributes, bool> isCloudOnly,
     Func<string, long> usedBytes,
     TimeProvider? time = null)
 {
@@ -148,7 +148,7 @@ internal sealed class RecycleGuard(
     private const int LongestPath = 259;
 
     public RecycleGuard()
-        : this(RecycleBinInfo.For, CloudFiles.IsOnlineOnly, RecycleBinInfo.UsedBytes)
+        : this(RecycleBinInfo.For, CloudFiles.IsCloudOnly, RecycleBinInfo.UsedBytes)
     {
     }
 
@@ -265,7 +265,7 @@ internal sealed class RecycleGuard(
     {
         total = 0;
         FileSystemInfo item = Directory.Exists(full) ? new DirectoryInfo(full) : new FileInfo(full);
-        if (isOnlineOnly(item.Attributes) && item is FileInfo)
+        if (isCloudOnly(item.Attributes) && item is FileInfo)
         {
             return $"{name} ligger kun i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.";
         }
@@ -292,7 +292,7 @@ internal sealed class RecycleGuard(
         foreach (var (length, pathLength, attributes) in Below(full))
         {
             total += length;
-            if (isOnlineOnly(attributes))
+            if (isCloudOnly(attributes))
             {
                 return $"{name} har filer, der kun ligger i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.";
             }

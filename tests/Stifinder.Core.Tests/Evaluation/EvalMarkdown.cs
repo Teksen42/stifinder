@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace Stifinder.Core.Evaluation;
+namespace Stifinder.Core.Tests.Evaluation;
 
 /// <summary>Writes a measurement so it can be read on GitHub. The text is Danish like the rest of what users see.</summary>
 public static class EvalMarkdown

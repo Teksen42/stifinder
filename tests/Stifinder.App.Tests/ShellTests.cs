@@ -1,7 +1,6 @@
 using Stifinder.App.Files;
 using Stifinder.App.Shell;
 using Stifinder.Core;
-using Stifinder.Core.Model;
 
 namespace Stifinder.App.Tests;
 

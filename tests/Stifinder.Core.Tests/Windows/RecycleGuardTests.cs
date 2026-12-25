@@ -75,7 +75,7 @@ public sealed class RecycleGuardTests : IDisposable
     {
         var a = _temp.Write("a.txt", "123456");
         var b = _temp.Write("b.txt", "123456");
-        var guard = new RecycleGuard(path => new(DriveType.Fixed, false, 10, path == a ? @"C:\" : @"D:\"), CloudFiles.IsOnlineOnly, _ => 0);
+        var guard = new RecycleGuard(path => new(DriveType.Fixed, false, 10, path == a ? @"C:\" : @"D:\"), CloudFiles.IsCloudOnly, _ => 0);
 
         Assert.Null(guard.Refusal([a, b]));
     }
@@ -100,7 +100,7 @@ public sealed class RecycleGuardTests : IDisposable
         _bin = _bin with { MaxBytes = 10 };
         var asked = 0;
         var clock = new ManualClock();
-        var guard = new RecycleGuard(_ => _bin, CloudFiles.IsOnlineOnly, _ => { asked++; return 0; }, clock);
+        var guard = new RecycleGuard(_ => _bin, CloudFiles.IsCloudOnly, _ => { asked++; return 0; }, clock);
         var file = _temp.Write("a.txt", "1234");
 
         Assert.Null(guard.Refusal([file]));
@@ -143,6 +143,16 @@ public sealed class RecycleGuardTests : IDisposable
 
         Assert.Equal("\"sky.txt\" ligger kun i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.", guard.Refusal([online]));
         Assert.Equal("\"mappe\" har filer, der kun ligger i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.", guard.Refusal([_temp.Combine("mappe")]));
+    }
+
+    /// <summary>The mark every other place counts as well. Windows deletes such a file without the Recycle Bin.</summary>
+    [Fact]
+    public void A_file_that_is_only_marked_as_offline_is_refused_too()
+    {
+        var path = _temp.Write("sky.txt");
+        File.SetAttributes(path, FileAttributes.Offline);
+
+        Assert.Contains("ligger kun i OneDrive", new RecycleGuard().Refusal([path]), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -216,7 +226,7 @@ public sealed class RecycleGuardTests : IDisposable
 
     private string? Refusal(string path) => Guard().Refusal([path]);
 
-    private RecycleGuard Guard() => new(_ => _bin, CloudFiles.IsOnlineOnly, _ => _used);
+    private RecycleGuard Guard() => new(_ => _bin, CloudFiles.IsCloudOnly, _ => _used);
 
     private sealed class ManualClock : TimeProvider
     {

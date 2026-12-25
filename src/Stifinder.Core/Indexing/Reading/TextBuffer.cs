@@ -14,8 +14,6 @@ internal sealed class TextBuffer(int maxCharacters, CancellationToken cancellati
 
     public bool IsFull { get; private set; }
 
-    public int Length => _text.Length;
-
     public void Append(ReadOnlySpan<char> text)
     {
         Check();

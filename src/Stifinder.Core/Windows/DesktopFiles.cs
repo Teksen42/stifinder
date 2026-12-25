@@ -16,7 +16,6 @@ public sealed class DesktopFiles : IDesktopFiles
     {
     }
 
-    /// <param name="engine">Windows' own file work.</param>
     /// <param name="refusal">Why the paths cannot be recycled together, or null when they can.</param>
     internal DesktopFiles(IFileOperationEngine engine, Func<IReadOnlyList<string>, string?> refusal)
     {
@@ -46,7 +45,7 @@ public sealed class DesktopFiles : IDesktopFiles
 
         // Another drive means a copy, and that would fetch the file from OneDrive.
         var sameDrive = string.Equals(Path.GetPathRoot(from), Path.GetPathRoot(to), StringComparison.OrdinalIgnoreCase);
-        if (!sameDrive && (isFolder || CloudFiles.IsOnlineOnly(File.GetAttributes(from))))
+        if (!sameDrive && (isFolder || CloudFiles.IsCloudOnly(File.GetAttributes(from))))
         {
             throw new IOException($"\"{Path.GetFileName(from)}\" kan ikke flyttes til et andet drev på den måde. Kopiér den i stedet.");
         }

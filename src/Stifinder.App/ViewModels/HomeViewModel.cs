@@ -67,7 +67,7 @@ internal sealed partial class HomeViewModel : ObservableObject, IDisposable
     private readonly IFileIndex _index;
     private readonly IProjects _projects;
     private readonly IWindowHost _host;
-    private int _updateWaiting;
+    private readonly Throttle _changes;
     private int _shownVersion = -1;
 
     public HomeViewModel(IFileIndex index, IProjects projects, IReadOnlyList<KnownFolder> folders, ItemActions actions, IWindowHost host)
@@ -75,6 +75,7 @@ internal sealed partial class HomeViewModel : ObservableObject, IDisposable
         _index = index;
         _projects = projects;
         _host = host;
+        _changes = new(UpdatePause, () => _host.OnUiThread(UpdateFromIndex));
         Actions = actions;
         Folders = [.. folders.Select(folder => new QuickFolderViewModel(folder.Name, folder.Path))];
         _index.Changed += OnIndexChanged;
@@ -172,25 +173,12 @@ internal sealed partial class HomeViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenFolder(QuickFolderViewModel folder) => _host.Go(Location.Folder(folder.Path));
 
-    private void OnIndexChanged(object? sender, EventArgs e)
+    private void OnIndexChanged(object? sender, EventArgs e) => _changes.Changed();
+
+    private void UpdateFromIndex()
     {
-        if (Interlocked.Exchange(ref _updateWaiting, 1) == 1)
-        {
-            return;
-        }
-
-        _ = WaitAndUpdateAsync();
-
-        async Task WaitAndUpdateAsync()
-        {
-            await Task.Delay(UpdatePause).ConfigureAwait(false);
-            Interlocked.Exchange(ref _updateWaiting, 0);
-            _host.OnUiThread(() =>
-            {
-                UpdateIndexLine();
-                _ = LoadAsync();
-            });
-        }
+        UpdateIndexLine();
+        _ = LoadAsync();
     }
 
     private void UpdateIndexLine()

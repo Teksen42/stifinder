@@ -29,11 +29,14 @@ The user is Danish, so everything on screen is Danish. Code, comments and this d
 | Settings | `Stifinder.Core.Settings` | JSON settings, the user's own folders |
 | Index | `Stifinder.Core.Indexing` | Scan, text from PDF/Office/text/pictures, SQLite FTS5, watching for changes |
 | Search | `Stifinder.Core.Search` | Understands the question, ranks files, combines with Claude |
-| Measuring | `Stifinder.Core.Evaluation` | Runs a set of questions with known answers and counts how often the right file is found |
+| Measuring | `Stifinder.Cli.Measuring` | Runs a set of questions with known answers and counts how often the right file is found |
 | Tidy | `Stifinder.Core.Tidy` | Plans, carries out and undoes a tidy-up |
 | AI | `Stifinder.Core.Ai` | Claude through the official Anthropic SDK, and the encrypted key |
 | Windows | `Stifinder.Core.Windows` | Editors, right-click menu, Recycle Bin, autostart, start arguments |
+| Drawing | `Stifinder.Core.Drawing` | Has PDF pages and pictures drawn in a process of their own |
 | Window | `Stifinder.App` | WPF, MVVM with CommunityToolkit |
+| Preview | `Stifinder.Preview` | The pane that shows a file. Knows files, not the index |
+| Command line | `Stifinder.Cli` | The same Core without a window, the measuring, and an MCP server that only reads |
 
 `Model/Services.cs` has the interfaces the window uses, gathered in `AppServices`.
 

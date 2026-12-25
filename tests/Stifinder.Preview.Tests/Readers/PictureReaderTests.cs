@@ -93,7 +93,8 @@ public sealed class PictureReaderTests : IDisposable
     {
         var path = _folder.Combine(name);
         _ = name == "passes.jpg" ? HostilePicture.ManyPasses(path, 16000, 4000) : HostilePicture.ManyFrames(path, 2_000_000);
-        using var drawing = Drawings.Host(DrawingLimits.Usual with { Longest = TimeSpan.FromSeconds(5) });
+        // Short, because the frames also fill the memory the process may have, and that has another answer.
+        using var drawing = Drawings.Host(DrawingLimits.Usual with { Longest = TimeSpan.FromSeconds(2) });
         await PictureReader.ReadAsync(drawing, SampleFiles.Picture(_folder.Combine("a.png"), 40, 20), 400, 400, None);
         var process = drawing.ProcessId!.Value;
         var clock = Stopwatch.StartNew();

@@ -242,7 +242,7 @@ public sealed partial class RefusalTests : TidyTest
         Assert.Null((await Service().PlanAsync(Box.Root, useAi: false, Token)).Refusal);
     }
 
-    private ITidyService OnThisComputer() => Subject.Current.TidyOnThisComputer(Box.Data, Files, new RecordingAssistant { IsReady = false });
+    private ITidyService OnThisComputer() => Subject.TidyOnThisComputer(Box.Data, Files, new RecordingAssistant { IsReady = false });
 
     /// <summary>
     /// A plan with the protected places of this computer, except the ones the temp folder lies in. The ordinary folder
@@ -250,7 +250,7 @@ public sealed partial class RefusalTests : TidyTest
     /// </summary>
     private async Task<TidyPlan> PlanWithoutTheTempFolderAsync(string folder)
     {
-        var service = Subject.Current.TidyOnThisComputerExceptTemp(Box.Data, Files, new RecordingAssistant { IsReady = false });
+        var service = Subject.TidyOnThisComputerExceptTemp(Box.Data, Files, new RecordingAssistant { IsReady = false });
         Assert.Null((await service.PlanAsync(Box.Root, useAi: false, Token)).Refusal);
         return await service.PlanAsync(folder, useAi: false, Token);
     }

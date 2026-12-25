@@ -302,11 +302,11 @@ public sealed class FileTextTests : IDisposable
         }
 
         var limits = new ReadLimits { MaxUnpackedBytes = 20 * 1024 * 1024 };
-        var before = GC.GetTotalAllocatedBytes();
+        var before = GC.GetAllocatedBytesForCurrentThread();
         var result = FileText.Read(path, FileReader.Word, limits, TestContext.Current.CancellationToken);
 
         Assert.Equal("start", result.Text);
-        Assert.True(GC.GetTotalAllocatedBytes() - before < 200 * 1024 * 1024);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 200 * 1024 * 1024);
     }
 
     [Fact]

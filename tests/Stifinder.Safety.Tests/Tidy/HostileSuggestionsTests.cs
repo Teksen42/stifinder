@@ -1,5 +1,4 @@
 using Stifinder.Core.Model;
-using Stifinder.Fixtures;
 using Stifinder.Safety.Tests.Support;
 
 namespace Stifinder.Safety.Tests.Tidy;

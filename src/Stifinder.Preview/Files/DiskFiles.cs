@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using Stifinder.Core.Model;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Preview.Files;
 

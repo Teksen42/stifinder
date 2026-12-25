@@ -31,8 +31,6 @@ public sealed class ClaudeAssistant : IAssistant, IDisposable
     private readonly Lock _counting = new();
     private ClaudeUsage _usage = new(0, 0, 0);
 
-    /// <param name="keys">The key the user has saved.</param>
-    /// <param name="settings">The settings as they are now.</param>
     /// <param name="keyFromEnvironmentToo">
     /// Use ANTHROPIC_API_KEY when no key is saved. Only for a command where the user asks for Claude each time: a
     /// variable that was set for another program is not a yes to sending file names from this one.

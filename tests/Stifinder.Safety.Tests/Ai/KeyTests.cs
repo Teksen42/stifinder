@@ -55,7 +55,7 @@ public sealed class KeyTests : IDisposable
     {
         Save();
 
-        Assert.Equal(Key, Subject.Current.Keys(_box.Data).Read());
+        Assert.Equal(Key, Subject.Keys(_box.Data).Read());
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class KeyTests : IDisposable
     [InlineData("OPDIGTET\0")]
     public void An_error_about_a_wrong_key_does_not_repeat_it(string wrong)
     {
-        var error = Record.Exception(() => Subject.Current.Keys(_box.Data).Save(wrong));
+        var error = Record.Exception(() => Subject.Keys(_box.Data).Save(wrong));
 
         Assert.DoesNotContain("OPDIGTET", error?.ToString() ?? "", StringComparison.Ordinal);
     }
@@ -91,7 +91,7 @@ public sealed class KeyTests : IDisposable
             file.SetLength(length);
         }
 
-        Assert.False(Subject.Current.Keys(_box.Data).HasKey);
+        Assert.False(Subject.Keys(_box.Data).HasKey);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class KeyTests : IDisposable
     {
         Save().Remove();
 
-        Assert.Null(Subject.Current.Keys(_box.Data).Read());
+        Assert.Null(Subject.Keys(_box.Data).Read());
     }
 
     [Fact]
@@ -120,7 +120,7 @@ public sealed class KeyTests : IDisposable
 
     private IKeyStore Save()
     {
-        var keys = Subject.Current.Keys(_box.Data);
+        var keys = Subject.Keys(_box.Data);
         keys.Save(Key);
         return keys;
     }

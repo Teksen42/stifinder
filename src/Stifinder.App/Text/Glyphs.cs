@@ -31,7 +31,6 @@ internal static class Glyphs
     public const string Properties = "\uE946";
     public const string NewFolder = "\uE8F4";
     public const string Refresh = "\uE72C";
-    public const string Pin = "\uE718";
     public const string Unpin = "\uE77A";
     public const string Eye = "\uE7B3";
     public const string Preview = "\uE90D";

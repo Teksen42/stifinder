@@ -24,9 +24,6 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
     private string? _answeredFor;
     private bool _isRestoring;
 
-    /// <param name="search">Finds the files.</param>
-    /// <param name="assistant">Tells whether Claude can be asked.</param>
-    /// <param name="host">The window.</param>
     /// <param name="debounce">The pause in the typing before the search starts.</param>
     /// <param name="calm">The further pause before it is said that nothing fits.</param>
     public SearchViewModel(ISmartSearch search, IAssistant assistant, IWindowHost host, TimeSpan? debounce = null, TimeSpan? calm = null)

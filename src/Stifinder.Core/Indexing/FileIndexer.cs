@@ -55,8 +55,6 @@ public sealed class FileIndexer : IIndexControl
     {
     }
 
-    /// <param name="paths">Where the index is kept.</param>
-    /// <param name="settings">The settings as they are now.</param>
     /// <param name="readerProgram">
     /// The program file to start as a reading process, so the files are read outside the program itself. See
     /// <see cref="ReadingWorker"/>. Null reads them in the program.

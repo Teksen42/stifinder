@@ -39,13 +39,8 @@ public sealed class AssistantException : Exception
     public AssistantException(AssistantError error, string message, Exception? inner = null)
         : base(message, inner) => Error = error;
 
-    public AssistantException() => Error = AssistantError.Other;
-
     public AssistantException(string message)
         : base(message) => Error = AssistantError.Other;
-
-    public AssistantException(string message, Exception inner)
-        : base(message, inner) => Error = AssistantError.Other;
 
     public AssistantError Error { get; }
 }
