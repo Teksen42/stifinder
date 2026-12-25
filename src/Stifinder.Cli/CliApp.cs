@@ -13,6 +13,7 @@ internal static class CliApp
         TidyCommands.Tidy,
         TidyCommands.Undo,
         TidyCommands.History,
+        MeasureCommand.Spec,
     ];
 
     public static async Task<int> RunAsync(IReadOnlyList<string> arguments, CliEnvironment environment, CancellationToken cancellationToken)
