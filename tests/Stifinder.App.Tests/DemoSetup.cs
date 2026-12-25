@@ -53,10 +53,11 @@ internal sealed class DemoSetup : IDisposable
         Settings.Save(new AppSettings { IndexedFolders = [User + @"\Documents", User + @"\Desktop"] });
         Index = new DemoIndex(World);
         IKeyStore keys = realKeys ? new Core.Ai.KeyStore(paths) : Keys;
+        Tidy = new DemoTidy(World);
         assistant ??= new DemoAssistant(keys, Settings);
         var shell = new DemoShell(Told.Add);
         var services = new AppServices(
-            paths, Settings, Index, new DemoSearch(Index, assistant), new DemoTidy(World), assistant, keys, shell,
+            paths, Settings, Index, new DemoSearch(Index, assistant), Tidy, assistant, keys, shell,
             new DemoProjects(Index), World, shell, new DemoShellMenu(), new DemoAutostart());
         Parts = new(services, World, Clipboard, new NoIcons(), DemoWorld.KnownFolders, new UiStateStore(paths), shell.Browse);
         Main = new MainViewModel(Parts, Shell, action => action());
@@ -65,6 +66,8 @@ internal sealed class DemoSetup : IDisposable
     public DemoWorld World { get; } = new();
 
     public DemoIndex Index { get; }
+
+    public DemoTidy Tidy { get; }
 
     public DemoKeys Keys { get; } = new();
 

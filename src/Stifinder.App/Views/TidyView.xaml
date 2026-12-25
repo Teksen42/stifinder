@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="clr-namespace:Stifinder.App.Controls"
              xmlns:t="clr-namespace:Stifinder.App.Theme"
+             xmlns:v="clr-namespace:Stifinder.App.Views"
              xmlns:vm="clr-namespace:Stifinder.App.ViewModels"
              Focusable="False">
     <UserControl.Resources>
@@ -101,7 +102,9 @@
                     </Style.Triggers>
                 </Style>
             </ScrollViewer.Style>
-            <Grid Margin="26,14,24,30">
+            <StackPanel Margin="26,14,24,30">
+                <v:InterruptedNotes Margin="0,6,0,14" Visibility="{Binding HasInterrupted, Converter={x:Static c:ShowWhen.Instance}}" />
+
                 <!-- What was done and what was done before, beside each other when there is room. -->
                 <c:CardGrid MinCardWidth="500" MaxCardWidth="900" Gap="30" MaxColumns="2" KeepHeights="True">
                     <StackPanel>
@@ -191,7 +194,7 @@
                         </c:GlassCard>
                     </StackPanel>
                 </c:CardGrid>
-            </Grid>
+            </StackPanel>
         </ScrollViewer>
 
         <!-- The one button that does something -->

@@ -29,6 +29,49 @@ public sealed class MainViewModelTests
     });
 
     [Fact]
+    public void An_interrupted_tidy_up_is_on_the_front_page_from_the_start_until_it_is_closed() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        setup.Tidy.Interrupt(1);
+        var main = setup.Main;
+        var askedForFocus = false;
+        main.SearchFocusRequested += (_, _) => askedForFocus = true;
+
+        await main.StartAsync(new(StartMode.Window));
+        await Wait.Until(() => main.Tidy.HasInterrupted);
+
+        Assert.Equal(Page.Home, main.Page);
+        Assert.False(askedForFocus);
+        Assert.False(main.Toast.IsShown);
+        Assert.StartsWith("Oprydningen i Overførsler blev afbrudt.", main.Tidy.Interrupted[0].ToString(), StringComparison.Ordinal);
+
+        main.Tidy.CloseNoteCommand.Execute(main.Tidy.Interrupted[0]);
+        main.Go(Location.Tidy());
+        Assert.False(main.Tidy.HasInterrupted);
+        Assert.Equal(["demo-3"], setup.Parts.State.Current.ClosedTidyNotes);
+        Assert.Contains(main.Tidy.History, row => row.JournalId == "demo-3" && !row.IsUndone);
+    });
+
+    [Fact]
+    public void A_quick_look_works_right_after_the_tidy_up_page() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        var main = setup.Main;
+        main.Go(Location.Tidy(DemoSetup.User + @"\Downloads"));
+        await main.Tidy.Idle;
+        main.Preview.ToggleQuick();
+        Assert.False(main.Preview.IsQuickOpen); // there is no file to look at on that page
+
+        main.Go(Location.Folder(GitHub + @"\boligradar"));
+        await main.Folder.Idle;
+        main.Folder.SetSelection([main.Folder.Items.First(item => item.Name == "README.md")]);
+        main.Preview.ToggleQuick();
+
+        Assert.True(main.Preview.IsQuickOpen);
+        Assert.EndsWith("README.md", main.Preview.Subject!.Path, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public void Typing_goes_to_the_hits_and_an_empty_field_goes_back() => UiThread.Run(async () =>
     {
         using var setup = new DemoSetup();

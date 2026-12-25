@@ -24,6 +24,9 @@ internal sealed record UiState
 
     public bool PreviewClosed { get; init; }
 
+    /// <summary>The interrupted tidy-ups the user does not want to be told about any more, by the id of the journal.</summary>
+    public IReadOnlyList<string> ClosedTidyNotes { get; init; } = [];
+
     /// <summary>The width the user has given the preview, or null as long as the window decides.</summary>
     public double? PreviewWidth { get; init; }
 }
