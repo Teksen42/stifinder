@@ -25,45 +25,35 @@ function Publish-Stifinder([string]$Dotnet, [string]$Mappe) {
     if (-not (Test-Path -LiteralPath (Join-Path $Mappe 'Stifinder.exe'))) { throw "Der blev bygget, men Stifinder.exe mangler i $Mappe." }
 }
 
-# The new version is built beside the old one and swapped in at the end, so a failed build leaves the old one working.
-function Switch-Mappe([string]$Ny, [string]$Maal) {
-    $gammel = "$Maal.gammel"
-    if (Test-Path -LiteralPath $gammel) { Remove-Item -LiteralPath $gammel -Recurse -Force }
-    $harGammel = Test-Path -LiteralPath $Maal
-    if ($harGammel) { Move-Item -LiteralPath $Maal -Destination $gammel }
-    try {
-        Move-Item -LiteralPath $Ny -Destination $Maal
-    }
-    catch {
-        if ($harGammel) { Move-Item -LiteralPath $gammel -Destination $Maal }
-        throw
-    }
-
-    if ($harGammel) { Remove-Item -LiteralPath $gammel -Recurse -Force }
-}
-
 function New-Genvej([string]$Mappe, [string]$Program) {
     $skal = New-Object -ComObject WScript.Shell
-    $genvej = $skal.CreateShortcut((Join-Path $Mappe 'Stifinder.lnk'))
+    $fil = Join-Path $Mappe 'Stifinder.lnk'
+    $genvej = $skal.CreateShortcut($fil)
+    if ((Test-Path -LiteralPath $fil) -and (Split-Path $genvej.TargetPath -Leaf) -ne 'Stifinder.exe') {
+        Write-Obs "Der er allerede en genvej til noget andet i $fil. Den er ikke ændret."
+        return
+    }
+
     $genvej.TargetPath = $Program
     $genvej.WorkingDirectory = Split-Path $Program -Parent
     $genvej.Description = 'Find dine filer med almindelige ord'
     $genvej.Save()
+    Write-Ok "Genvej i $Mappe"
 }
 
+$ny = ''
 try {
     Write-Host ''
     Write-Host '  Stifinder: installation' -ForegroundColor White
     if ($Proev) { Write-Host '  Prøve: intet bliver ændret.' -ForegroundColor Cyan }
     Write-Host ''
 
-    if (-not $Maalmappe) { $Maalmappe = $StandardMappe }
-    $Maalmappe = [IO.Path]::GetFullPath($Maalmappe).TrimEnd('\')
+    $Maalmappe = Get-Maalmappe $Maalmappe $StandardMappe
     $Program = Join-Path $Maalmappe 'Stifinder.exe'
 
     # Everything that can go wrong is looked at before anything is changed.
     if (-not (Test-Path -LiteralPath $Projekt)) { throw "Kildekoden mangler ($Projekt). Pak hele mappen ud, og kør Installer.cmd derfra." }
-    if (-not (Test-VoresMappe $Maalmappe)) { throw "Mappen $Maalmappe er i brug af noget andet end Stifinder. Den er ikke rørt." }
+    if (-not (Test-VoresMappe $Maalmappe)) { throw "$(Get-Afvisning $Maalmappe) Vælg en tom mappe eller en, der ikke findes endnu." }
     if (-not $Proev -and -not $KunProgram -and (Test-PrivatKopi)) {
         throw 'Installationen er startet inde fra et andet program, som har sin egen kopi af Windows'' indstillinger. Stifinder ville ikke dukke op hos dig. Dobbeltklik på Installer.cmd i stedet.'
     }
@@ -74,32 +64,30 @@ try {
     }
 
     $dotnet = Find-Dotnet
-    $ny = "$Maalmappe.ny"
 
+    # The new version is built beside the old one, so a failed build leaves the old one as it was.
     Invoke-Trin 'bygge Stifinder (første gang tager det et minut eller to)' {
-        if (Test-Path -LiteralPath $ny) { Remove-Item -LiteralPath $ny -Recurse -Force }
-        [void](New-Item -ItemType Directory -Path $ny -Force)
-        Publish-Stifinder $dotnet $ny
+        Repair-Installation $Maalmappe
+        $script:ny = New-EgenMappe "$Maalmappe.ny"
+        Publish-Stifinder $dotnet $script:ny
         Write-Ok 'Bygget'
     }
 
     Stop-Stifinder $Program
 
     Invoke-Trin "lægge programmet i $Maalmappe" {
-        Switch-Mappe $ny $Maalmappe
+        Switch-Mappe $script:ny $Maalmappe
         Write-Ok 'Programmet er på plads'
     }
 
     if (-not $KunProgram) {
         Invoke-Trin 'lave en genvej i Start-menuen' {
             New-Genvej ([Environment]::GetFolderPath('Programs')) $Program
-            Write-Ok 'Genvej i Start-menuen'
         }
 
         if (Read-JaNej 'Vil du også have en genvej på skrivebordet?' $true) {
             Invoke-Trin 'lave en genvej på skrivebordet' {
                 New-Genvej ([Environment]::GetFolderPath('DesktopDirectory')) $Program
-                Write-Ok 'Genvej på skrivebordet'
             }
         }
 
@@ -122,8 +110,13 @@ try {
 }
 catch {
     Write-Fejl $_
-    if (-not $Proev -and (Test-Path 'variable:ny') -and (Test-Path -LiteralPath $ny)) {
-        Remove-Item -LiteralPath $ny -Recurse -Force -ErrorAction SilentlyContinue
+    if ($ny -and (Test-RigtigMappe $ny)) {
+        # The folder was made by this run under a name nobody had, so what is in it came from the build.
+        try {
+            Write-Filliste $ny @(Get-NytIndhold $ny)
+            Remove-VoresFiler $ny
+        }
+        catch { Write-Obs "Der ligger rester af den nye version i $ny. Mappen kan slettes." }
     }
 
     exit 1
