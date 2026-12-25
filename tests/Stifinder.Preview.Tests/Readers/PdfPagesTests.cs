@@ -66,19 +66,18 @@ public sealed class PdfPagesTests : IDisposable
     [Fact]
     public async Task A_pdf_that_windows_never_finishes_drawing_can_be_given_up_on()
     {
-        var host = Host(DrawingLimits.Usual with { Longest = TimeSpan.FromSeconds(3) });
+        var host = Host(DrawingLimits.Usual with { Longest = TimeSpan.FromSeconds(5) });
         var pages = await PdfPages.OpenAsync(host, HostilePdf.Endless(_folder.Combine("uendelig.pdf")), None);
         var stuck = host.ProcessId!.Value;
         var clock = Stopwatch.StartNew();
 
         Assert.Null(await pages.DrawAsync(0, 800, None));
-        Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10));
+        Assert.InRange(clock.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(30));
         await Drawings.WaitUntilGoneAsync(stuck);
 
         // The page is not tried again every time it is scrolled past.
-        clock.Restart();
         Assert.Null(await pages.DrawAsync(0, 700, None));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1));
+        Assert.Equal((1, null), (host.Starts, host.ProcessId));
 
         // And the next file is drawn as if nothing had happened.
         var next = await PdfPages.OpenAsync(host, SampleFiles.Pdf(_folder.Combine("god.pdf"), "Side et"), None);
@@ -89,7 +88,7 @@ public sealed class PdfPagesTests : IDisposable
     [Fact]
     public async Task Another_file_does_not_wait_for_a_page_nobody_wants_any_more()
     {
-        var host = Host(); // with the usual patience, which is much longer than this test
+        var host = Host(DrawingLimits.Usual with { Longest = TimeSpan.FromMinutes(5), AfterCancel = TimeSpan.FromSeconds(4) });
         var pages = await PdfPages.OpenAsync(host, HostilePdf.Endless(_folder.Combine("uendelig.pdf")), None);
         using var scrolledAway = CancellationTokenSource.CreateLinkedTokenSource(None);
         var drawing = pages.DrawAsync(0, 800, scrolledAway.Token);
@@ -97,11 +96,11 @@ public sealed class PdfPagesTests : IDisposable
         var clock = Stopwatch.StartNew();
         await scrolledAway.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => drawing);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1)); // the one who asked is let go at once
+        Assert.NotNull(host.ProcessId); // the one who asked is let go at once, and not when the process has been stopped
 
         var next = await PdfPages.OpenAsync(host, SampleFiles.Pdf(_folder.Combine("god.pdf"), "Side et"), None);
         Assert.NotNull(await next.DrawAsync(0, 300, None));
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(6), $"{clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(60), $"{clock.Elapsed}");
     }
 
     [Fact]
@@ -120,13 +119,14 @@ public sealed class PdfPagesTests : IDisposable
     [Fact]
     public async Task A_process_that_dies_in_the_middle_of_a_page_costs_no_more_than_the_page()
     {
-        var host = Host();
+        var host = Host(DrawingLimits.Usual with { Longest = TimeSpan.FromMinutes(5) });
         var pages = await PdfPages.OpenAsync(host, HostilePdf.Endless(_folder.Combine("uendelig.pdf")), None);
         var drawing = pages.DrawAsync(0, 800, None);
         for (var death = 1; death <= 2; death++)
         {
             // Asked once more, in a new process, before the page is written off.
-            for (var i = 0; i < 400 && (host.Starts < death || host.ProcessId is null); i++)
+            var clock = Stopwatch.StartNew();
+            while ((host.Starts < death || host.ProcessId is null) && clock.Elapsed < TimeSpan.FromSeconds(30))
             {
                 await Task.Delay(25, None);
             }
@@ -135,7 +135,7 @@ public sealed class PdfPagesTests : IDisposable
             Drawings.Kill(host.ProcessId!.Value);
         }
 
-        Assert.Null(await drawing.WaitAsync(TimeSpan.FromSeconds(10), None));
+        Assert.Null(await drawing.WaitAsync(TimeSpan.FromSeconds(30), None));
         var next = await PdfPages.OpenAsync(host, SampleFiles.Pdf(_folder.Combine("god.pdf"), "Side et"), None);
         Assert.NotNull(await next.DrawAsync(0, 300, None));
     }

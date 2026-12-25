@@ -79,12 +79,62 @@ public sealed class PreviewLoaderTests : IDisposable
             stream.SetLength(3L * 1024 * 1024 * 1024);
         }
 
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var content = Assert.IsType<TextContent>(await Load(path));
+        var files = new WatchedFiles();
+        var content = Assert.IsType<TextContent>(await new PreviewLoader(files, _drawing).LoadAsync(files.Look(path)!, Size, TestContext.Current.CancellationToken));
 
         Assert.True(content.IsCut);
         Assert.Null(Fact(content, "Linjer"));
-        Assert.True(watch.ElapsedMilliseconds < 2000);
+        Assert.InRange(files.Furthest, 1, 1024 * 1024);
+    }
+
+    /// <summary>Knows how far into a file anybody has been.</summary>
+    private sealed class WatchedFiles : IPreviewFiles
+    {
+        private readonly DiskFiles _files = new();
+
+        public long Furthest { get; private set; }
+
+        public PreviewItem? Look(string path) => _files.Look(path);
+
+        public Stream OpenRead(string path) => new Watched(this, _files.OpenRead(path));
+
+        private sealed class Watched(WatchedFiles owner, Stream file) : Stream
+        {
+            public override bool CanRead => true;
+
+            public override bool CanSeek => true;
+
+            public override bool CanWrite => false;
+
+            public override long Length => file.Length;
+
+            public override long Position { get => file.Position; set => file.Position = value; }
+
+            public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+            public override int Read(Span<byte> buffer)
+            {
+                var read = file.Read(buffer);
+                owner.Furthest = Math.Max(owner.Furthest, file.Position);
+                return read;
+            }
+
+            public override long Seek(long offset, SeekOrigin origin) => file.Seek(offset, origin);
+
+            public override void Flush()
+            {
+            }
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            protected override void Dispose(bool disposing)
+            {
+                file.Dispose();
+                base.Dispose(disposing);
+            }
+        }
     }
 
     [Fact]

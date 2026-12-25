@@ -11,7 +11,8 @@ internal static class Drawings
 
     public static async Task WaitUntilGoneAsync(int process)
     {
-        for (var i = 0; i < 200 && IsRunning(process); i++)
+        var clock = Stopwatch.StartNew();
+        while (IsRunning(process) && clock.Elapsed < TimeSpan.FromSeconds(30))
         {
             await Task.Delay(25);
         }

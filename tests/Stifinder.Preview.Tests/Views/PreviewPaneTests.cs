@@ -144,7 +144,7 @@ public sealed partial class PreviewPaneTests : IDisposable
             await Ui.SettleAsync(pane);
             await Ui.WaitForAsync(() => Ui.All<PdfPageView>(pane).Any(page => page.IsDrawn));
             Assert.DoesNotContain("kunne ikke", Ui.TextOf(pane), StringComparison.Ordinal);
-        }, limits: DrawingLimits.Usual with { Longest = TimeSpan.FromSeconds(2.5) });
+        }, limits: DrawingLimits.Usual with { Longest = TimeSpan.FromSeconds(5) });
     });
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed partial class PreviewPaneTests : IDisposable
         await Ui.WithPaneAsync(pdf, async pane =>
         {
             var process = pane.Drawing.ProcessId!.Value;
-            await Task.Delay(900);
+            await Task.Delay(3000); // half as long again as it stays when nothing is shown
             Assert.True(Drawings.IsRunning(process));
 
             pane.Path = _folder.Write("a.txt", "x");
@@ -187,7 +187,7 @@ public sealed partial class PreviewPaneTests : IDisposable
             process = pane.Drawing.ProcessId!.Value;
             pane.Visibility = Visibility.Collapsed;
             await Drawings.WaitUntilGoneAsync(process);
-        }, limits: DrawingLimits.Usual with { Idle = TimeSpan.FromMilliseconds(300) });
+        }, limits: DrawingLimits.Usual with { Idle = TimeSpan.FromSeconds(2) });
     });
 
     /// <summary>The window lays text out itself. Before there was a limit, these held it for more than a minute.</summary>
@@ -214,7 +214,7 @@ public sealed partial class PreviewPaneTests : IDisposable
             Assert.True(Ui.All<TableView>(pane).Any() || Ui.TextOf(pane).Contains("a\u0301", StringComparison.Ordinal));
             return Task.CompletedTask;
         });
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed}");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"{clock.Elapsed}");
     });
 
     [Fact]

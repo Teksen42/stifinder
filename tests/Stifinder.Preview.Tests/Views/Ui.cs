@@ -50,7 +50,8 @@ internal static class Ui
 
     public static async Task WaitForAsync(Func<bool> condition)
     {
-        for (var i = 0; i < 300 && !condition(); i++)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!condition() && clock.Elapsed < TimeSpan.FromSeconds(30))
         {
             await Task.Delay(20);
         }
