@@ -87,6 +87,18 @@ public sealed class PreviewLoaderTests : IDisposable
         Assert.InRange(files.Furthest, 1, 1024 * 1024);
     }
 
+    /// <summary>Playing happens in the window's own process, so a file that is too much for the other one is not let in.</summary>
+    [Fact]
+    public async Task Music_that_stops_the_process_is_not_played()
+    {
+        var item = _files.Look(SampleFiles.Sound(_folder.Combine("a.wav"), 1))!;
+        Assert.True(Assert.IsType<MediaContent>(await Load(item.Path)).CanPlay);
+
+        using var hasty = Drawings.Host(DrawingLimits.Usual with { Longest = TimeSpan.FromMilliseconds(1) }); // before it has even started
+        var content = await new PreviewLoader(_files, hasty).LoadAsync(item, Size, TestContext.Current.CancellationToken);
+        Assert.False(Assert.IsType<MediaContent>(content).CanPlay);
+    }
+
     /// <summary>Knows how far into a file anybody has been.</summary>
     private sealed class WatchedFiles : IPreviewFiles
     {
