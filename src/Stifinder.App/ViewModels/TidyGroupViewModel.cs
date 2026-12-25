@@ -99,4 +99,7 @@ internal sealed partial class TidyHistoryViewModel(TidyHistoryItem item, string 
     public partial bool IsUndone { get; private set; } = item.Undone;
 
     public void Update(TidyHistoryItem newer) => IsUndone = newer.Undone;
+
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => $"{FolderText}, {WhenText}, {WhatText}";
 }

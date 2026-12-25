@@ -19,7 +19,14 @@ internal static class Program
         }
 
         var arguments = StartArgumentsParser.Parse(args);
-        return arguments.Mode == StartMode.Editor ? OpenEditor(arguments) : RunWindow(arguments, args);
+        if (arguments.Mode == StartMode.Editor)
+        {
+            return OpenEditor(arguments);
+        }
+
+        var code = RunWindow(arguments, args);
+        ProcessEnd.Now(code);
+        return code;
     }
 
     /// <summary>The right-click menu in Windows comes this way. WPF is not loaded, so the editor opens at once.</summary>

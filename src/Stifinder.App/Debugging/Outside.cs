@@ -19,7 +19,7 @@ namespace Stifinder.App.Debugging;
 /// <c>--udenfor 60 --rigtig C:\mappe</c> uses the real index, search, tidy-up and file work on the folders in C:\mappe, which
 /// also take the place of the user's own folders. Nothing is recycled, opened, registered in Windows or sent over the network.
 /// </para>
-/// <para>A path written to billede.txt in the data folder gets a picture of the window.</para>
+/// <para>The script asks for more in bed-om.txt in the data folder: "billede|path", "tema|Light" or "flyt|file|folder".</para>
 /// </summary>
 internal sealed class Outside(int seconds, string? folders, ThemeKind? theme)
 {
@@ -95,18 +95,32 @@ internal sealed class Outside(int seconds, string? folders, ThemeKind? theme)
         window.ShowInTaskbar = false;
         window.Left = -6000;
         window.Top = 200;
-        var request = Path.Combine(app.Parts!.Services.Paths.Root, "billede.txt");
+        var request = Path.Combine(app.Parts!.Services.Paths.Root, "bed-om.txt");
         var looking = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromMilliseconds(120) };
-        looking.Tick += (_, _) => TakePicture();
+        looking.Tick += (_, _) => Answer();
         looking.Start();
         _ = QuitLaterAsync();
 
-        void TakePicture()
+        void Answer()
         {
-            if (File.Exists(request))
+            if (!File.Exists(request))
             {
-                Pictures.Save(window, ThemeManager.Current, 1, File.ReadAllText(request).Trim());
-                File.Delete(request);
+                return;
+            }
+
+            var words = File.ReadAllText(request).Trim().Split('|');
+            File.Delete(request);
+            switch (words)
+            {
+                case ["billede", var path]:
+                    Pictures.Save(window, ThemeManager.Current, 1, path);
+                    break;
+                case ["tema", var kind]:
+                    ThemeManager.Force(Enum.Parse<ThemeKind>(kind));
+                    break;
+                case ["flyt", var file, var folder]:
+                    _ = app.MainModel!.Actions.PutAsync([file], folder, move: true); // what a paste does, without the user's clipboard
+                    break;
             }
         }
 

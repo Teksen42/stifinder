@@ -8,11 +8,23 @@ using Stifinder.Core.Settings;
 
 namespace Stifinder.App.ViewModels;
 
-internal sealed record ModelChoice(string Id, string Name);
+internal sealed record ModelChoice(string Id, string Name)
+{
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
+}
 
-internal sealed record HotkeyChoice(string Gesture, string Name);
+internal sealed record HotkeyChoice(string Gesture, string Name)
+{
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
+}
 
-internal sealed record IndexedFolder(string Path, string Name);
+internal sealed record IndexedFolder(string Path, string Name)
+{
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>Every change is saved at once. There is no OK button to forget.</summary>
 internal sealed partial class SettingsViewModel : ObservableObject, IDisposable

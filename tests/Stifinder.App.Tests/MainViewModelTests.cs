@@ -9,6 +9,23 @@ public sealed class MainViewModelTests
     private const string GitHub = DemoSetup.User + @"\Documents\GitHub";
 
     [Fact]
+    public void A_screen_reader_hears_no_class_names_in_the_lists() => UiThread.Run(async () =>
+    {
+        using var setup = new DemoSetup();
+        var main = setup.Main;
+        await main.StartAsync(new(StartMode.Window));
+        await Wait.Until(() => main.Home.Projects.Count > 0 && main.Home.RecentFiles.Count > 0);
+        main.Go(Location.Folder(GitHub));
+        await main.Folder.Idle;
+
+        object[] rows = [.. main.Sidebar.Items, .. main.Home.Projects, .. main.Home.RecentFiles, .. main.Home.Folders, .. main.Crumbs, .. main.Settings.IndexedFolders, .. main.Settings.Models, .. main.Settings.Hotkeys];
+
+        Assert.All(rows, row => Assert.DoesNotMatch("Stifinder\\.|[{]", row.ToString()!));
+        Assert.NotEmpty(main.Home.Projects);
+        Assert.NotEmpty(main.Crumbs);
+    });
+
+    [Fact]
     public void Typing_goes_to_the_hits_and_an_empty_field_goes_back() => UiThread.Run(async () =>
     {
         using var setup = new DemoSetup();
