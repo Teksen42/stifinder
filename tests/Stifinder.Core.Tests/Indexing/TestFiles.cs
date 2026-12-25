@@ -4,6 +4,9 @@ using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Fonts.Standard14Fonts;
 using UglyToad.PdfPig.Writer;
+using Windows.Data.Pdf;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace Stifinder.Core.Tests.Indexing;
 
@@ -44,6 +47,35 @@ internal static class TestFiles
         }
 
         return builder.Build();
+    }
+
+    /// <summary>A picture of a page with this text on it, as a photo or a scan of a letter.</summary>
+    public static async Task<byte[]> PngAsync(string text)
+    {
+        using var pdf = new MemoryStream(Pdf(text));
+        var document = await PdfDocument.LoadFromStreamAsync(pdf.AsRandomAccessStream());
+        using var page = document.GetPage(0);
+        using var picture = new InMemoryRandomAccessStream();
+        await page.RenderToStreamAsync(picture, new PdfPageRenderOptions { DestinationWidth = 1600 });
+        return await BytesAsync(picture);
+    }
+
+    /// <summary>A picture in one colour.</summary>
+    public static async Task<byte[]> EmptyPngAsync(int width, int height)
+    {
+        using var picture = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, picture);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)width, (uint)height, 96, 96, new byte[width * height * 4]);
+        await encoder.FlushAsync();
+        return await BytesAsync(picture);
+    }
+
+    private static async Task<byte[]> BytesAsync(InMemoryRandomAccessStream stream)
+    {
+        using var copy = new MemoryStream();
+        stream.Seek(0);
+        await stream.AsStreamForRead().CopyToAsync(copy);
+        return copy.ToArray();
     }
 
     public static byte[] Docx(string body, params (string Name, string Xml)[] more) => Zip(

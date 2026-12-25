@@ -34,6 +34,9 @@ internal sealed record ReadLimits
 
     public int MaxPdfPages { get; init; } = 300;
 
+    /// <summary>Text recognition takes about a second a page.</summary>
+    public int MaxScannedPages { get; init; } = 15;
+
     public long MaxUnpackedBytes { get; init; } = 150L * 1024 * 1024;
 }
 
