@@ -7,8 +7,11 @@
   <CodeCoverage>
     <ModulePaths>
       <Include>
-        <ModulePath>.*\\Stifinder\.Core\.dll$</ModulePath>
+        <ModulePath>.*\\stifinder[^\\]*\.dll$</ModulePath>
       </Include>
+      <Exclude>
+        <ModulePath>.*\\stifinder[^\\]*\.(tests|fixtures)\.dll$</ModulePath>
+      </Exclude>
     </ModulePaths>
     <Sources>
       <Exclude>
