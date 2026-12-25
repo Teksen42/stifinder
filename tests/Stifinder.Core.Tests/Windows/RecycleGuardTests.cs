@@ -5,7 +5,8 @@ namespace Stifinder.Core.Tests.Windows;
 public sealed class RecycleGuardTests : IDisposable
 {
     private readonly TempFolder _temp = new();
-    private RecycleBinInfo _bin = new(DriveType.Fixed, IsDisabled: false, MaxBytes: long.MaxValue);
+    private RecycleBinInfo _bin = new(DriveType.Fixed, IsDisabled: false, MaxBytes: long.MaxValue, Root: @"C:\");
+    private long _used;
 
     public void Dispose() => _temp.Dispose();
 
@@ -55,6 +56,69 @@ public sealed class RecycleGuardTests : IDisposable
         Assert.StartsWith("\"mappe\" er for stor", Refusal(_temp.Combine("mappe")), StringComparison.Ordinal);
     }
 
+    /// <summary>The bin throws the oldest out when it is full, and that would be the first of the things just put there.</summary>
+    [Fact]
+    public void Things_that_only_fit_one_at_a_time_are_refused_together()
+    {
+        _bin = _bin with { MaxBytes = 10 };
+        var paths = new[] { _temp.Write("a.txt", "123456"), _temp.Write("b.txt", "123456") };
+
+        Assert.Null(Refusal(paths[0]));
+        Assert.Null(Refusal(paths[1]));
+        Assert.Equal(
+            "Tingene fylder 12 byte tilsammen, og papirkurven kan kun rumme 10 byte, så de første ville blive slettet for altid. Intet er rørt. Tag færre ad gangen, og tøm papirkurven ind imellem.",
+            Guard().Refusal(paths));
+    }
+
+    [Fact]
+    public void Each_drive_has_its_own_bin()
+    {
+        var a = _temp.Write("a.txt", "123456");
+        var b = _temp.Write("b.txt", "123456");
+        var guard = new RecycleGuard(path => new(DriveType.Fixed, false, 10, path == a ? @"C:\" : @"D:\"), CloudFiles.IsOnlineOnly, _ => 0);
+
+        Assert.Null(guard.Refusal([a, b]));
+    }
+
+    /// <summary>What lies in the bin already was put there because it can be fetched again.</summary>
+    [Fact]
+    public void A_bin_that_would_throw_something_out_is_refused()
+    {
+        _bin = _bin with { MaxBytes = 5L << 30 };
+        _used = (5L << 30) - 3;
+
+        Assert.Null(Refusal(_temp.Write("lille.txt", "123")));
+        Assert.Equal(
+            "Papirkurven er for fuld. Der er plads til 3 byte mere, og \"a.txt\" fylder 4 byte, så Windows ville slette noget af det, der ligger i den, for altid. Intet er rørt. Tøm papirkurven, og prøv igen.",
+            Refusal(_temp.Write("a.txt", "1234")));
+    }
+
+    /// <summary>The tidying recycles one file at a time, and asking Windows each time would be slow.</summary>
+    [Fact]
+    public void One_at_a_time_counts_together_without_asking_every_time()
+    {
+        _bin = _bin with { MaxBytes = 10 };
+        var asked = 0;
+        var clock = new ManualClock();
+        var guard = new RecycleGuard(_ => _bin, CloudFiles.IsOnlineOnly, _ => { asked++; return 0; }, clock);
+        var file = _temp.Write("a.txt", "1234");
+
+        Assert.Null(guard.Refusal([file]));
+        Assert.Null(guard.Refusal([file]));
+        Assert.NotNull(guard.Refusal([file]));
+        Assert.Equal(1, asked);
+
+        clock.Now += TimeSpan.FromMinutes(1);
+        Assert.Null(guard.Refusal([file]));
+        Assert.Equal(2, asked);
+    }
+
+    [Fact]
+    public void Windows_tells_how_much_is_in_the_bin()
+    {
+        Assert.InRange(RecycleBinInfo.UsedBytes(Path.GetPathRoot(_temp.Path)!), 0, new DriveInfo(Path.GetPathRoot(_temp.Path)!).TotalSize);
+    }
+
     /// <summary>Windows cannot put names this long in the bin, and offers to delete them instead.</summary>
     [Fact]
     public void Paths_that_are_too_long_for_the_bin_are_refused()
@@ -75,10 +139,10 @@ public sealed class RecycleGuardTests : IDisposable
     public void Files_that_are_only_in_the_cloud_are_refused()
     {
         var online = _temp.Write(@"mappe\sky.txt");
-        var guard = new RecycleGuard(_ => _bin, attributes => true);
+        var guard = new RecycleGuard(_ => _bin, attributes => true, _ => 0);
 
-        Assert.Equal("\"sky.txt\" ligger kun i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.", guard.Refusal(online));
-        Assert.Equal("\"mappe\" har filer, der kun ligger i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.", guard.Refusal(_temp.Combine("mappe")));
+        Assert.Equal("\"sky.txt\" ligger kun i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.", guard.Refusal([online]));
+        Assert.Equal("\"mappe\" har filer, der kun ligger i OneDrive og ikke på computeren, så den kan ikke komme i papirkurven. Den er ikke rørt.", guard.Refusal([_temp.Combine("mappe")]));
     }
 
     [Fact]
@@ -150,5 +214,14 @@ public sealed class RecycleGuardTests : IDisposable
         Assert.Equal(DriveType.Network, RecycleBinInfo.For(@"\\findes-ikke.invalid\deling\a.txt").Type);
     }
 
-    private string? Refusal(string path) => new RecycleGuard(_ => _bin, CloudFiles.IsOnlineOnly).Refusal(path);
+    private string? Refusal(string path) => Guard().Refusal([path]);
+
+    private RecycleGuard Guard() => new(_ => _bin, CloudFiles.IsOnlineOnly, _ => _used);
+
+    private sealed class ManualClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 }

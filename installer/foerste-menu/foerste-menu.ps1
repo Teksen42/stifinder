@@ -43,23 +43,30 @@ function Invoke-SomAdministrator([string[]]$Argumenter) {
     if ($proces.ExitCode -ne 0) { throw "Windows sagde nej. $besked" }
 }
 
-# Every build gets a folder of its own, because Windows can hold on to the files in the old one for a while.
+# Every build gets a folder of its own, because Windows can hold on to the files in the old one for a while. Only folders
+# with our list are looked at.
 function Remove-GamleMapper([string]$Undtagen) {
-    if (-not (Test-Path -LiteralPath $Maalmappe)) { return }
-    Get-ChildItem -LiteralPath $Maalmappe -Directory |
-        Where-Object { $_.FullName -ne $Undtagen -and (Test-Path -LiteralPath (Join-Path $_.FullName 'StifinderMenu.comhost.dll')) } |
-        ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
-    if (@(Get-ChildItem -LiteralPath $Maalmappe -Force).Count -eq 0) { Remove-Item -LiteralPath $Maalmappe }
+    if (-not (Test-RigtigMappe $Maalmappe)) { return }
+    foreach ($gammel in @([IO.Directory]::GetDirectories($Maalmappe) | Where-Object { $_ -ne $Undtagen })) {
+        if (-not (Test-RigtigMappe $gammel) -or $null -eq (Read-Filliste $gammel)) { continue }
+        try {
+            Remove-VoresFiler $gammel
+            Show-Rester $gammel
+        }
+        catch { Write-Obs $_.Exception.Message }
+    }
+
+    if (Test-TomMappe $Maalmappe) { [IO.Directory]::Delete($Maalmappe, $false) }
 }
 
+$mappe = ''
 try {
     Write-Host ''
     Write-Host '  Stifinder: den første højreklikmenu i Windows 11 (ekstra)' -ForegroundColor White
     if ($Proev) { Write-Host '  Prøve: intet bliver ændret.' -ForegroundColor Cyan }
     Write-Host ''
 
-    if (-not $Maalmappe) { $Maalmappe = Join-Path $env:LOCALAPPDATA 'Programs\Stifinder-menu' }
-    $Maalmappe = [IO.Path]::GetFullPath($Maalmappe).TrimEnd('\')
+    $Maalmappe = Get-Maalmappe $Maalmappe (Join-Path $env:LOCALAPPDATA 'Programs\Stifinder-menu')
     if (-not $Proev -and -not $KunByg -and (Test-PrivatKopi)) {
         throw 'Dette er startet inde fra et andet program, som har sin egen kopi af Windows'' indstillinger. Dobbeltklik på filen i stedet.'
     }
@@ -81,22 +88,26 @@ try {
         }
 
         $dotnet = Find-Dotnet
-        $mappe = Join-Path $Maalmappe (Get-Date -Format 'yyyyMMdd-HHmmss')
-        $pakke = Join-Path $mappe "$Pakkenavn.msix"
         Invoke-Trin 'bygge menulinjen og pakken' {
-            [void](New-Item -ItemType Directory -Path $mappe -Force)
+            $script:mappe = New-EgenMappe (Join-Path $Maalmappe (Get-Date -Format 'yyyyMMdd-HHmmss'))
+            $script:pakke = Join-Path $mappe "$Pakkenavn.msix"
             Publish-Projekt $dotnet (Join-Path $PSScriptRoot 'menu\StifinderMenu.csproj') $mappe @()
             Publish-Projekt $dotnet (Join-Path $PSScriptRoot 'pakker\StifinderPakker.csproj') $mappe @()
             & (Join-Path $mappe 'StifinderPakker.exe') pak (Join-Path $PSScriptRoot 'pakke') $pakke
             if ($LASTEXITCODE -ne 0) { throw 'Pakken kunne ikke laves.' }
             Copy-Item -Path (Join-Path $PSScriptRoot 'pakke\*.png') -Destination $mappe
+            Write-Filliste $mappe @(Get-NytIndhold $mappe)
             Write-Ok 'Bygget'
         }
 
         if (-not $KunByg) {
             Write-Trin 'Pakken har ingen signatur, så Windows vil have en administrators ja. Den kan fjernes igen med Fjern-foerste-menu.cmd.'
             if (-not (Read-JaNej 'Skal "Åbn i IntelliJ" i den første menu?' $true)) {
-                Remove-GamleMapper ''
+                if ($mappe) {
+                    Remove-VoresFiler $mappe
+                    if (Test-TomMappe $Maalmappe) { [IO.Directory]::Delete($Maalmappe, $false) }
+                }
+
                 Write-Host '  Intet er ændret.'
                 exit 0
             }
@@ -117,5 +128,13 @@ try {
 }
 catch {
     Write-Fejl $_
+    if ($mappe -and (Test-RigtigMappe $mappe)) {
+        try {
+            Write-Filliste $mappe @(Get-NytIndhold $mappe)
+            if (-not (Get-AppxPackage -Name $Pakkenavn)) { Remove-VoresFiler $mappe }
+        }
+        catch { Write-Obs "Der ligger rester i $mappe. Mappen kan slettes." }
+    }
+
     exit 1
 }

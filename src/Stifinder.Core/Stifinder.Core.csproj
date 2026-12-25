@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Stifinder.Core.Tests" />
+    <InternalsVisibleTo Include="Stifinder.Safety.Tests" />
   </ItemGroup>
 
 </Project>

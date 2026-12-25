@@ -9,7 +9,7 @@ namespace Stifinder.Core.Windows;
 public sealed class DesktopFiles : IDesktopFiles
 {
     private readonly IFileOperationEngine _engine;
-    private readonly Func<string, string?> _refusal;
+    private readonly Func<IReadOnlyList<string>, string?> _refusal;
 
     public DesktopFiles()
         : this(new ShellFileOperation(), new RecycleGuard().Refusal)
@@ -17,8 +17,8 @@ public sealed class DesktopFiles : IDesktopFiles
     }
 
     /// <param name="engine">Windows' own file work.</param>
-    /// <param name="refusal">Why a path cannot be recycled, or null when it can.</param>
-    internal DesktopFiles(IFileOperationEngine engine, Func<string, string?> refusal)
+    /// <param name="refusal">Why the paths cannot be recycled together, or null when they can.</param>
+    internal DesktopFiles(IFileOperationEngine engine, Func<IReadOnlyList<string>, string?> refusal)
     {
         _engine = engine;
         _refusal = refusal;
@@ -57,7 +57,7 @@ public sealed class DesktopFiles : IDesktopFiles
     public void Recycle(string path)
     {
         var full = Existing(path);
-        ThrowIfRefused(full);
+        ThrowIfRefused([full]);
         ThrowIfNotRecycled([full], _engine.Run(new(FileOperation.Recycle, [full], Silent: true)));
     }
 
@@ -90,12 +90,12 @@ public sealed class DesktopFiles : IDesktopFiles
     public void RecycleAll(IReadOnlyList<string> paths, IntPtr owner)
     {
         var items = Distinct(paths);
-        items.ForEach(ThrowIfRefused);
         if (items.Count == 0)
         {
             return;
         }
 
+        ThrowIfRefused(items);
         var result = _engine.Run(new(FileOperation.Recycle, items, Owner: owner));
         if (!result.Cancelled)
         {
@@ -164,7 +164,7 @@ public sealed class DesktopFiles : IDesktopFiles
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            throw Path.Exists(from) && (e.HResult & 0xFFFF) is 80 or 183 ? FileErrors.Taken(to) : FileErrors.Explain(e, from);
+            throw Path.Exists(from) && FileErrors.IsTaken(e) ? FileErrors.Taken(to) : FileErrors.Explain(e, from);
         }
     }
 
@@ -185,9 +185,9 @@ public sealed class DesktopFiles : IDesktopFiles
     private static List<string> Distinct(IReadOnlyList<string> paths) =>
         [.. paths.Select(Existing).Distinct(StringComparer.OrdinalIgnoreCase)];
 
-    private void ThrowIfRefused(string path)
+    private void ThrowIfRefused(IReadOnlyList<string> paths)
     {
-        if (_refusal(path) is { } reason)
+        if (_refusal(paths) is { } reason)
         {
             throw new IOException(reason);
         }
@@ -198,7 +198,13 @@ public sealed class DesktopFiles : IDesktopFiles
         foreach (var path in paths.Except(result.Recycled, StringComparer.OrdinalIgnoreCase))
         {
             var name = Path.GetFileName(path);
-            throw new IOException(Path.Exists(path)
+            var isThere = Path.Exists(path);
+            if (isThere && result.Reason is { } reason)
+            {
+                throw reason;
+            }
+
+            throw new IOException(isThere
                 ? $"\"{name}\" kunne ikke lægges i papirkurven, så den er ikke rørt."
                 : $"\"{name}\" er væk, men Windows bekræftede ikke, at den ligger i papirkurven. Kig efter den der.");
         }

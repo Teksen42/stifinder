@@ -1,6 +1,7 @@
 using Stifinder.Core.Ai;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
+using Stifinder.Core.Tests.Indexing;
 
 namespace Stifinder.Core.Tests.Ai;
 
@@ -76,16 +77,24 @@ public sealed class ClaudeQuestionTests : IDisposable
         Assert.Equal((new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 31)), (result.From!.Value, result.To!.Value));
     }
 
-    [Fact]
-    public async Task A_cpr_number_in_the_question_is_not_sent()
+    /// <summary>Whoever calls, and whatever they forgot to look for.</summary>
+    [Theory]
+    [MemberData(nameof(CprSpellings.Always), MemberType = typeof(CprSpellings))]
+    [MemberData(nameof(CprSpellings.WhenSent), MemberType = typeof(CprSpellings))]
+    public async Task A_cpr_number_is_not_sent(string number)
     {
+        _settings = _settings with { AiMaySeeExcerpts = true };
         _claude.Answers("""{"groups":[],"kinds":[],"extensions":[],"from":null,"to":null,"folder":null,"sort":"relevance"}""")
             .Answers("""{"order":[1],"best":null,"explanation":"x"}""");
+        var marked = $"fra {number} til";
 
-        await Assistant.InterpretAsync("lønseddel 000000-0000", Today, Token);
-        await Assistant.RankAsync("lønseddel 000000-0000", [new(1, "løn 0000000000.pdf", "Løn 000000 0000", FileKind.Pdf, Today, null)], Token);
+        await Assistant.InterpretAsync(marked, Today, Token);
+        await Assistant.RankAsync(marked, [new(1, marked, $"Sager {number}", FileKind.Pdf, Today, marked)], Token);
 
-        Assert.All(_claude.Bodies, body => Assert.DoesNotMatch(@"0{6}.?0{4}", body));
+        Assert.Contains("fra [CPR] til", _claude.UserText(0), StringComparison.Ordinal);
+        Assert.Equal(3, _claude.UserText(1).Split("fra [CPR] til").Length - 1); // the question, the name and the excerpt
+        Assert.Contains("Sager", _claude.UserText(1), StringComparison.Ordinal);
+        Assert.All([_claude.UserText(0), _claude.UserText(1)], text => Assert.DoesNotMatch(@"3\D{0,8}4|\uFF13\uFF14", text));
     }
 
     [Fact]

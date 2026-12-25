@@ -1,3 +1,4 @@
+using Stifinder.Core.Tests.Indexing;
 using Stifinder.Core.Tidy;
 
 namespace Stifinder.Core.Tests.Tidy;
@@ -32,8 +33,15 @@ public sealed class FolderNamesTests
     [InlineData("LPT9 ")]
     [InlineData("$Recycle.Bin")]
     [InlineData("---")]
-    [InlineData("000000-0000")]
+    [InlineData("R.{645FF040-5081-101B-9F08-00AA002F954E}")] // Windows opens the Recycle Bin instead of this folder.
+    [InlineData("Kontrolpanel .{21ec2020-3aea-1069-a2dd-08002b30309d}")]
+    [InlineData("{billeder}")]
     public void A_name_that_cannot_be_trusted_is_dropped(string? raw) => Assert.Null(FolderNames.Clean(raw));
+
+    [Theory]
+    [MemberData(nameof(CprSpellings.Always), MemberType = typeof(CprSpellings))]
+    [MemberData(nameof(CprSpellings.WhenSent), MemberType = typeof(CprSpellings))]
+    public void A_name_with_a_cpr_number_is_dropped(string number) => Assert.Null(FolderNames.Clean("Alma " + number));
 
     [Fact]
     public void A_long_name_is_cut_at_a_word_and_an_absurd_one_is_dropped()
@@ -78,7 +86,17 @@ public sealed class FolderNamesTests
     [InlineData("AUX", false)]
     [InlineData("punktum.", false)]
     [InlineData("mellemrum ", false)]
+    [InlineData("R.{645FF040-5081-101B-9F08-00AA002F954E}", false)]
+    [InlineData("{billeder}", false)]
     public void Only_a_plain_name_can_be_used_as_a_target(string name, bool usable) => Assert.Equal(usable, FolderNames.IsUsable(name));
+
+    [Fact]
+    public void A_long_name_is_never_cut_in_the_middle_of_a_character()
+    {
+        var name = FolderNames.Clean(new string('a', 39) + "\U0001F40B hvaler");
+
+        Assert.Equal(new string('a', 39), name);
+    }
 
     [Fact]
     public void A_taken_name_gets_a_number()
@@ -104,5 +122,15 @@ public sealed class FolderNamesTests
 
         Assert.EndsWith(" (2).pdf", free, StringComparison.Ordinal);
         Assert.InRange(free.Length, 1, 255);
+    }
+
+    [Fact]
+    public void Making_room_for_the_number_does_not_cut_a_character_in_half()
+    {
+        using var temp = new TempFolder();
+        var name = new string('a', 246) + "\U0001F40Baaa.pdf"; // 255 in all, and the cut falls inside the whale.
+        File.WriteAllText(@"\\?\" + temp.Combine(name), "");
+
+        Assert.Equal(new string('a', 246) + " (2).pdf", Path.GetFileName(FolderNames.FreePath(temp.Path, name)));
     }
 }

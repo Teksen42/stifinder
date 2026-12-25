@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Core.Settings;
 
@@ -33,7 +34,7 @@ public sealed partial class SmartSearch(
         ArgumentNullException.ThrowIfNull(question);
         var started = Stopwatch.GetTimestamp();
         var local = await Task.Run(() => SearchLocal(question, MostHits, cancellationToken), cancellationToken).ConfigureAwait(false);
-        var safeQuestion = CprGuard.Remove(question).Trim();
+        var safeQuestion = Gaps().Replace(CprMasker.MaskForSending(question).Replace(CprMasker.Replacement, " ", StringComparison.Ordinal), " ").Trim();
         if (safeQuestion.Length == 0 || !assistant.IsReady)
         {
             return new SmartAnswer(local, false, null, null, null);
@@ -128,11 +129,11 @@ public sealed partial class SmartSearch(
         string? excerpt = null;
         if (settings().AiMaySeeExcerpts && (hit.Snippet ?? index.GetText(entry.Id)) is { } text)
         {
-            excerpt = CprGuard.Remove(hit.Snippet ?? Snippets.Beginning(text, ExcerptLength));
+            excerpt = CprMasker.MaskForSending(hit.Snippet ?? Snippets.Beginning(text, ExcerptLength));
         }
 
         var modified = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(entry.ModifiedUtc, DateTimeKind.Utc), _time.LocalTimeZone));
-        return new RankCandidate(entry.Id, CprGuard.Remove(entry.Name), CprGuard.Remove(UserFolder().Replace(entry.Directory, "")), entry.Kind, modified, excerpt);
+        return new RankCandidate(entry.Id, CprMasker.MaskForSending(entry.Name), CprMasker.MaskForSending(UserFolder().Replace(entry.Directory, "")), entry.Kind, modified, excerpt);
     }
 
     private static SmartAnswer Fallback(SearchResult local, string notice) =>
@@ -153,4 +154,7 @@ public sealed partial class SmartSearch(
     /// <summary>The start of a path up to and including the name of the Windows user, which Claude has no use for.</summary>
     [GeneratedRegex(@"^[A-Za-z]:\\Users\\[^\\]+\\?", RegexOptions.CultureInvariant)]
     private static partial Regex UserFolder();
+
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex Gaps();
 }

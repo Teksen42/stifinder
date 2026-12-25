@@ -1,4 +1,5 @@
 using Stifinder.Core.Model;
+using Stifinder.Core.Search;
 
 namespace Stifinder.Cli.Commands;
 
@@ -33,8 +34,11 @@ internal static class FindCommand
         var services = context.OpenServices();
         var settings = services.Settings.Load();
 
+        // Getting ready to read the question takes a moment, so it happens while the index is loaded.
+        var ready = Task.Run(QueryParser.Prepare, cancellationToken);
         await using var index = services.CreateIndex(() => settings);
         await index.StartAsync(cancellationToken);
+        await ready;
         if (index.Snapshot().Count == 0)
         {
             throw new CliException("Der er ikke noget indeks endnu. Lav det med: stifinder-cli indeks");
@@ -67,6 +71,9 @@ internal static class FindCommand
         return hits.Count > 0 ? ExitCode.Ok : ExitCode.Failed;
     }
 
+    /// <summary>Claude has read more than the words, so its choice is not called a bad fit.</summary>
+    private static bool NothingFits(SmartAnswer answer) => answer.Result.NothingFits && answer.BestFileId is null;
+
     private static void WriteText(CommandContext context, SmartAnswer answer, List<SearchHit> hits)
     {
         var to = context.Io.Out;
@@ -79,6 +86,12 @@ internal static class FindCommand
         if (answer.Explanation is not null)
         {
             to.WriteLine($"Claude: {Danish.OneLine(answer.Explanation)}");
+            to.WriteLine();
+        }
+
+        if (NothingFits(answer))
+        {
+            to.WriteLine("Jeg fandt ikke noget, der passer godt. Det her ligner mest:");
             to.WriteLine();
         }
 
@@ -114,6 +127,7 @@ internal static class FindCommand
             answer.Explanation,
             answer.Notice,
             answer.Result.TotalMatches,
+            NothingFits = NothingFits(answer),
             Milliseconds = answer.Result.Elapsed.TotalMilliseconds,
             Hits = hits.Select((hit, i) => new
             {
@@ -124,6 +138,7 @@ internal static class FindCommand
                 hit.Entry.Kind,
                 hit.Entry.ModifiedUtc,
                 hit.Score,
+                hit.Fit,
                 hit.Reason,
                 Best = hit.Entry.Id == answer.BestFileId,
                 Snippet = withText ? hit.Snippet : null,

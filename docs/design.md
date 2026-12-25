@@ -64,4 +64,4 @@ read and write what the user can.
 - .NET 10, C#, warnings are errors. Comments say why, in plain English, and only where the code does not say it.
 - Tests are xUnit v3, on real files in `TempFolder`, and never touch the user's own files, registry or key.
 - `STIFINDER_DATA` points the app's own data somewhere else. `STIFINDER_ARTIFACTS` does the same for build output.
-- Commit messages are in Danish, short, one thing per commit, with no co-author line.
+- Commit messages are in Danish, short, one thing per commit, and they name Claude as co-author when it wrote the change.

@@ -47,6 +47,9 @@ internal static partial class TimeWords
         "|i aar|i fjor" +
         "|(?:i|sidste|last|on) (?:" + Weekday + ")s?";
 
+    /// <summary>How soon a month or a holiday must begin to be the one that is meant.</summary>
+    private const int DaysAhead = 92;
+
     private const string Moment = "(?:" + Relative + "|" + Absolute + ")";
     private const string End = @"(?![\w-])";
 
@@ -98,12 +101,32 @@ internal static partial class TimeWords
                 "siden" or "since" => new Period(moment.Before, null),
                 _ => new Period(moment.After, null),
             });
-        Take(In(), match => ReadMoment(match.Groups["a"].Value, today) is { } moment ? new Period(moment.From, moment.To) : null);
+        var hasHappened = PastTense().IsMatch(text);
+        var isPlan = Plan().IsMatch(text);
+        Take(In(), match => ReadMoment(match.Groups["a"].Value, today) is not { } moment || IsStillToCome(match, moment) ? null : new Period(moment.From, moment.To));
 
         Order(Newest(), SortOrder.Newest);
         Order(Oldest(), SortOrder.Oldest);
         Order(Largest(), SortOrder.Largest);
         return new TimeReading(text, new Period(from, to), sort);
+
+        // No file has been saved in a time that is still to come, so then the words are what the file is about. "I december"
+        // means the coming one when it is close, but "fra december" and "hvad lavede jeg i december" are about the last one.
+        bool IsStillToCome(Match match, Point moment)
+        {
+            if (moment.From > today)
+            {
+                return true;
+            }
+
+            var name = match.Groups["a"].Value;
+            if (hasHappened || FromTime().IsMatch(match.Value) || YearInText().IsMatch(name) || ReadRelative(name))
+            {
+                return false;
+            }
+
+            return moment.From.AddYears(1) <= today.AddDays(DaysAhead) || (isPlan && moment.To > today);
+        }
 
         void Take(Regex pattern, Func<Match, Period?> read) =>
             text = pattern.Replace(text, match =>
@@ -127,6 +150,9 @@ internal static partial class TimeWords
             });
         }
     }
+
+    /// <summary>"I dag", "sidste jul" and "i mandags" can only be meant in one way.</summary>
+    private static bool ReadRelative(string text) => RelativeOnly().IsMatch(text);
 
     /// <summary>1 to 12 for a month name in Danish or English, also shortened; otherwise 0.</summary>
     public static int MonthNumber(string word) => MonthNumbers.GetValueOrDefault(word);
@@ -394,6 +420,23 @@ internal static partial class TimeWords
 
     [GeneratedRegex(@"\b(?:\d{1,3} )?(?:stoerste|tungeste|largest|biggest|(?:der |som )?(?:fylder|fylde) mest|mest plads)" + End, RegexOptions.CultureInvariant)]
     private static partial Regex Largest();
+
+    [GeneratedRegex("^(?:" + Relative + ")$", RegexOptions.CultureInvariant)]
+    private static partial Regex RelativeOnly();
+
+    [GeneratedRegex(@"\b20\d\d$", RegexOptions.CultureInvariant)]
+    private static partial Regex YearInText();
+
+    [GeneratedRegex("^(?:fra|from) ", RegexOptions.CultureInvariant)]
+    private static partial Regex FromTime();
+
+    /// <summary>Common verbs in a form that says it has happened.</summary>
+    [GeneratedRegex(@"\b(?:var|havde|lavede|skrev|fik|koebte|tog|sendte|blev|kom|gik|betalte|gjorde|arbejdede|brugte|tjente|hentede|downloadede|gemte|afleverede|modtog|solgte|saa|sagde|skete|rejste|spiste|laeste|moedte|holdt|gav|was|were|had|did|made|wrote|got|bought|took|sent|paid|went|came|saved|worked|used|earned|happened|downloaded|received)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex PastTense();
+
+    /// <summary>Signs that the question is about what is going to happen.</summary>
+    [GeneratedRegex(@"\b(?:skal|hvornaar|when|will|shall|should|kommende|naeste|next)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex Plan();
 
     [GeneratedRegex(@"^(?:den|d\.|the) ", RegexOptions.CultureInvariant)]
     private static partial Regex Article();

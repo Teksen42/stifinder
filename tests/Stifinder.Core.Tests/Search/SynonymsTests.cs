@@ -35,6 +35,20 @@ public class SynonymsTests
     [InlineData("tax", "årsopgørelse")]
     [InlineData("lejekontrakt", "lease")]
     [InlineData("certifikat", "kursusbevis")]
+    [InlineData("strøm", "elregning")]
+    [InlineData("rental agreement", "lejekontrakt")]
+    [InlineData("bank statement", "kontoudtog")]
+    [InlineData("non disclosure agreement", "fortrolighedserklæring")]
+    [InlineData("sortering", "sort")]
+    [InlineData("bagage", "kuffert")]
+    [InlineData("bærbar", "computer")]
+    [InlineData("marriage certificate", "vielsesattest")]
+    [InlineData("dødsattest", "death certificate")]
+    [InlineData("betalingsservice", "opkrævning")]
+    [InlineData("recept", "prescription")]
+    [InlineData("vuggestue", "børnehave")]
+    [InlineData("literature review", "litteraturliste")]
+    [InlineData("synopsis", "problemformulering")]
     public void Knows_the_word_in_other_words(string word, string other) =>
         Assert.Contains(TextNormalizer.Normalize(other), Synonyms.For(TextNormalizer.Normalize(word)).Select(term => term.Text));
 
@@ -50,6 +64,25 @@ public class SynonymsTests
     [Fact]
     public void A_word_is_not_its_own_synonym() =>
         Assert.All(Synonyms.All, word => Assert.DoesNotContain(word, Synonyms.For(word).Select(term => term.Text)));
+
+    /// <summary>
+    /// A plural that is alone on a line is taken for a word of its own, and then "opgaver" no longer leads to what "opgave" does.
+    /// So it is either on the same line as its singular or not on the list, where it is found by its ending.
+    /// </summary>
+    [Fact]
+    public void A_plural_is_on_the_same_line_as_its_singular()
+    {
+        string[] notPlurals = ["flyer", "poster", "tjener"];
+        var strays =
+            from word in Synonyms.All.Except(notPlurals)
+            from ending in (string[])["r", "er"]
+            where word.Length > ending.Length + 3 && word.EndsWith(ending, StringComparison.Ordinal)
+            let singular = word[..^ending.Length]
+            where Synonyms.Knows(singular) && !Synonyms.SameAs(singular).Contains(word)
+            select $"{word} ({singular})";
+
+        Assert.Empty(strays);
+    }
 
     [Fact]
     public void Everything_on_the_list_is_normalized() =>
