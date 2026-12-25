@@ -24,7 +24,7 @@ internal sealed partial class FolderView : UserControl
         var more = new List<string>();
         if (summary.Folders > 0)
         {
-            more.Add("i " + DanishText.Count(summary.Folders, "undermappe", "undermapper"));
+            more.Add(DanishText.Count(summary.Folders, "undermappe", "undermapper"));
         }
 
         if (summary.CloudOnlyFiles > 0)

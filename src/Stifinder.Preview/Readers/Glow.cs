@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace Stifinder.Preview.Views;
+namespace Stifinder.Preview.Readers;
 
 /// <summary>The colours of a picture without its shapes. Stretched behind the picture it looks like light through glass.</summary>
 internal static class Glow

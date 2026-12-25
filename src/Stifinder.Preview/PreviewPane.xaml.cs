@@ -46,6 +46,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     private volatile PreviewSize _room = new(800, 800);
     private bool? _isWide;
     private string? _shownPath;
+    private (BitmapSource? Icon, BitmapSource? Glow) _glowingIcon;
     private PreviewItem? _item;
 
     public PreviewPane()
@@ -151,13 +152,14 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
 
     void IPreviewScreen.ShowNothing() => Clear("Vælg en fil for at se den her");
 
-    void IPreviewScreen.ShowMissing(string path) => Clear(PreviewLoader.MissingMessage);
+    void IPreviewScreen.ShowMessage(string message) => Clear(message);
 
     void IPreviewScreen.ShowWaiting(PreviewItem item)
     {
-        var icon = WindowsIcon.For(item.Extension, item.IsFolder);
+        // The icon may be what is slow.
+        var icon = WindowsIcon.IfKnown(item.Extension, item.IsFolder);
         ShowItem(item, []);
-        Put(new IconView(icon, null), Glow.Of(icon), isCut: false);
+        Put(new IconView(icon, null), GlowOf(icon), isCut: false);
         Busy.IsIndeterminate = true;
         Busy.Visibility = Visibility.Visible;
     }
@@ -166,21 +168,22 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
     {
         ShowItem(item, content.Facts);
         var icon = WindowsIcon.For(item.Extension, item.IsFolder);
+        var iconGlow = GlowOf(icon);
         var (view, light, isCut) = content switch
         {
-            PictureContent c => ((UIElement)new PictureView(c.Picture), c.Picture.Image, false),
+            PictureContent c => ((UIElement)new PictureView(c.Picture), c.Glow, false),
             PdfContent c => (new PdfView(c.Pages), null, false),
             TextContent c => (new TextView(c), null, c.IsCut),
             DocumentContent c => (new DocumentView(c), null, c.IsCut),
             TableContent c => (new TableView(c), null, c.Sheets.Any(sheet => sheet.IsCut)),
             ArchiveContent c => (new ArchiveView(c), null, c.IsCut),
-            FolderContent c => (new FolderView(icon, c.Summary, DateTime.Now), icon, false),
-            MediaContent c => (new MediaView(c, item.Name, icon), c.Media.Still ?? icon, false),
-            CloudContent c => (IconView.ForCloud(icon, c.Message, item.IsFolder), icon, false),
-            IconContent c => (new IconView(icon, c.Message), icon, false),
-            _ => (new IconView(icon, null), icon, false),
+            FolderContent c => (new FolderView(icon, c.Summary, DateTime.Now), iconGlow, false),
+            MediaContent c => (new MediaView(c, item.Name, icon), c.Glow ?? iconGlow, false),
+            CloudContent c => (IconView.ForCloud(icon, c.Message, item.IsFolder), iconGlow, false),
+            IconContent c => (new IconView(icon, c.Message), iconGlow, false),
+            _ => (new IconView(icon, null), iconGlow, false),
         };
-        Put(view, Glow.Of(light), isCut);
+        Put(view, light, isCut);
         Busy.IsIndeterminate = false;
         Busy.Visibility = Visibility.Collapsed;
     }
@@ -258,6 +261,16 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         ShowCopied(false);
     }
 
+    private BitmapSource? GlowOf(BitmapSource? icon)
+    {
+        if (!ReferenceEquals(icon, _glowingIcon.Icon))
+        {
+            _glowingIcon = (icon, Readers.Glow.Of(icon));
+        }
+
+        return _glowingIcon.Glow;
+    }
+
     private void Put(UIElement view, BitmapSource? glow, bool isCut)
     {
         Release();
@@ -266,7 +279,8 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         Image? light = null;
         if (glow is not null)
         {
-            light = new Image { Source = glow, Stretch = Stretch.Fill };
+            // An icon only gives a hint of colour. A picture may fill the room.
+            light = new Image { Source = glow, Stretch = Stretch.Fill, Opacity = view is PictureView ? 1 : 0.6 };
             RenderOptions.SetBitmapScalingMode(light, BitmapScalingMode.HighQuality);
         }
 
@@ -283,6 +297,7 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         _isWide = isWide;
         Facts.ItemsPanel = (ItemsPanelTemplate)Resources[isWide ? "FactColumns" : "FactRows"];
         Facts.ItemTemplate = (DataTemplate)Resources[isWide ? "FactColumn" : "FactRow"];
+        Facts.MinHeight = isWide ? 0 : 88;
         FileName.FontSize = isWide ? 18 : 14;
         FileName.LineHeight = isWide ? 25 : 20;
         FileName.MaxHeight = FileName.LineHeight * 2;

@@ -7,7 +7,8 @@ internal interface IPreviewScreen
 {
     void ShowNothing();
 
-    void ShowMissing(string path);
+    /// <summary>There is nothing to show about the file, and this is why.</summary>
+    void ShowMessage(string message);
 
     /// <summary>The content takes long enough to notice, so the name and facts are shown meanwhile.</summary>
     void ShowWaiting(PreviewItem item);
@@ -55,10 +56,17 @@ internal sealed class PreviewSession(
             await Task.Delay(timing.Debounce, token);
 
             // Even asking for the size can take seconds on a network drive that is asleep.
-            var item = await Task.Run(() => files.Look(path), token).WaitAsync(timing.Longest, token);
+            var looking = Task.Run(() => files.Look(path), token);
+            if (await Task.WhenAny(looking, Task.Delay(timing.Patience, token)) != looking)
+            {
+                token.ThrowIfCancellationRequested();
+                screen.ShowMessage("Venter på drevet …");
+            }
+
+            var item = await looking.WaitAsync(timing.Longest, token);
             if (item is null)
             {
-                screen.ShowMissing(path);
+                screen.ShowMessage(PreviewLoader.MissingMessage);
                 return;
             }
 
@@ -97,7 +105,7 @@ internal sealed class PreviewSession(
         {
             if (!token.IsCancellationRequested)
             {
-                screen.ShowMissing(path);
+                screen.ShowMessage("Drevet svarer ikke.");
             }
         }
     }

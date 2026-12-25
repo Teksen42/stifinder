@@ -45,7 +45,7 @@ internal static class PowerPointReader
         foreach (var slide in slides.Take(MostSlides).TakeWhile(_ => letters < MostLetters))
         {
             shown++;
-            blocks.Add(new DocBlock(BlockKind.Label, [new DocSpan("Slide " + shown.ToString(CultureInfo.InvariantCulture))]));
+            blocks.Add(new DocBlock(BlockKind.Label, [new DocSpan("Slide " + shown.ToString(CultureInfo.InvariantCulture))], shown - 1));
             var before = blocks.Count;
             try
             {

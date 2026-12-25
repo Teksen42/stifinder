@@ -19,14 +19,35 @@ internal static unsafe partial class WindowsIcon
     private const int Jumbo = 4;
     private const int ExtraLarge = 2;
 
-    private static readonly ConcurrentDictionary<(string, bool), BitmapSource?> Known = new();
+    private static readonly ConcurrentDictionary<(string, bool), BitmapSource> Known = new();
+    private static readonly Lock OneAtATime = new();
 
-    /// <summary>Can be called from any thread. Null only when Windows has no answer.</summary>
+    /// <summary>Can be called from any thread, and may take a moment the first time. Null only when Windows has no answer.</summary>
     public static BitmapSource? For(string extension, bool isFolder)
     {
-        var key = (extension.Length > 20 ? "" : extension, isFolder);
-        return Known.GetOrAdd(key, static k => Load(k.Item1, k.Item2));
+        if (IfKnown(extension, isFolder) is { } known)
+        {
+            return known;
+        }
+
+        // Windows answers with nothing now and then when several threads ask at once.
+        lock (OneAtATime)
+        {
+            if (IfKnown(extension, isFolder) is { } justFound)
+            {
+                return justFound;
+            }
+
+            // Only a found icon is remembered, so one bad moment does not leave the kind without an icon.
+            var key = KeyOf(extension, isFolder);
+            return Load(key.Extension, isFolder) is { } icon ? Known[key] = icon : null;
+        }
     }
+
+    /// <summary>The icon if it has been found before. Never waits.</summary>
+    public static BitmapSource? IfKnown(string extension, bool isFolder) => Known.GetValueOrDefault(KeyOf(extension, isFolder));
+
+    private static (string Extension, bool IsFolder) KeyOf(string extension, bool isFolder) => (extension.Length > 20 ? "" : extension, isFolder);
 
     private static BitmapSource? Load(string extension, bool isFolder)
     {

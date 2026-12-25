@@ -15,7 +15,7 @@ internal static class Motion
     {
         if (IsOn)
         {
-            element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, Short) { FillBehavior = FillBehavior.Stop });
+            element.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, element.Opacity, Short) { FillBehavior = FillBehavior.Stop });
         }
     }
 

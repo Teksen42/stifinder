@@ -116,7 +116,18 @@ public sealed class PreviewSessionTests
         Assert.Equal(["tom"], _screen.Seen);
 
         await session.ShowAsync(@"C:\mangler.txt");
-        Assert.Equal("mangler mangler.txt", _screen.Seen.Last());
+        Assert.Equal(PreviewLoader.MissingMessage, _screen.Seen.Last());
+    }
+
+    [Fact]
+    public async Task A_drive_that_does_not_answer_is_not_waited_for()
+    {
+        var session = Session((item, _) => Task.FromResult(Content(item)));
+
+        await session.ShowAsync(@"C:\sover.txt").WaitAsync(TimeSpan.FromSeconds(2.5), TestContext.Current.CancellationToken);
+
+        Assert.Equal(["Venter på drevet …", "Drevet svarer ikke."], _screen.Seen);
+        Assert.Empty(_loaded);
     }
 
     private PreviewSession Session(Func<PreviewItem, CancellationToken, Task<PreviewContent>> load) => new(
@@ -139,7 +150,7 @@ public sealed class PreviewSessionTests
 
         public void ShowNothing() => Seen.Enqueue("tom");
 
-        public void ShowMissing(string path) => Seen.Enqueue("mangler " + Path.GetFileName(path));
+        public void ShowMessage(string message) => Seen.Enqueue(message);
 
         public void ShowWaiting(PreviewItem item) => Seen.Enqueue("venter " + item.Name);
 
@@ -152,9 +163,15 @@ public sealed class PreviewSessionTests
 
     private sealed class FakeFiles : IPreviewFiles
     {
-        public PreviewItem? Look(string path) => path.Contains("mangler", StringComparison.Ordinal)
-            ? null
-            : new(path, Path.GetFileName(path), @"C:\", "txt", FileKind.Text, 1, DateTime.Now, DateTime.Now, false);
+        public PreviewItem? Look(string path)
+        {
+            if (path.Contains("sover", StringComparison.Ordinal))
+            {
+                Thread.Sleep(3000);
+            }
+
+            return path.Contains("mangler", StringComparison.Ordinal) ? null : new(path, Path.GetFileName(path), @"C:\", "txt", FileKind.Text, 1, DateTime.Now, DateTime.Now, false);
+        }
 
         public Stream OpenRead(string path) => Stream.Null;
     }

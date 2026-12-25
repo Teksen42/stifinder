@@ -16,7 +16,8 @@ internal abstract record PreviewContent
     public IReadOnlyList<Fact> Facts { get; init; } = [];
 }
 
-internal sealed record PictureContent(Picture Picture) : PreviewContent;
+/// <param name="Glow">The colours of the picture, for the light behind it.</param>
+internal sealed record PictureContent(Picture Picture, BitmapSource? Glow) : PreviewContent;
 
 internal sealed record PdfContent(PdfPages Pages) : PreviewContent;
 
@@ -27,7 +28,7 @@ internal sealed record DocumentContent(IReadOnlyList<DocBlock> Blocks, bool IsCu
 internal sealed record TableContent(IReadOnlyList<TableSheet> Sheets) : PreviewContent;
 
 /// <param name="CanPlay">False for a file that is not really sound or video.</param>
-internal sealed record MediaContent(string Path, bool IsVideo, MediaFacts Media, bool CanPlay) : PreviewContent;
+internal sealed record MediaContent(string Path, bool IsVideo, MediaFacts Media, BitmapSource? Glow, bool CanPlay) : PreviewContent;
 
 internal sealed record ArchiveContent(IReadOnlyList<ZipItem> Items, bool IsCut) : PreviewContent;
 

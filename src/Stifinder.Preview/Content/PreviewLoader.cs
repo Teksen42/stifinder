@@ -19,6 +19,9 @@ internal sealed class PreviewLoader(IPreviewFiles files)
     public async Task<PreviewContent> LoadAsync(PreviewItem item, PreviewSize size, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        // Windows can be slow to find an icon the first time. It is remembered, so the window gets it at once.
+        WindowsIcon.For(item.Extension, item.IsFolder);
         if (item.IsCloudOnly)
         {
             return Cloud(item);
@@ -123,7 +126,7 @@ internal sealed class PreviewLoader(IPreviewFiles files)
             facts.Add(new Fact("Sider", DanishText.Number(picture.Pages)));
         }
 
-        return new PictureContent(picture) { Facts = facts };
+        return new PictureContent(picture, Glow.Of(picture.Image)) { Facts = facts };
     }
 
     private PreviewContent ReadText(PreviewItem item, CancellationToken cancellationToken)
@@ -170,7 +173,7 @@ internal sealed class PreviewLoader(IPreviewFiles files)
         var isVideo = item.Kind == FileKind.Video;
         if (!MediaReader.IsPlayable(Read(item, stream => ReadStart(stream, 4096))))
         {
-            return new MediaContent(item.Path, isVideo, new MediaFacts(null, 0, 0, null, null, null), CanPlay: false);
+            return new MediaContent(item.Path, isVideo, new MediaFacts(null, 0, 0, null, null, null), Glow: null, CanPlay: false);
         }
 
         var media = await MediaReader.ReadAsync(item.Path, isVideo, cancellationToken).ConfigureAwait(false);
@@ -185,7 +188,7 @@ internal sealed class PreviewLoader(IPreviewFiles files)
             facts.Add(new Fact("Mål", $"{media.Width} × {media.Height}"));
         }
 
-        return new MediaContent(item.Path, isVideo, media, CanPlay: true) { Facts = facts };
+        return new MediaContent(item.Path, isVideo, media, Glow.Of(media.Still), CanPlay: true) { Facts = facts };
     }
 
     private static PreviewContent ToContent(OfficeText document, string pagesLabel)
@@ -214,6 +217,11 @@ internal sealed class PreviewLoader(IPreviewFiles files)
         }
 
         var isCut = zip.TotalItems > zip.Items.Count;
+        foreach (var extension in zip.Items.Select(item => ArchiveRow.ExtensionOf(item.Name)).Distinct().Take(50))
+        {
+            WindowsIcon.For(extension, isFolder: false);
+        }
+
         var listed = zip.Items.Where(item => !item.IsFolder).ToList();
         var facts = new List<Fact> { new("Indhold", isCut ? "over " + DanishText.Number(zip.Items.Count) + " filer" : DanishText.Count(listed.Count, "fil", "filer")) };
         if (!isCut)

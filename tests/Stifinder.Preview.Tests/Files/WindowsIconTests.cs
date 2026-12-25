@@ -17,4 +17,15 @@ public sealed class WindowsIconTests
         Assert.InRange(icon.PixelWidth, 32, 256);
         Assert.Same(icon, WindowsIcon.For(extension, isFolder));
     }
+
+    /// <summary>The loader asks from background threads, several at a time.</summary>
+    [Fact]
+    public async Task Many_can_ask_at_once()
+    {
+        var extensions = Enumerable.Range(0, 300).Select(i => $"ukendt{i}").ToList();
+
+        var icons = await Task.WhenAll(extensions.Select(extension => Task.Run(() => WindowsIcon.For(extension, isFolder: false))));
+
+        Assert.Equal(0, icons.Count(icon => icon is null));
+    }
 }

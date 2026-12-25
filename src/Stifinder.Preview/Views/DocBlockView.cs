@@ -146,12 +146,16 @@ internal sealed class DocBlockView : Decorator
         return border;
     }
 
+    /// <summary>With a line over it, except for the first.</summary>
     private static StackPanel Label(DocBlock block)
     {
         var text = Text(block.Spans, 12, new Thickness(0, 0, 0, 2));
         text.FontWeight = FontWeights.SemiBold;
         text.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
-        return new StackPanel { Children = { Line(new Thickness(0, 14, 0, 12)), text } };
+        var line = Line(new Thickness(0, 14, 0, 12));
+        line.Visibility = block.Level > 0 ? Visibility.Visible : Visibility.Hidden;
+        line.Margin = block.Level > 0 ? line.Margin : new Thickness(0, 4, 0, 4);
+        return new StackPanel { Children = { line, text } };
     }
 
     private static Border Line(Thickness margin)
