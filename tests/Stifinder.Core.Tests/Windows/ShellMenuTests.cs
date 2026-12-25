@@ -10,6 +10,9 @@ public sealed class ShellMenuTests : IDisposable
     private const string Code = @"C:\Programmer\Microsoft VS Code\Code.exe";
     private const string Idea = @"C:\Program Files\JetBrains\IntelliJ IDEA 2026.2.2\bin\idea64.exe";
     private const string ClassicKey = Classes + @"CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
+
+    // The menu Windows 11 got with the update in November 2026.
+    private const string NewerClassicKey = Classes + @"CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}";
     private const string CodeKey = Classes + "VSCodeContextMenu";
     private static readonly string[] Places = [@"Directory\shell", @"Directory\Background\shell", @"Drive\shell", @"*\shell"];
     private readonly TestRegistry _registry = new();
@@ -185,6 +188,7 @@ public sealed class ShellMenuTests : IDisposable
 
         Assert.True(_menu.ClassicMenuEnabled);
         Assert.Equal("", _registry.Value(ClassicKey + @"\InprocServer32"));
+        Assert.Equal("", _registry.Value(NewerClassicKey + @"\InprocServer32"));
 
         _menu.ClassicMenuEnabled = false;
 
@@ -201,6 +205,21 @@ public sealed class ShellMenuTests : IDisposable
 
         Assert.False(_menu.ClassicMenuEnabled);
         Assert.Equal(@"C:\noget.dll", _registry.Value(ClassicKey + @"\InprocServer32"));
+    }
+
+    /// <summary>The well-known switch from before November 2026 does nothing in a newer Windows, so it counts as off.</summary>
+    [Fact]
+    public void Half_a_switch_is_off_and_can_be_completed_or_removed()
+    {
+        _registry.Set(ClassicKey + @"\InprocServer32", null, "");
+        Assert.False(_menu.ClassicMenuEnabled);
+
+        _menu.ClassicMenuEnabled = true;
+        Assert.True(_menu.ClassicMenuEnabled);
+
+        _registry.Root.DeleteSubKeyTree(NewerClassicKey);
+        _menu.ClassicMenuEnabled = false;
+        Assert.Empty(_registry.SubKeys(@"Software\Classes"));
     }
 
     [Fact]

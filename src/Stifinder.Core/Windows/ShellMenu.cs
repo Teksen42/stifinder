@@ -11,8 +11,16 @@ namespace Stifinder.Core.Windows;
 public sealed partial class ShellMenu : IShellMenu
 {
     private const string Classes = @"Software\Classes";
-    private const string ClassicKey = Classes + @"\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
-    private const string ClassicServer = ClassicKey + @"\InprocServer32";
+
+    // The new menu in Windows 11, and the one that replaced it with the update in November 2026 (KB5132061). Windows
+    // before that only looks at the first, and the second does no harm there.
+    private static readonly string[] ClassicKeys =
+    [
+        Classes + @"\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}",
+        Classes + @"\CLSID\{51668040-5e31-4023-bbe3-149163bd80f1}",
+    ];
+
+    private const string Server = @"\InprocServer32";
 
     // VS Code installs an entry for the first menu in Windows 11, but keeps it hidden until this key is there.
     private const string CodeFirstMenu = Classes + @"\VSCodeContextMenu";
@@ -54,24 +62,22 @@ public sealed partial class ShellMenu : IShellMenu
 
     public bool ClassicMenuEnabled
     {
-        get
-        {
-            // It is the empty value that does it: Windows then finds no new menu to load and shows the old one.
-            using var server = _currentUser.OpenSubKey(ClassicServer);
-            return server?.GetValue(null) is "";
-        }
+        get => ClassicKeys.All(IsSwitchedOff);
 
         set
         {
-            if (value)
+            foreach (var key in ClassicKeys)
             {
-                using var server = _currentUser.CreateSubKey(ClassicServer);
-                server.SetValue(null, "");
-            }
-            else if (ClassicMenuEnabled)
-            {
-                _currentUser.DeleteSubKeyTree(ClassicServer, throwOnMissingSubKey: false);
-                RemoveEmpty(ClassicKey);
+                if (value)
+                {
+                    using var server = _currentUser.CreateSubKey(key + Server);
+                    server.SetValue(null, "");
+                }
+                else if (IsSwitchedOff(key))
+                {
+                    _currentUser.DeleteSubKeyTree(key + Server, throwOnMissingSubKey: false);
+                    RemoveEmpty(key);
+                }
             }
 
             _notifyWindows();
@@ -179,6 +185,13 @@ public sealed partial class ShellMenu : IShellMenu
         }
 
         return true;
+    }
+
+    /// <summary>It is the empty value that does it: Windows then finds no new menu to load and shows the old one.</summary>
+    private bool IsSwitchedOff(string classicKey)
+    {
+        using var server = _currentUser.OpenSubKey(classicKey + Server);
+        return server?.GetValue(null) is "";
     }
 
     /// <summary>Left alone when VS Code's own installer has made the key, which it does when the user asks for the entry.</summary>

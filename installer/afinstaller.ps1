@@ -114,11 +114,12 @@ try {
         else { Write-Trin 'Det bliver liggende, så du kan installere igen og fortsætte.' }
     }
 
-    $klassisk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32')
-    if ($klassisk) {
-        $klassisk.Dispose()
-        Write-Obs 'Windows'' gamle højreklikmenu er slået til og er ikke ændret. Vil du have den nye tilbage, så slet nøglen'
-        Write-Trin '    HKEY_CURRENT_USER\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}, og genstart computeren.'
+    $klassisk = @('{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}', '{51668040-5e31-4023-bbe3-149163bd80f1}' |
+        ForEach-Object { "Software\Classes\CLSID\$_" } |
+        Where-Object { Test-Path -LiteralPath "HKCU:\$_\InprocServer32" })
+    if ($klassisk.Count -gt 0) {
+        Write-Obs 'Windows'' gamle højreklikmenu er slået til og er ikke ændret. Vil du have den nye tilbage, så slet dette i Registreringseditor, og genstart computeren:'
+        $klassisk | ForEach-Object { Write-Trin "    HKEY_CURRENT_USER\$_" }
     }
 
     Write-Host ''
