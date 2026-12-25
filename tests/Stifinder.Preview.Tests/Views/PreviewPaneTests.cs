@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -187,6 +188,33 @@ public sealed partial class PreviewPaneTests : IDisposable
             pane.Visibility = Visibility.Collapsed;
             await Drawings.WaitUntilGoneAsync(process);
         }, limits: DrawingLimits.Usual with { Idle = TimeSpan.FromMilliseconds(300) });
+    });
+
+    /// <summary>The window lays text out itself. Before there was a limit, these held it for more than a minute.</summary>
+    [Theory]
+    [InlineData("a.txt")]
+    [InlineData("a.md")]
+    [InlineData("a.csv")]
+    [InlineData("a.docx")]
+    [InlineData("a.zip")]
+    public Task Text_made_to_be_slow_does_not_hold_the_window(string name) => Ui.RunAsync(async () =>
+    {
+        var path = _folder.Combine(name);
+        var slow = "a" + new string('\u0301', name == "a.zip" ? 30_000 : 90_000);
+        _ = name switch
+        {
+            "a.docx" => OfficeFiles.Word(path, OfficeFiles.Paragraph(slow)),
+            "a.zip" => OfficeFiles.Zip(path, (slow, "x")),
+            _ => _folder.Write(name, slow),
+        };
+        var clock = Stopwatch.StartNew();
+        await Ui.WithPaneAsync(path, pane =>
+        {
+            // A table draws its cells itself, so there is no text to find.
+            Assert.True(Ui.All<TableView>(pane).Any() || Ui.TextOf(pane).Contains("a\u0301", StringComparison.Ordinal));
+            return Task.CompletedTask;
+        });
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"{clock.Elapsed}");
     });
 
     [Fact]

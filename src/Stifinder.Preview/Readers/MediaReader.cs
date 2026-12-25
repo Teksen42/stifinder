@@ -54,6 +54,6 @@ internal static class MediaReader
             clean.Append(char.IsControl(letter) ? ' ' : letter);
         }
 
-        return clean.ToString().Trim() is { Length: > 0 } result ? result : null;
+        return clean.ToString().Trim() is { Length: > 0 } result ? ForScreen.Name(result) : null;
     }
 }

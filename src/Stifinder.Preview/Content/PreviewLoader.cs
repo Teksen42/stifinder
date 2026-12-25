@@ -148,6 +148,8 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
             return new IconContent();
         }
 
+        text = ForScreen.Text(text);
+
         switch (PreviewChoices.For(item))
         {
             case PreviewChoice.Csv:
@@ -157,7 +159,7 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
                     Facts = [new Fact("Rækker", (sheet.IsCut ? "over " : "") + DanishText.Number(sheet.Rows.Count)), new Fact("Kolonner", DanishText.Number(sheet.Header.Count))],
                 };
             case PreviewChoice.Markdown:
-                return new DocumentContent(MarkdownReader.Read(text), isCut);
+                return new DocumentContent(ForScreen.Blocks(MarkdownReader.Read(text)), isCut);
             default:
                 var isCode = item.Kind is FileKind.Code or FileKind.Other || Languages.IsCode(item.Extension) || item.Extension is "log" or "tex" or "bib";
                 var lines = CodeLines.From(text, Languages.ForExtension(item.Extension));
@@ -209,7 +211,7 @@ internal sealed class PreviewLoader(IPreviewFiles files, DrawingHost drawing)
             return new IconContent("Der er ingen tekst i dokumentet.");
         }
 
-        return new DocumentContent(document.Blocks, document.IsCut)
+        return new DocumentContent(ForScreen.Blocks(document.Blocks), document.IsCut)
         {
             Facts = document.Pages is { } pages ? [new Fact(pagesLabel, DanishText.Number(pages))] : [],
         };
