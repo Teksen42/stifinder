@@ -30,6 +30,8 @@
     <SolidColorBrush x:Key="Thumb" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <SolidColorBrush x:Key="ThumbHover" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
     <SolidColorBrush x:Key="CloseHover" Color="{DynamicResource {x:Static SystemColors.HighlightColorKey}}" />
+    <!-- Keywords in code in the preview. Its own choice is the accent, which here is the colour of text in quotes. -->
+    <SolidColorBrush x:Key="Stifinder.Preview.Keyword" Color="{DynamicResource {x:Static SystemColors.WindowTextColorKey}}" />
     <Color x:Key="GlowColor">Transparent</Color>
     <Color x:Key="EdgeGlowColor">Transparent</Color>
     <Color x:Key="ShadowColor">#000000</Color>
