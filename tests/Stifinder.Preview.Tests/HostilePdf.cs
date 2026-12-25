@@ -28,7 +28,37 @@ internal static class HostilePdf
         $"<< /Type /Page /Parent 2 0 R /MediaBox [{box}] /Contents 4 0 R /Resources << >> >>",
         "<< /Length 28 >>\nstream\n0.2 0.3 0.8 rg 0 0 50 50 re f\nendstream");
 
-    private static string Write(string path, params string[] objects)
+    /// <summary>
+    /// An ordinary page that asks for a password. What the password is nobody knows, and nothing in it is really encrypted:
+    /// whoever opens it tries an empty one first, and finds that it is not that.
+    /// </summary>
+    /// <param name="version">3 and 4 are the old ways, 6 is the one of today, and 0 is a lock Windows has never heard of.</param>
+    public static string WithPassword(string path, int version)
+    {
+        var noise = new Random(version);
+        string Noise(int length) => "<" + string.Concat(Enumerable.Range(0, length).Select(_ => noise.Next(256).ToString("X2", CultureInfo.InvariantCulture))) + ">";
+        var shared = $"/Filter /Standard /P -44 /R {version} /O {Noise(version == 6 ? 48 : 32)} /U {Noise(version == 6 ? 48 : 32)}";
+        var filters = (string method, int length) => $"/CF << /StdCF << /CFM /{method} /AuthEvent /DocOpen /Length {length} >> >> /StmF /StdCF /StrF /StdCF";
+        var encryption = version switch
+        {
+            3 => $"<< {shared} /V 2 /Length 128 >>",
+            4 => $"<< {shared} /V 4 /Length 128 {filters("AESV2", 16)} >>",
+            6 => $"<< {shared} /V 5 /Length 256 {filters("AESV3", 32)} /OE {Noise(32)} /UE {Noise(32)} /Perms {Noise(16)} >>",
+            _ => "<< /Filter /Novafikt.Lock /V 1 >>",
+        };
+        return WriteWith(path, $"/Encrypt 5 0 R /ID [{Noise(16)} {Noise(16)}]",
+        [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << >> >>",
+            "<< /Length 28 >>\nstream\n0.2 0.3 0.8 rg 0 0 50 50 re f\nendstream",
+            encryption,
+        ]);
+    }
+
+    private static string Write(string path, params string[] objects) => WriteWith(path, "", objects);
+
+    private static string WriteWith(string path, string trailer, string[] objects)
     {
         var pdf = new StringBuilder("%PDF-1.4\n");
         var offsets = new List<int>();
@@ -41,7 +71,7 @@ internal static class HostilePdf
         var table = pdf.Length;
         pdf.Append(CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
         offsets.ForEach(offset => pdf.Append(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n"));
-        pdf.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{table}\n%%EOF\n");
+        pdf.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R {trailer} >>\nstartxref\n{table}\n%%EOF\n");
         File.WriteAllText(path, pdf.ToString(), Encoding.ASCII);
         return path;
     }

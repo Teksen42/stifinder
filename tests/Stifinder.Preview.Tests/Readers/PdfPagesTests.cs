@@ -59,6 +59,17 @@ public sealed class PdfPagesTests : IDisposable
         Assert.Equal(1, host.Starts); // a broken file is no reason for a new process
     }
 
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(6)]
+    [InlineData(0)]
+    public async Task A_pdf_with_a_password_says_that_it_has_one(int version)
+    {
+        var problem = await Assert.ThrowsAsync<PreviewProblemException>(() => PdfPages.OpenAsync(Host(), HostilePdf.WithPassword(_folder.Combine("a.pdf"), version), None));
+        Assert.Equal("Filen er beskyttet med adgangskode. Åbn filen for at se den.", problem.Message);
+    }
+
     /// <summary>
     /// Found in the security review on 25 December 2026. Windows' own PDF reader does not finish drawing the page, does
     /// not stop when it is told to, and goes on using a processor. So the process it runs in is stopped.

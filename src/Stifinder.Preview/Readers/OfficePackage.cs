@@ -153,7 +153,7 @@ internal sealed class OfficePackage
         stream.Position = 0;
         if (isOld)
         {
-            throw new PreviewProblemException("Filen er beskyttet med adgangskode eller gemt i et ældre format.");
+            throw new PreviewProblemException("Filen er beskyttet med adgangskode eller gemt i et ældre format. Åbn filen for at se den.");
         }
     }
 }

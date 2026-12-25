@@ -43,7 +43,7 @@ internal sealed class PdfPages
             {
                 DrawingProblem.CloudOnly => new CloudOnlyException(),
                 DrawingProblem.Passing => new PreviewProblemException("PDF-filen kan ikke læses lige nu.", e),
-                DrawingProblem.Password => new PreviewProblemException("PDF-filen er beskyttet med adgangskode.", e),
+                DrawingProblem.Password => new PreviewProblemException("Filen er beskyttet med adgangskode. Åbn filen for at se den.", e),
                 DrawingProblem.Empty => new PreviewProblemException("PDF-filen har ingen sider.", e),
                 DrawingProblem.TookTooLong => new PreviewProblemException("PDF-filen tager for lang tid at læse.", e),
                 DrawingProblem.NoProcess => new PreviewProblemException("PDF-filer kan ikke vises lige nu.", e),

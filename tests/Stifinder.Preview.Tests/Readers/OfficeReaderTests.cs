@@ -124,7 +124,7 @@ public sealed class OfficeReaderTests : IDisposable
         var path = _folder.Combine("a.docx");
         File.WriteAllBytes(path, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, .. new byte[1000]]);
         var problem = Assert.Throws<PreviewProblemException>(() => Word(path));
-        Assert.Contains("adgangskode", problem.Message, StringComparison.Ordinal);
+        Assert.Equal("Filen er beskyttet med adgangskode eller gemt i et ældre format. Åbn filen for at se den.", problem.Message);
     }
 
     [Fact]

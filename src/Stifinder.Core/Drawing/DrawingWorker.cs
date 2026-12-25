@@ -17,6 +17,9 @@ internal sealed class DrawingWorker
     private const int NoSuchCodec = unchecked((int)0x88982F50);
     private const double OrdinaryPage = 1.414;
 
+    /// <summary>How much of each end of a PDF is looked through for a lock.</summary>
+    private const int EndOfPdf = 4 * 1024 * 1024;
+
     private (string Path, PdfDocument Document)? _kept;
 
     public DrawingReply Answer(DrawingRequest request)
@@ -60,7 +63,16 @@ internal sealed class DrawingWorker
     {
         _kept = null; // a file that is opened again may have changed
         using var file = SafeOpen.Read(request.Path);
-        var document = Document(request, file);
+        PdfDocument document;
+        try
+        {
+            document = Document(request, file);
+        }
+        catch (Exception e) when (e.HResult != WrongPassword && !ReadingWorker.IsPassing(e) && IsLocked(file))
+        {
+            return new DrawingReply(DrawingStatus.Password);
+        }
+
         if (document.PageCount == 0)
         {
             return new DrawingReply(DrawingStatus.Empty);
@@ -102,6 +114,26 @@ internal sealed class DrawingWorker
         var document = Load(new MemoryStream(bytes, writable: false));
         _kept = (request.Path, document);
         return document;
+    }
+
+    /// <summary>
+    /// Windows only says that it is the password for the older kinds of lock. For the newest one (AES-256) and for those it
+    /// does not know it can give numbers that are not described anywhere. A PDF with a lock says so itself, in plain text, in the list of its parts at the end of the file or, when it is made for the web, at the start.
+    /// </summary>
+    private static bool IsLocked(FileStream file)
+    {
+        var part = new byte[(int)Math.Min(file.Length, EndOfPdf)];
+        foreach (var start in new[] { file.Length - part.Length, 0 })
+        {
+            file.Position = start;
+            var read = file.ReadAtLeast(part, part.Length, throwOnEndOfStream: false);
+            if (part.AsSpan(0, read).IndexOf("/Encrypt"u8) >= 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static PdfDocument Load(Stream stream) => PdfDocument.LoadFromStreamAsync(stream.AsRandomAccessStream()).AsTask().GetAwaiter().GetResult();

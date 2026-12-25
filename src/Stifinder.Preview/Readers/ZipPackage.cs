@@ -86,7 +86,7 @@ internal sealed class ZipPackage
     {
         if (item.IsEncrypted)
         {
-            throw new PreviewProblemException("Filen er beskyttet med adgangskode.");
+            throw new PreviewProblemException("Filen er beskyttet med adgangskode. Åbn filen for at se den.");
         }
 
         var header = new byte[30];
