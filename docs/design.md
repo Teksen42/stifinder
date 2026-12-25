@@ -61,6 +61,16 @@ that limits their memory and ends them with the program. A file that ends its re
 written off, and the next file gets a new process. This is not a sandbox: the reading process runs as the user and can
 read and write what the user can.
 
+The preview does the same with what Windows itself has to read: the pages of a PDF, pictures, and the length and cover of
+sound and video. `DrawingHost` has one process for each pane, which is asked for one page or picture at a time, with a path
+and a width, and answers with raw pixels, never with a picture file the window would have to decode. The size is checked
+against what was asked for before any memory is set aside. The process stays while a PDF or a picture is on screen, so
+scrolling does not wait for it to start, and is closed 30 seconds after the last use, or with the window. It gets ten
+seconds for a page, and half a second once nobody wants the page any more. Then it is stopped, the page says "Siden kunne
+ikke vises", and the next page gets a new process. The window never draws the page itself instead.
+
+What the window does lay out itself is text, on the one thread it has. `ForScreen` holds it to what can be laid out at once.
+
 ## Conventions
 
 - .NET 10, C#, warnings are errors. Comments say why, in plain English, and only where the code does not say it.
