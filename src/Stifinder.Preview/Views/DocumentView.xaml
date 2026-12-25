@@ -1,0 +1,13 @@
+<UserControl x:Class="Stifinder.Preview.Views.DocumentView"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:Stifinder.Preview.Views">
+    <ItemsControl x:Name="Blocks" Margin="0,6" Style="{DynamicResource PreviewList}">
+        <ItemsControl.ItemTemplate>
+            <DataTemplate>
+                <views:DocBlockView MaxWidth="760" Margin="20,0,18,0" Block="{Binding Mode=OneTime}" />
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>

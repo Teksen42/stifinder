@@ -3,6 +3,7 @@
     <Project Path="src/Stifinder.App/Stifinder.App.csproj" />
     <Project Path="src/Stifinder.Cli/Stifinder.Cli.csproj" />
     <Project Path="src/Stifinder.Core/Stifinder.Core.csproj" />
+    <Project Path="src/Stifinder.Preview/Stifinder.Preview.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Stifinder.App.Tests/Stifinder.App.Tests.csproj" />
@@ -10,5 +11,6 @@
     <Project Path="tests/Stifinder.Core.Tests/Stifinder.Core.Tests.csproj" />
     <Project Path="tests/Stifinder.Fixtures/Stifinder.Fixtures.csproj" />
     <Project Path="tests/Stifinder.Safety.Tests/Stifinder.Safety.Tests.csproj" />
+    <Project Path="tests/Stifinder.Preview.Tests/Stifinder.Preview.Tests.csproj" />
   </Folder>
 </Solution>
