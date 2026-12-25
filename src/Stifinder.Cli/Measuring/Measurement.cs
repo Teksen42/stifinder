@@ -65,7 +65,8 @@ internal static class Measurement
             time,
             answer.UsedAi,
             answer.Notice,
-            answer is { UsedAi: true, BestFileId: not null });
+            answer is { UsedAi: true, BestFileId: not null },
+            answer.Result.NothingFits);
     }
 
     private static QuestionScore Baseline(WorldIndex world, EvalQuestion question, bool withoutSmallWords) =>

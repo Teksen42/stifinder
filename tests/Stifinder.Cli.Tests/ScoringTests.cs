@@ -97,18 +97,24 @@ public sealed class ScoringTests
     }
 
     [Fact]
-    public void Questions_without_an_answer_are_judged_on_the_top_score()
+    public void The_search_says_itself_when_nothing_fits()
     {
-        // Right answers score 1.0, 0.9 ... 0.1, so the 10th percentile is at position 0.9: 0.1 + 0.9 * 0.1 = 0.19.
-        var right = Enumerable.Range(1, 10).Select(i => Result(Question(["a"]), ["a"], score: i / 10.0));
-        QuestionResult[] none = [Result(Question([]), ["x"], score: 0.05), Result(Question([]), [], score: 0), Result(Question([]), ["x"], score: 0.7)];
+        // The score decides nothing: 0.05 is an answer, and one of the right ones was shown as unsure.
+        var right = Enumerable.Range(1, 10).Select(i => Result(Question(["a"]), ["a"], score: i / 10.0) with { NothingFits = i == 9 });
+        QuestionResult[] none =
+        [
+            Result(Question([]), ["x"], score: 0.05),
+            Result(Question([]), [], score: 0) with { NothingFits = true },
+            Result(Question([]), ["x"], score: 0.7) with { NothingFits = true },
+        ];
 
         var report = NoAnswerReport.Of([.. right, .. none])!;
 
         Assert.Equal(3, report.Questions);
         Assert.Equal(1, report.WithoutHits);
-        Assert.Equal(0.19, report.LowLimit, 10);
-        Assert.Equal(1, report.ShownAsSure); // only 0.7
+        Assert.Equal(1, report.ShownAsSure);
+        Assert.Equal(10, report.RightFirst);
+        Assert.Equal(1, report.RightButUnsure);
         Assert.Equal(0.05, report.MedianTopScore, 10);
         Assert.Equal(0.55, report.MedianTopScoreWithAnswer, 10);
         Assert.Equal((10 + 10 + 3.5) / 30, report.Separation, 10); // 0.7 is beaten by 0.8, 0.9 and 1.0, and a tie counts a half
@@ -119,12 +125,14 @@ public sealed class ScoringTests
     {
         var right = Result(Question(["a"]), ["a"], score: 0.5);
         var pointed = Result(Question([]), ["x"], score: 0.01) with { UsedAi = true, AiPointed = true };
+        var pointedAnyway = pointed with { NothingFits = true }; // Claude may know better
         var didNot = Result(Question([]), ["x"], score: 0.99) with { UsedAi = true };
 
         Assert.Equal(1, NoAnswerReport.Of([right, pointed])!.ShownAsSure);
+        Assert.Equal(1, NoAnswerReport.Of([right, pointedAnyway])!.ShownAsSure);
         Assert.Equal(0, NoAnswerReport.Of([right, didNot])!.ShownAsSure);
     }
 
     private static QuestionResult Result(EvalQuestion question, string?[] ranked, double score = 1) =>
-        new(question, ranked, ranked.Length > 0 ? ranked[0] : null, FirstIsFolder: false, score, TimeSpan.FromMilliseconds(1), UsedAi: false, Notice: null, AiPointed: false);
+        new(question, ranked, ranked.Length > 0 ? ranked[0] : null, FirstIsFolder: false, score, TimeSpan.FromMilliseconds(1), UsedAi: false, Notice: null, AiPointed: false, NothingFits: false);
 }
