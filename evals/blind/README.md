@@ -22,8 +22,8 @@ the training: whoever writes the search does not look in here and does not tune 
 - `split`: use the 150 `offentlig` questions to follow progress. The 50 `laast` ones are run only for the final number, and
   no right answer is shared between the two. Once somebody has changed the search because of a locked question, it is no
   longer locked, and that has to be written next to the number.
-  They were run once, on 25 December 2026 (`resultat-laast.md`), and nothing has been changed because of them.
-  The totals for the open ones are in `resultat.md`.
+  They were run once without Claude (`resultat-laast.md`) and once with (`resultat-claude.md`), both on 25 December 2026,
+  and nothing has been changed because of them. The totals for the open ones are in `resultat.md`.
 - `text` null means the program can not read the file: a photo, a scan without text, a video, or a file nobody opened.
 
 ## Categories

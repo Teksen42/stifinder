@@ -29,20 +29,26 @@ The pictures come from the built-in demo. The files, the company and Claude's an
 ## How well does it search?
 
 Measured on 200 invented questions about three invented people's computers. The search was tuned on other questions. 50 of
-the 200 were locked away and asked once, after the last change to the search. This is the local search alone, without Claude:
+the 200 were locked away and asked once with each search below, after the last change to it.
 
 | | Questions with an answer | Right file first | Right file in the top three |
 |---|---:|---:|---:|
-| **Locked questions** | 45 | **78 %** (64-89) | **91 %** (82-98) |
-| Open questions | 135 | 76 % (68-83) | 84 % (78-90) |
+| **With Claude**, locked | 45 | **96 %** (89-100) | **98 %** (93-100) |
+| With Claude, open | 135 | 88 % (82-93) | 93 % (88-96) |
+| **Local search alone**, locked | 45 | **78 %** (64-89) | **91 %** (82-98) |
+| Local search alone, open | 135 | 76 % (68-83) | 84 % (78-90) |
 | File names only, locked | 45 | 2 % | 2 % |
 | File names only, open | 135 | 10 % | 10 % |
 
 The numbers in brackets are the 95 % range. Between rounds, only the totals for the open questions were looked at. Files and
-questions were written by Claude, so expect lower numbers on a real computer.
+questions were written by Claude, so expect lower numbers on a real computer, and most of all with Claude.
 
-It is strong on names, contents, dates and sizes. It is weak when a question shares no words with the file: 7 % right first
-on those, which is where Claude is meant to help. In 14 of the 20 questions without an answer, it says that nothing fits.
+The local search is strong on names, contents, dates and sizes, and answers in milliseconds. It is weak when a question
+shares no words with the file: 1 of 14 right first among the open ones. Claude gets 9 of them, but takes about 4 seconds and
+does worse when the answer is only in the text, 12 of 16 against 15, because it only sees names. With excerpts switched on
+it gets all 16, and 93 % of the open questions.
+
+In 14 of the 20 questions without an answer the local search says that nothing fits. With Claude it is 18.
 The reports are in [evals/blind](evals/blind).
 
 ## Rules it must never break
@@ -62,8 +68,8 @@ without administrator rights, and `Afinstaller.cmd` removes it again.
 
 Honest list, so nobody is surprised:
 
-- Claude's answers against the real API. The code is tested against a stand-in.
-- The installer on more than test folders, and the right-click menu on a computer used every day.
+- Claude with real people's questions and files. It is measured on invented ones, and the tidy-up only against a stand-in.
+- The installer on more than one computer.
 - Files that OneDrive keeps only in the cloud, beyond leaving them alone.
 
 ## Build and test

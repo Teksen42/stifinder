@@ -152,14 +152,14 @@ flowchart LR
 
 ## Hvad der er svagt
 
-- **Andre ord for det samme.** Når spørgsmålet og filen ikke deler ord, finder den sjældent filen.
+- **Andre ord for det samme.** Når spørgsmålet og filen ikke deler ord, finder den sjældent filen uden Claude.
 - **Pointene er valgt i hånden.** Der er omkring 30 faste tal i `Ranking.cs`. De passer til de spørgsmål, der er øvet på.
-- **Ikke prøvet i virkeligheden.** Claude er kun prøvet med en stedfortræder, installationen kun i testmapper, og OneDrive
-  kun med filer, der er mærket, som om de ligger i skyen.
+- **Ikke prøvet i virkeligheden.** Claude er kun målt på opdigtede filer, og oprydningen med Claude kun prøvet med en stedfortræder.
+  Installationen er prøvet på én computer, og OneDrive kun med filer, der er mærket, som om de ligger i skyen.
 - **Fortryd kan tage den forkerte fil.** Har en ny fil med samme navn taget pladsen efter oprydningen, er det den, der flyttes
   tilbage. Den går ikke tabt, men det er ikke den rigtige.
 - **Store filer.** `QueryParser.cs`, `FileIndexer.cs` og `Ranking.Evidence.cs` er på over 700 linjer hver og tager tid at læse.
 - **Den samme størrelse kan stå på to måder** i listen og i visningen, fordi hver del har sin egen kode til at skrive den.
 
-Det næste, der giver mening: bruge programmet i nogle uger og skrive de spørgsmål ned, det ikke kan svare på. Prøve Claude
-med en rigtig nøgle. Så måle, om embeddings på computeren hjælper på de svære spørgsmål, med de samme spørgsmål som nu.
+Det næste, der giver mening: bruge programmet i nogle uger og skrive de spørgsmål ned, det ikke kan svare på. Fortælle Claude,
+hvornår ordene er fundet i filens tekst. Så måle, om embeddings på computeren hjælper på de svære spørgsmål, med de samme spørgsmål som nu.
