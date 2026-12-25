@@ -1,0 +1,408 @@
+using Stifinder.Core.Model;
+using Stifinder.Core.Search;
+using Stifinder.Core.Text;
+
+namespace Stifinder.Core.Tests.Search;
+
+public class QueryParserTests
+{
+    internal static readonly TimeZoneInfo Copenhagen = TimeZoneInfo.FindSystemTimeZoneById("Europe/Copenhagen");
+    private static readonly DateTime Now = new(2026, 11, 20, 10, 30, 0); // a Friday
+    private readonly QueryParser _parser = new(Copenhagen);
+
+    private SearchQuery Parse(string question) => _parser.Parse(question, Now);
+
+    private static string[] Labels(SearchQuery query) => [.. query.Groups.Select(group => group.Label)];
+
+    private static DateTime Utc(int year, int month, int day) =>
+        TimeZoneInfo.ConvertTimeToUtc(new DateTime(year, month, day, 0, 0, 0, DateTimeKind.Unspecified), Copenhagen);
+
+    private static double Weight(TermGroup group, string word) =>
+        group.Alternatives.FirstOrDefault(term => term.Text == TextNormalizer.Normalize(word))?.Weight ?? 0;
+
+    // ---- Words ----
+
+    [Theory]
+    [InlineData("find min kontrakt fra novafikt", "kontrakt|novafikt")]
+    [InlineData("find medarbejderhåndbogen", "medarbejderhåndbogen")]
+    [InlineData("kan du finde den der ting om skat?", "skat")]
+    [InlineData("Hvor er mit pas", "pas")]
+    [InlineData("vis mig det som jeg skrev til banken", "banken")]
+    [InlineData("where is my resume", "resume")]
+    [InlineData("SU", "SU")]
+    [InlineData("P3", "P3")]
+    [InlineData("kontrakt kontrakt", "kontrakt")]
+    public void Filler_words_are_left_out(string question, string labels) =>
+        Assert.Equal(labels.Split('|'), Labels(Parse(question)));
+
+    [Fact]
+    public void Only_filler_is_searched_as_it_is() => Assert.Equal(["find", "min"], Labels(Parse("find min")));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("?!")]
+    public void Nothing_gives_an_empty_query(string question)
+    {
+        var query = Parse(question);
+
+        Assert.True(query.IsEmpty);
+        Assert.Equal(question, query.Raw);
+    }
+
+    [Theory]
+    [InlineData("\"den lange rapport\" fra min gruppe")]
+    [InlineData("”den lange rapport” fra min gruppe")]
+    public void Quoted_text_is_one_exact_phrase(string question)
+    {
+        var groups = Parse(question).Groups;
+
+        Assert.Equal(2, groups.Count);
+        Assert.Equal("\"den lange rapport\"", groups[0].Label);
+        Assert.Equal([new SearchTerm("den lange rapport")], groups[0].Alternatives);
+        Assert.Equal("gruppe", groups[1].Label);
+    }
+
+    [Fact]
+    public void A_group_has_the_typed_word_first_and_then_its_other_forms()
+    {
+        var group = Assert.Single(Parse("kontrakten").Groups);
+
+        Assert.Equal(new SearchTerm("kontrakten"), group.Alternatives[0]);
+        Assert.InRange(Weight(group, "kontrakt"), 0.9, 0.99);
+        Assert.InRange(Weight(group, "ansættelsesaftale"), 0.4, 0.8);
+        Assert.InRange(Weight(group, "contract"), 0.7, 0.95);
+    }
+
+    [Fact]
+    public void The_handbook_is_found_by_its_parts_and_in_english()
+    {
+        var group = Assert.Single(Parse("find medarbejderhåndbogen").Groups);
+
+        Assert.True(Weight(group, "medarbejderhåndbog") > 0.9);
+        Assert.True(Weight(group, "personalehåndbog") > 0.7);
+        Assert.True(Weight(group, "employee handbook") > 0.7);
+        Assert.True(Weight(group, "medarbejder håndbog") > 0.5);
+    }
+
+    [Fact]
+    public void An_unknown_compound_is_split()
+    {
+        var group = Assert.Single(Parse("mødelokaleplanen").Groups);
+
+        Assert.True(Weight(group, "plan") > 0.2);
+        Assert.True(Weight(group, "plan") < 0.7);
+    }
+
+    [Theory]
+    [InlineData("employment agreement novafikt", "employment agreement|novafikt")]
+    [InlineData("cover letter", "cover letter")]
+    [InlineData("curriculum vitae", "curriculum vitae")]
+    [InlineData("min leje kontrakt", "leje kontrakt")] // written in two words by mistake
+    public void Words_that_belong_together_are_one_group(string question, string labels) =>
+        Assert.Equal(labels.Split('|'), Labels(Parse(question)));
+
+    [Fact]
+    public void Alternatives_are_normalized_and_unique()
+    {
+        foreach (var question in (string[])["ansøgning", "årsopgørelse", "slides", "CV'et", "skærmbilleder", "lønsedlerne"])
+        {
+            var group = Parse(question).Groups[0];
+            Assert.Equal(group.Alternatives.Count, group.Alternatives.Select(term => term.Text).Distinct().Count());
+            Assert.All(group.Alternatives, term => Assert.Equal(TextNormalizer.Normalize(term.Text), term.Text));
+            Assert.All(group.Alternatives, term => Assert.InRange(term.Weight, 0.01, 1));
+        }
+    }
+
+    // ---- Kinds ----
+
+    [Theory]
+    [InlineData("pdf", FileKind.Pdf)]
+    [InlineData("pdf'er", FileKind.Pdf)]
+    [InlineData("pdf-filer", FileKind.Pdf)]
+    [InlineData("excel", FileKind.Spreadsheet)]
+    [InlineData("excel-ark", FileKind.Spreadsheet)]
+    [InlineData("regnearket", FileKind.Spreadsheet)]
+    [InlineData("powerpoint", FileKind.Presentation)]
+    [InlineData("billeder", FileKind.Image)]
+    [InlineData("foto", FileKind.Image)]
+    [InlineData("videoer", FileKind.Video)]
+    [InlineData("lydfiler", FileKind.Audio)]
+    [InlineData("zip", FileKind.Archive)]
+    [InlineData("zip-filen", FileKind.Archive)]
+    [InlineData("mapper", FileKind.Folder)]
+    [InlineData("installationsfil", FileKind.Installer)]
+    public void Kinds_are_filters(string question, FileKind kind)
+    {
+        var query = Parse(question);
+
+        Assert.Equal([kind], query.Kinds);
+        Assert.Empty(query.Groups);
+    }
+
+    [Theory]
+    [InlineData(".docx", "docx")]
+    [InlineData("*.pdf", "pdf")]
+    [InlineData("java-filer", "java")]
+    [InlineData("java filer", "java")]
+    [InlineData("c#", "cs")]
+    [InlineData("c# filer", "cs")]
+    [InlineData("svg", "svg")]
+    public void Extensions_are_filters(string question, string extension)
+    {
+        var query = Parse(question);
+
+        Assert.Contains(extension, query.Extensions);
+        Assert.Empty(query.Groups);
+    }
+
+    [Fact]
+    public void Word_means_word_documents()
+    {
+        var query = Parse("word-dokument med budget");
+
+        Assert.Contains("docx", query.Extensions);
+        Assert.DoesNotContain("pdf", query.Extensions);
+        Assert.Equal(["budget"], Labels(query));
+    }
+
+    [Fact]
+    public void A_whole_file_name_can_be_typed()
+    {
+        var query = Parse("kontrakt_novafikt.pdf");
+
+        Assert.Equal(["kontrakt", "novafikt"], Labels(query));
+        Assert.Equal(["pdf"], query.Extensions);
+    }
+
+    [Theory]
+    [InlineData("slides", ".pptx")] // lecture slides are often PDFs, so this is not a filter
+    [InlineData("præsentation", ".pptx")]
+    [InlineData("program", ".exe")]
+    [InlineData("java eksamen", ".java")]
+    public void Vague_kinds_point_at_extensions_without_leaving_files_out(string question, string extension)
+    {
+        var query = Parse(question);
+
+        Assert.Empty(query.Kinds);
+        Assert.Empty(query.Extensions);
+        Assert.Contains(query.Groups[0].Alternatives, term => term.Text == extension);
+    }
+
+    [Fact]
+    public void Screenshots_are_pictures_with_known_names()
+    {
+        var query = Parse("skærmbilleder");
+
+        Assert.Equal([FileKind.Image], query.Kinds);
+        var group = Assert.Single(query.Groups);
+        Assert.True(Weight(group, "skærmbillede") > 0.8);
+        Assert.True(Weight(group, "screenshot") > 0.8);
+        Assert.True(Weight(group, "snip") > 0.8);
+    }
+
+    [Fact]
+    public void Asking_for_a_folder_makes_other_kinds_ordinary_words()
+    {
+        var query = Parse("mappen med billeder fra ferien");
+
+        Assert.Equal([FileKind.Folder], query.Kinds);
+        Assert.Equal(["billeder", "ferien"], Labels(query));
+    }
+
+    [Fact]
+    public void Documents_is_a_filter_only_when_it_stands_alone()
+    {
+        Assert.Contains(FileKind.Pdf, Parse("dokumenter fra i går").Kinds);
+        Assert.Contains(FileKind.Document, Parse("dokumenter fra i går").Kinds);
+        Assert.Empty(Parse("dokumentet om forsikring").Kinds);
+        Assert.Equal(["forsikring"], Labels(Parse("dokumentet om forsikring")));
+    }
+
+    // ---- Time ----
+
+    public static TheoryData<string, string?, string?> Periods => new()
+    {
+        { "pdf fra i dag", "2026-11-20", "2026-11-21" },
+        { "pdf fra i går", "2026-11-19", "2026-11-20" },
+        { "pdf fra igår", "2026-11-19", "2026-11-20" },
+        { "pdf from yesterday", "2026-11-19", "2026-11-20" },
+        { "pdf fra i forgårs", "2026-11-18", "2026-11-19" },
+        { "pdf fra denne uge", "2026-11-16", "2026-11-23" },
+        { "pdf fra i sidste uge", "2026-11-09", "2026-11-16" },
+        { "pdf from last week", "2026-11-09", "2026-11-16" },
+        { "pdf fra denne måned", "2026-11-01", "2026-12-01" },
+        { "pdf fra sidste måned", "2026-10-01", "2026-11-01" },
+        { "pdf fra i år", "2026-01-01", "2027-01-01" },
+        { "pdf fra sidste år", "2025-01-01", "2026-01-01" },
+        { "pdf for 3 dage siden", "2026-11-17", "2026-11-18" },
+        { "pdf fra for tre dage siden", "2026-11-17", "2026-11-18" },
+        { "pdf for 2 uger siden", "2026-11-03", "2026-11-10" },
+        { "pdf for to måneder siden", "2026-09-01", "2026-10-01" },
+        { "pdf for et år siden", "2025-01-01", "2026-01-01" },
+        { "pdf fra de sidste 14 dage", "2026-11-06", null },
+        { "pdf fra de seneste 3 måneder", "2026-08-20", null },
+        { "pdf fra den seneste uge", "2026-11-13", null },
+        { "pdf fra november", "2026-11-01", "2026-12-01" },
+        { "pdf fra december", "2025-12-01", "2026-01-01" }, // the latest December that has begun
+        { "pdf i december 2025", "2025-12-01", "2026-01-01" },
+        { "pdf i 2025", "2025-01-01", "2026-01-01" },
+        { "pdf fra 2025", "2025-01-01", "2026-01-01" },
+        { "pdf efter 1. oktober", "2026-10-01", null },
+        { "pdf efter den 1. oktober 2025", "2025-10-01", null },
+        { "pdf før 3/11", null, "2026-11-03" },
+        { "pdf fra 3. november", "2026-11-03", "2026-11-04" },
+        { "pdf fra den 03.11.2026", "2026-11-03", "2026-11-04" },
+        { "pdf fra 2026-11-03", "2026-11-03", "2026-11-04" },
+        { "pdf før jul", null, "2025-12-24" },
+        { "pdf siden mandag", "2026-11-16", null },
+        { "pdf fra i mandags", "2026-11-16", "2026-11-17" },
+        { "pdf fra i fredags", "2026-11-13", "2026-11-14" }, // today is Friday, so it is a week ago
+        { "pdf efter 1. september og før 1. oktober", "2026-09-01", "2026-10-01" },
+        { "pdf mellem 1. september og 3. oktober", "2026-09-01", "2026-10-04" },
+        { "pdf fra august til oktober", "2026-08-01", "2026-11-01" },
+        { "pdf fra i sommer", "2026-06-01", "2026-09-01" },
+        { "pdf siden 2025", "2025-01-01", null },
+        { "pdf efter 2024", "2025-01-01", null },
+        { "pdf før 2024", null, "2024-01-01" },
+        { "pdf fra slutningen af oktober", "2026-10-20", "2026-11-01" },
+        { "pdf ældre end 2 år", null, "2024-11-20" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Periods))]
+    public void Time_in_words_becomes_a_period_in_utc(string question, string? from, string? to)
+    {
+        var query = Parse(question);
+
+        Assert.Equal((Day(from), Day(to)), (query.FromUtc, query.ToUtc));
+        Assert.Empty(query.Groups);
+        Assert.Equal([FileKind.Pdf], query.Kinds);
+
+        static DateTime? Day(string? text) => text is null
+            ? null
+            : TimeZoneInfo.ConvertTimeToUtc(DateTime.Parse(text, System.Globalization.CultureInfo.InvariantCulture), Copenhagen);
+    }
+
+    [Theory]
+    [InlineData("nyeste pdf", SortOrder.Newest)]
+    [InlineData("den seneste pdf", SortOrder.Newest)]
+    [InlineData("min sidste pdf", SortOrder.Newest)]
+    [InlineData("latest pdf", SortOrder.Newest)]
+    [InlineData("ældste pdf", SortOrder.Oldest)]
+    [InlineData("største pdf", SortOrder.Largest)]
+    [InlineData("pdf", SortOrder.Relevance)]
+    public void Order_in_words(string question, SortOrder expected)
+    {
+        var query = Parse(question);
+
+        Assert.Equal(expected, query.Sort);
+        Assert.Empty(query.Groups);
+    }
+
+    [Fact]
+    public void From_a_company_is_not_a_time()
+    {
+        var query = Parse("kontrakt fra novafikt");
+
+        Assert.Null(query.FromUtc);
+        Assert.Null(query.ToUtc);
+    }
+
+    [Theory]
+    [InlineData("eksamen 2025", "2025")]
+    [InlineData("lønseddel oktober", "oktober")]
+    public void A_bare_year_or_month_helps_the_ranking_without_leaving_files_out(string question, string label)
+    {
+        var query = Parse(question);
+
+        Assert.False(query.HasFilters);
+        var group = Assert.Single(query.Groups, group => group.Label == label);
+        Assert.All(group.Alternatives, term => Assert.True(term.Weight < 0.7));
+    }
+
+    // ---- Places ----
+
+    [Theory]
+    [InlineData("pdf i downloads", "Downloads")]
+    [InlineData("pdf i overførsler", "Downloads")]
+    [InlineData("pdf på skrivebordet", "Skrivebord")]
+    [InlineData("pdf i dokumenter", "Dokumenter")]
+    [InlineData("pdf i mappen P3", "P3")]
+    [InlineData("pdf i P3-mappen", "P3")]
+    [InlineData("pdf i github", "GitHub")]
+    [InlineData("pdf in the folder Novafikt", "Novafikt")]
+    [InlineData("pdf i mappen \"Fjordby Cykler\"", "Fjordby Cykler")]
+    public void Places_are_filters(string question, string folder)
+    {
+        var query = Parse(question);
+
+        Assert.Equal(folder, query.FolderHint);
+        Assert.Empty(query.Groups);
+        Assert.Equal([FileKind.Pdf], query.Kinds);
+    }
+
+    [Fact]
+    public void Everything_at_once()
+    {
+        var query = Parse("største billeder af cyklen i downloads fra sidste måned");
+
+        Assert.Equal(["cyklen"], Labels(query));
+        Assert.Equal([FileKind.Image], query.Kinds);
+        Assert.Equal("Downloads", query.FolderHint);
+        Assert.Equal(SortOrder.Largest, query.Sort);
+        Assert.Equal(Utc(2026, 10, 1), query.FromUtc);
+        Assert.Equal(Utc(2026, 11, 1), query.ToUtc);
+    }
+
+    [Fact]
+    public void Raw_is_the_question_as_it_was_written() => Assert.Equal("Find  MIN kontrakt?", Parse("Find  MIN kontrakt?").Raw);
+
+    // ---- Claude's reading ----
+
+    [Fact]
+    public void Interpretation_becomes_a_query()
+    {
+        var query = _parser.FromInterpretation("min kontrakt", new Interpretation(
+            [["Ansættelseskontrakt", "Employment Agreement"], ["Novafikt"], [], [" "]],
+            [FileKind.Pdf],
+            [".DOCX"],
+            new DateOnly(2026, 7, 1),
+            new DateOnly(2026, 7, 31),
+            " Dokumenter ",
+            SortOrder.Newest));
+
+        Assert.Equal("min kontrakt", query.Raw);
+        Assert.Equal(["Ansættelseskontrakt", "Novafikt"], Labels(query));
+        Assert.Equal(1.0, Weight(query.Groups[0], "ansættelseskontrakt"));
+        Assert.InRange(Weight(query.Groups[0], "employment agreement"), 0.7, 0.99);
+        Assert.True(Weight(query.Groups[0], "ansættelsesaftale") > 0); // our own synonyms still help
+        Assert.Equal([FileKind.Pdf], query.Kinds);
+        Assert.Equal(["docx"], query.Extensions);
+        Assert.Equal(Utc(2026, 7, 1), query.FromUtc);
+        Assert.Equal(Utc(2026, 8, 1), query.ToUtc); // the last day is included
+        Assert.Equal("Dokumenter", query.FolderHint);
+        Assert.Equal(SortOrder.Newest, query.Sort);
+    }
+
+    [Fact]
+    public void Interpretation_with_the_dates_swapped_still_works()
+    {
+        var query = _parser.FromInterpretation("x", new Interpretation(
+            [], [], [], new DateOnly(2026, 7, 31), new DateOnly(2026, 7, 1), "", SortOrder.Relevance));
+
+        Assert.Equal(Utc(2026, 7, 1), query.FromUtc);
+        Assert.Equal(Utc(2026, 8, 1), query.ToUtc);
+        Assert.Null(query.FolderHint);
+    }
+
+    [Fact]
+    public void Odd_questions_never_throw()
+    {
+        foreach (var question in (string[])["\"", "*.", "i mappen", "fra", "før", "99. november", "31. februar", "for 999 år siden",
+            "for 99999999999 dage siden", "\"\"", "'", "i mappen \"\"", "før 31/2", "siden", "🙂 kontrakt", "æ", "2026-13-45", new string('a', 5000), "c++", "#", "i i i i"])
+        {
+            Assert.NotNull(Parse(question));
+        }
+    }
+}
