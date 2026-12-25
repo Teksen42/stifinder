@@ -13,37 +13,56 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
 {
     public static readonly DependencyProperty LineProperty = Register<Brush?>(nameof(Line), null);
     public static readonly DependencyProperty LabelProperty = Register<Brush?>(nameof(Label), null);
-    public static readonly DependencyProperty LightColorProperty = DependencyProperty.Register(
-        nameof(LightColor), typeof(Color), typeof(ContourMap), new PropertyMetadata(Colors.Transparent, OnLightColorChanged));
+    public static readonly DependencyProperty LightColorProperty = Register(nameof(LightColor), Colors.Transparent);
 
     private const double Radius = 210;
 
     /// <summary>The cards on the home page begin just below this. A wide window makes the map larger, so it is moved up instead.</summary>
     private const double LowestSummit = 234;
 
-    private readonly RadialGradientBrush _lightBrush = new()
+    // Drawing thousands of curves takes a processor core when it is done for every step of the mouse. So the map is
+    // kept as two finished pictures, one plain and one lit, and the light is a hole that shows a little of the lit one.
+    private readonly DrawingVisual _lines = new();
+    private readonly DrawingVisual _litLines = new();
+    private readonly BitmapCache _picture = new();
+    private readonly BitmapCache _litPicture = new();
+    private readonly ContainerVisual _hole = new();
+    private readonly RectangleGeometry _nearLight = new();
+    private readonly VisualCollection _parts;
+
+    /// <summary>The map gets fainter downwards and is gone where the page begins.</summary>
+    private static readonly LinearGradientBrush Fade = MakeFade();
+
+    private readonly RadialGradientBrush _light = new()
     {
         MappingMode = BrushMappingMode.Absolute,
         RadiusX = Radius,
         RadiusY = Radius,
         Opacity = 0,
-        GradientStops = [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Transparent, 1)],
+        GradientStops = [new GradientStop(Colors.Black, 0), new GradientStop(Colors.Transparent, 1)],
     };
 
     private Landscape? _landscape;
-    private CursorLight? _light;
+    private CursorLight? _cursor;
+    private bool _isShown = true;
 
     public ContourMap()
     {
+        _parts = new VisualCollection(this); // first, because the properties below ask about them
         IsHitTestVisible = false;
         ClipToBounds = true;
+        _parts.Add(new ContainerVisual { CacheMode = _picture, Children = { _lines } });
+        _parts.Add(_hole);
+        _hole.Children.Add(new ContainerVisual { CacheMode = _litPicture, Children = { _litLines } });
+        _hole.OpacityMask = _light;
+        _hole.Clip = _nearLight;
         SetResourceReference(LineProperty, "Contour");
         SetResourceReference(LabelProperty, "Ink3");
         SetResourceReference(LightColorProperty, "EdgeGlowColor");
         Loaded += async (_, _) =>
         {
-            _light = CursorLight.GetCurrent(this);
-            _light?.Add(this);
+            _cursor = CursorLight.GetCurrent(this);
+            _cursor?.Add(this);
             if (_landscape is null)
             {
                 var day = DateOnly.FromDateTime(DateTime.Now).DayNumber;
@@ -53,8 +72,8 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
         };
         Unloaded += (_, _) =>
         {
-            _light?.Remove(this);
-            _light = null;
+            _cursor?.Remove(this);
+            _cursor = null;
         };
     }
 
@@ -76,40 +95,63 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
         set => SetValue(LightColorProperty, value);
     }
 
+    protected override int VisualChildrenCount => _parts.Count;
+
+    protected override Visual GetVisualChild(int index) => _parts[index];
+
+    /// <summary>Only the front page has a map. On the other pages it is taken away, because even a map nobody can see is drawn.</summary>
+    public void Show(bool isShown)
+    {
+        _isShown = isShown;
+        if (isShown)
+        {
+            Visibility = Visibility.Visible;
+            if (_cursor is not null)
+            {
+                LightChanged(_cursor);
+            }
+        }
+
+        Motion.To(this, OpacityProperty, isShown ? 1 : 0, 220, then: () =>
+        {
+            if (!_isShown)
+            {
+                Visibility = Visibility.Hidden;
+            }
+        });
+    }
+
     public void LightChanged(CursorLight light)
     {
-        if (!IsVisible)
+        if (!_isShown || !IsVisible)
         {
             return;
         }
 
-        Motion.ToBrush(_lightBrush, light.IsOn ? 0.85 : 0, 220);
+        Motion.ToBrush(_light, light.IsOn ? 0.85 : 0, 220);
         if (light.From(this) is { } point)
         {
-            // The brush is used inside the scaled drawing, so the point goes the same way.
-            var (scale, top) = Fit(_landscape);
-            var local = new Point(point.X / scale, (point.Y - top) / scale);
-            _lightBrush.Center = local;
-            _lightBrush.GradientOrigin = local;
-            _lightBrush.RadiusX = _lightBrush.RadiusY = Radius / scale;
+            _light.Center = _light.GradientOrigin = point;
+            _nearLight.Rect = new Rect(point.X - Radius, point.Y - Radius, 2 * Radius, 2 * Radius);
         }
     }
 
     protected override void OnRender(DrawingContext drawingContext)
     {
+        using var plain = _lines.RenderOpen();
+        using var lit = _litLines.RenderOpen();
         if (_landscape is not { } landscape || Line is null || ActualWidth < 10)
         {
             return;
         }
 
+        // The pictures are as sharp as the screen, also when Windows' text is made larger.
+        _picture.RenderAtScale = _litPicture.RenderAtScale = PresentationSource.FromVisual(this)?.RootVisual is { } root && root.IsAncestorOf(this)
+            ? TransformToAncestor(root) is MatrixTransform seen ? seen.Matrix.M11 : 1
+            : 1;
         var (scale, top) = Fit(landscape);
-        drawingContext.PushTransform(new MatrixTransform(scale, 0, 0, scale, 0, top));
-        drawingContext.DrawGeometry(null, new Pen(Line, 1 / scale), landscape.Lines);
-        drawingContext.DrawGeometry(null, new Pen(Line, 1.8 / scale), landscape.HeavyLines);
-        drawingContext.DrawGeometry(null, new Pen(_lightBrush, 1 / scale), landscape.Lines);
-        drawingContext.DrawGeometry(null, new Pen(_lightBrush, 1.6 / scale), landscape.HeavyLines);
-        drawingContext.Pop();
-
+        Draw(plain, Line, 1.8);
+        Draw(lit, Frozen(LightColor), 1.6);
         var summit = new Point(landscape.Summit.X * scale, (landscape.Summit.Y * scale) + top);
         if (LightColor.A == 0 || summit.X > ActualWidth - 90 || summit.Y > LowestSummit + 1) // no lines in high contrast
         {
@@ -124,10 +166,24 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
             context.LineTo(new Point(summit.X - 5, summit.Y + 4), true, true);
         }
 
-        drawingContext.DrawGeometry(Label, null, mark);
-        drawingContext.DrawText(
+        plain.PushOpacityMask(Fade);
+        plain.DrawGeometry(Label, null, mark);
+        plain.DrawText(
             new FormattedText("170,86 m", CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface("Cascadia Mono"), 11, Label, VisualTreeHelper.GetDpi(this).PixelsPerDip),
             new Point(summit.X + 10, summit.Y - 8));
+        plain.Pop();
+
+        void Draw(DrawingContext context, Brush brush, double heavy)
+        {
+            context.PushClip(new RectangleGeometry(new Rect(RenderSize)));
+            context.PushOpacityMask(Fade);
+            context.PushTransform(new MatrixTransform(scale, 0, 0, scale, 0, top));
+            context.DrawGeometry(null, new Pen(brush, 1 / scale), landscape.Lines);
+            context.DrawGeometry(null, new Pen(brush, heavy / scale), landscape.HeavyLines);
+            context.Pop();
+            context.Pop();
+            context.Pop();
+        }
     }
 
     /// <summary>How much the map is enlarged to fill the place, and how far up it is moved. It always reaches the lower edge.</summary>
@@ -141,11 +197,22 @@ internal sealed class ContourMap : FrameworkElement, ILitElement
     private static DependencyProperty Register<T>(string name, T otherwise) => DependencyProperty.Register(
         name, typeof(T), typeof(ContourMap), new FrameworkPropertyMetadata(otherwise, FrameworkPropertyMetadataOptions.AffectsRender));
 
-    private static void OnLightColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    private static SolidColorBrush Frozen(Color color)
     {
-        var map = (ContourMap)d;
-        var color = (Color)e.NewValue;
-        map._lightBrush.GradientStops[0].Color = color;
-        map._lightBrush.GradientStops[1].Color = Color.FromArgb(0, color.R, color.G, color.B);
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    private static LinearGradientBrush MakeFade()
+    {
+        var fade = new LinearGradientBrush
+        {
+            MappingMode = BrushMappingMode.Absolute,
+            EndPoint = new Point(0, 470),
+            GradientStops = [new GradientStop(Colors.Black, 0), new GradientStop(Color.FromArgb(0xE0, 0, 0, 0), 0.45), new GradientStop(Colors.Transparent, 1)],
+        };
+        fade.Freeze();
+        return fade;
     }
 }

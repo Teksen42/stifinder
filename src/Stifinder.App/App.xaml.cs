@@ -212,8 +212,9 @@ internal sealed partial class App : Application, IAppShell, IDisposable
     {
         Log.Error("Vindue", e.Exception);
 #if DEBUG
-        if (Debugging.Pictures.Requested is not null)
+        if (Debugging.Pictures.Requested is { } pictures)
         {
+            pictures.Fail(e.Exception);
             Environment.Exit(3); // the pictures are taken while the user works, so nothing may appear on his screen
         }
 #endif

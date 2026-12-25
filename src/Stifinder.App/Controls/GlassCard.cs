@@ -7,8 +7,8 @@ using Stifinder.App.Theme;
 namespace Stifinder.App.Controls;
 
 /// <summary>
-/// A pane of glass: a thin fill, a fine light edge, and light from the cursor inside it and along its edge. It draws
-/// everything itself, so a card costs one element and moving the light does not lay anything out again.
+/// A pane of glass: a thin fill, a fine light edge, and light from the cursor inside it and along its edge. The light is
+/// a layer of its own, cut off just around the cursor, so moving it only draws that little piece of the window again.
 /// </summary>
 internal sealed class GlassCard : Decorator, ILitElement
 {
@@ -30,10 +30,14 @@ internal sealed class GlassCard : Decorator, ILitElement
     private const double EdgeRadius = 130;
     private readonly RadialGradientBrush _glow = MakeLight(GlowRadius);
     private readonly RadialGradientBrush _edgeGlow = MakeLight(EdgeRadius);
+    private readonly DrawingVisual _lightLayer = new();
+    private readonly RectangleGeometry _nearLight = new();
     private CursorLight? _light;
 
     public GlassCard()
     {
+        _lightLayer.Clip = _nearLight;
+        AddVisualChild(_lightLayer);
         SetResourceReference(GlowColorProperty, "GlowColor");
         SetResourceReference(EdgeGlowColorProperty, "EdgeGlowColor");
         Loaded += (_, _) =>
@@ -109,6 +113,10 @@ internal sealed class GlassCard : Decorator, ILitElement
         set => SetValue(PaddingProperty, value);
     }
 
+    protected override int VisualChildrenCount => base.VisualChildrenCount + 1;
+
+    protected override Visual GetVisualChild(int index) => index == 0 ? _lightLayer : base.GetVisualChild(index - 1);
+
     public void LightChanged(CursorLight light)
     {
         if (!IsLit)
@@ -126,12 +134,11 @@ internal sealed class GlassCard : Decorator, ILitElement
         Motion.ToBrush(_edgeGlow, opacity, 200);
         if (light.From(this) is { } point && point.X > -EdgeRadius && point.Y > -EdgeRadius && point.X < ActualWidth + EdgeRadius && point.Y < ActualHeight + EdgeRadius)
         {
-            Place(_glow, point);
-            Place(_edgeGlow, point);
+            Place(point);
         }
         else
         {
-            Place(_edgeGlow, new Point(-9999, -9999));
+            Place(new Point(-9999, -9999));
         }
     }
 
@@ -172,14 +179,9 @@ internal sealed class GlassCard : Decorator, ILitElement
         var outer = new Rect(size);
         var inner = new Rect(line / 2, line / 2, size.Width - line, size.Height - line);
         var innerCorner = Math.Max(0, corner - (line / 2));
-        if (Fill is not null)
+        if (Fill is not null || IsLit)
         {
-            drawingContext.DrawRoundedRectangle(Fill, null, outer, corner, corner);
-        }
-
-        if (IsLit)
-        {
-            drawingContext.DrawRoundedRectangle(_glow, null, outer, corner, corner);
+            drawingContext.DrawRoundedRectangle(Fill ?? Brushes.Transparent, null, outer, corner, corner); // the mouse can hit all of it
         }
 
         if (Edge is not null)
@@ -187,9 +189,15 @@ internal sealed class GlassCard : Decorator, ILitElement
             drawingContext.DrawRoundedRectangle(null, new Pen(Edge, line), inner, innerCorner, innerCorner);
         }
 
+        using var light = _lightLayer.RenderOpen();
+        if (IsLit)
+        {
+            light.DrawRoundedRectangle(_glow, null, outer, corner, corner);
+        }
+
         if (IsLit || IsOrbiting)
         {
-            drawingContext.DrawRoundedRectangle(null, new Pen(_edgeGlow, line), inner, innerCorner, innerCorner);
+            light.DrawRoundedRectangle(null, new Pen(_edgeGlow, line), inner, innerCorner, innerCorner);
         }
     }
 
@@ -207,10 +215,11 @@ internal sealed class GlassCard : Decorator, ILitElement
         GradientStops = [new GradientStop(Colors.Transparent, 0), new GradientStop(Colors.Transparent, 1)],
     };
 
-    private static void Place(RadialGradientBrush brush, Point point)
+    private void Place(Point point)
     {
-        brush.Center = point;
-        brush.GradientOrigin = point;
+        _glow.Center = _glow.GradientOrigin = point;
+        _edgeGlow.Center = _edgeGlow.GradientOrigin = point;
+        _nearLight.Rect = new Rect(point.X - GlowRadius, point.Y - GlowRadius, 2 * GlowRadius, 2 * GlowRadius);
     }
 
     private static void OnColorChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -231,7 +240,7 @@ internal sealed class GlassCard : Decorator, ILitElement
             card.PlaceOrbit();
             if (Motion.IsOn)
             {
-                card.BeginAnimation(OrbitProperty, new DoubleAnimation(0, 1, TimeSpan.FromSeconds(2.6)) { RepeatBehavior = RepeatBehavior.Forever });
+                card.BeginAnimation(OrbitProperty, Motion.Endless(new DoubleAnimation(0, 1, TimeSpan.FromSeconds(2.6))));
             }
 
             return;
@@ -258,6 +267,6 @@ internal sealed class GlassCard : Decorator, ILitElement
             _ when way < (2 * width) + height => new Point((2 * width) + height - way, height),
             _ => new Point(0, (2 * (width + height)) - way),
         };
-        Place(_edgeGlow, point);
+        Place(point);
     }
 }

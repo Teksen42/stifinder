@@ -16,7 +16,11 @@ internal sealed class CursorLight
 
     private readonly FrameworkElement _root;
     private readonly List<ILitElement> _listeners = [];
+    /// <summary>A soft light looks the same at 30 steps a second as at 60, and it is half the work.</summary>
+    private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(30);
+
     private Point _target;
+    private TimeSpan _lastStep;
     private bool _isRunning;
 
     public CursorLight(FrameworkElement root)
@@ -61,7 +65,8 @@ internal sealed class CursorLight
         Tell();
     }
 
-    private void MoveTo(Point target)
+    /// <summary>Lets the light follow to a place in the root.</summary>
+    public void MoveTo(Point target)
     {
         _target = target;
         if (!Motion.IsOn)
@@ -80,8 +85,15 @@ internal sealed class CursorLight
 
     private void OnFrame(object? sender, EventArgs e)
     {
+        var now = ((RenderingEventArgs)e).RenderingTime;
+        if (now - _lastStep < Step && now >= _lastStep)
+        {
+            return;
+        }
+
+        _lastStep = now;
         var rest = _target - Position;
-        if (rest.LengthSquared < 0.2)
+        if (rest.LengthSquared < 1)
         {
             Position = _target;
             _isRunning = false;
@@ -89,7 +101,7 @@ internal sealed class CursorLight
         }
         else
         {
-            Position += rest * 0.24;
+            Position += rest * 0.42;
         }
 
         Tell();

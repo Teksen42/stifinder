@@ -21,15 +21,7 @@
         <KeyBinding Key="P" Modifiers="Alt" Command="{Binding Preview.TogglePanelCommand}" />
     </Window.InputBindings>
     <Grid x:Name="Root" Background="{DynamicResource PaperTint}" LayoutTransform="{DynamicResource TextScale}">
-        <c:ContourMap x:Name="Map" Height="470" VerticalAlignment="Top">
-            <c:ContourMap.OpacityMask>
-                <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="0,470">
-                    <GradientStop Color="#FF000000" Offset="0" />
-                    <GradientStop Color="#E0000000" Offset="0.45" />
-                    <GradientStop Color="#00000000" Offset="1" />
-                </LinearGradientBrush>
-            </c:ContourMap.OpacityMask>
-        </c:ContourMap>
+        <c:ContourMap x:Name="Map" Height="470" VerticalAlignment="Top" />
 
         <Grid>
             <Grid.RowDefinitions>

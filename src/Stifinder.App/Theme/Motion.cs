@@ -15,21 +15,37 @@ internal static class Motion
     /// <summary>Set while pictures are taken, so they show the end of every movement.</summary>
     public static bool IsPaused { get; set; }
 
-    public static void To(DependencyObject target, DependencyProperty property, double value, int milliseconds, int delay = 0)
+    /// <param name="then">Done when the movement is over. A later movement of the same thing may have begun by then.</param>
+    public static void To(DependencyObject target, DependencyProperty property, double value, int milliseconds, int delay = 0, Action? then = null)
     {
         var animatable = (IAnimatable)target;
         if (!IsOn)
         {
             animatable.BeginAnimation(property, null);
             target.SetValue(property, value);
+            then?.Invoke();
             return;
         }
 
-        animatable.BeginAnimation(property, new DoubleAnimation(value, TimeSpan.FromMilliseconds(milliseconds))
+        var movement = new DoubleAnimation(value, TimeSpan.FromMilliseconds(milliseconds))
         {
             EasingFunction = EaseOut,
             BeginTime = TimeSpan.FromMilliseconds(delay),
-        });
+        };
+        if (then is not null)
+        {
+            movement.Completed += (_, _) => then();
+        }
+
+        animatable.BeginAnimation(property, movement);
+    }
+
+    /// <summary>For what goes on for as long as something is being worked on. 30 steps a second look the same, and it is half the work.</summary>
+    public static DoubleAnimation Endless(DoubleAnimation movement)
+    {
+        movement.RepeatBehavior = RepeatBehavior.Forever;
+        Timeline.SetDesiredFrameRate(movement, 30);
+        return movement;
     }
 
     public static void ToBrush(Brush brush, double opacity, int milliseconds)

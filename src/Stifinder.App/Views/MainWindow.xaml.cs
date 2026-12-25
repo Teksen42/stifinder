@@ -54,6 +54,7 @@ internal sealed partial class MainWindow : Window
         main.Preview.PropertyChanged += OnPreviewChanged;
         ThemeManager.Changed += OnThemeChanged;
         CaretRest.Watch(this);
+        MemoryRest.Watch(this);
         Loaded += (_, _) => Search.FocusText(selectAll: false);
     }
 
@@ -143,7 +144,7 @@ internal sealed partial class MainWindow : Window
 
         var isHome = _main.Page == Page.Home;
         Motion.To(this, HeroProperty, isHome ? 1 : 0, 220);
-        Motion.To(Map, OpacityProperty, isHome ? 1 : 0, 220);
+        Map.Show(isHome);
 
         // Whoever types in the search field keeps the focus. Everyone else gets it where the page begins.
         if (Search.IsKeyboardFocusWithin && _main.Page is (Page.Search or Page.Home))

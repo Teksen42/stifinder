@@ -104,12 +104,11 @@ internal sealed class Trail : FrameworkElement
     private void Restart()
     {
         BeginAnimation(PhaseProperty, IsWandering && IsVisible && Motion.IsOn
-            ? new DoubleAnimation(0, 1, TimeSpan.FromSeconds(1.5))
+            ? Motion.Endless(new DoubleAnimation(0, 1, TimeSpan.FromSeconds(1.5))
             {
                 AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-            }
+            })
             : null);
     }
 }

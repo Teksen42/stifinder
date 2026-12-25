@@ -55,6 +55,12 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         return ["--demo"];
     }
 
+    public void Fail(Exception e)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "fejl.txt"), e.ToString());
+    }
+
     public void Prepare(Window window)
     {
         Motion.IsPaused = true;
@@ -68,6 +74,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         window.Height = size.Height;
         window.SourceInitialized += (_, _) =>
         {
+            Load.NeverActivate(window);
             if (scale != 1)
             {
                 VisualTreeHelper.SetRootDpi(window, new DpiScale(scale, scale));
@@ -97,7 +104,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         }
         catch (Exception e)
         {
-            await File.WriteAllTextAsync(Path.Combine(folder, "fejl.txt"), e.ToString());
+            Fail(e);
         }
 
         _app.Quit();
@@ -202,6 +209,24 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await Main.Search.EnterAsync();
         }
         );
+        yield return ("forkert-sti", async () =>
+        {
+            Main.Search.Question = DemoWorld.User + @"\Documents\GitHub\boligrader";
+            await Main.Search.EnterAsync();
+        }
+        );
+        yield return ("forkert-sti-felt", async () =>
+        {
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub"));
+            await Main.Folder.Idle;
+            Main.EditPathCommand.Execute(null);
+            await Task.Delay(300);
+            Main.PathInput = DemoWorld.User + @"\Dokuments\GitHub\madplen";
+            await Main.CommitPathCommand.ExecuteAsync(null);
+            _menu = Window.Path.GuessMenu;
+            _menu?.IsOpen = false; // it is a window of its own
+        }
+        );
         yield return ("passer-ikke", async () =>
         {
             _app.Parts!.Services.Keys.Remove();
@@ -275,6 +300,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         }
         );
         yield return ("mange", MeasureManyFilesAsync);
+        yield return ("forbrug", MeasureLoadAsync);
         yield return ("besked", async () =>
         {
             Main.Go(Location.Home);
@@ -304,6 +330,38 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         await Settle();
         Window.FolderPage.Mark(Main.Folder.Items.IndexOf(Main.Folder.Items.First(item => item.Name == "README.md")));
         await Task.Delay(400);
+    }
+
+    /// <summary>Writes what the window costs at rest, under a moving mouse and while a list is scrolled.</summary>
+    private async Task MeasureLoadAsync()
+    {
+        Motion.IsPaused = false;
+        Index.Freeze(1240);
+        var world = (DemoWorld)_app.Parts!.Folders;
+        for (var i = 0; i < 400; i++)
+        {
+            world.Add(new DemoNode($@"{DemoWorld.User}\Mange\måling {i}.csv", false, 1000 + i, DateTime.UtcNow.AddMinutes(-i)));
+        }
+
+        var load = new Load(Window);
+        Main.Go(Location.Home);
+        await Task.Delay(5000); // the start is over
+        for (var round = 0; round < 2; round++) // the computer changes its own speed, so everything is measured twice
+        {
+            Main.Go(Location.Home);
+            await load.RestAsync("Hjem, stille");
+            await load.MoveAsync("Hjem, musen flytter sig");
+            Main.Go(Location.Folder(DemoWorld.User + @"\Mange"));
+            await Main.Folder.Idle;
+            await Task.Delay(1500);
+            await load.RestAsync("Mappe, stille");
+            await load.MoveAsync("Mappe, musen flytter sig");
+            await load.ScrollAsync("Mappe, der rulles");
+            Main.Go(Location.Settings);
+            await load.MoveAsync("Indstillinger, musen");
+        }
+
+        await File.WriteAllTextAsync(Path.Combine(folder, "forbrug.txt"), load.Text);
     }
 
     /// <summary>Opens a folder with 12.000 files and writes how long the window was busy at a time.</summary>
