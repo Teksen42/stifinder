@@ -28,6 +28,7 @@ public class DanishWordsTests
     [Theory]
     [InlineData("cykler", "cykel")]
     [InlineData("artiklerne", "artikel")]
+    [InlineData("loensedler", "loenseddel")]
     public void Stem_puts_back_the_e_that_the_plural_drops(string word, string singular) =>
         Assert.Contains(singular, DanishWords.Stems(word));
 

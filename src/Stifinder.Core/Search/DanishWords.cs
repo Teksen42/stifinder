@@ -103,9 +103,10 @@ internal static class DanishWords
         return stems.Count > 0 && Known.Contains(stems[0]) ? stems[0] : null;
     }
 
-    /// <summary>"cykel" becomes "cykl" before an ending: cyklen, cykler. Null for words that keep their e.</summary>
+    /// <summary>"cykel" becomes "cykl" before an ending, and "seddel" becomes "sedl": cyklen, sedler. Null for words that keep their e.</summary>
     public static string? Contracted(string word) =>
-        word.Length >= 5 && word[^1] is 'l' or 'r' && word[^2] == 'e' && !IsVowel(word[^3]) ? word[..^2] + word[^1] : null;
+        word.Length < 5 || word[^1] is not ('l' or 'r') || word[^2] != 'e' || IsVowel(word[^3]) ? null
+            : word[..(word[^3] == word[^4] ? ^3 : ^2)] + word[^1];
 
     /// <summary>True when <paramref name="rest"/> is only an ending on <paramref name="stem"/>, so both are the same word.</summary>
     public static bool IsInflection(ReadOnlySpan<char> stem, ReadOnlySpan<char> rest)
@@ -267,6 +268,10 @@ internal static class DanishWords
         if (repaired != stem)
         {
             yield return repaired;
+            if (repaired.Length > stem.Length && repaired.Length > 3)
+            {
+                yield return repaired[..^2] + repaired[^3] + repaired[^2..]; // sedler, but seddel
+            }
         }
     }
 
