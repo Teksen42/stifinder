@@ -9,7 +9,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <c:GlassCard Corner="12" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}">
+        <c:GlassCard Corner="12" IsLit="False" Fill="{DynamicResource CardFill}" Edge="{DynamicResource CardEdge}">
             <Grid ClipToBounds="True">
                 <c:FileIcon x:Name="Icon" Path="{Binding Subject.Path}" IsFolder="{Binding Subject.IsFolder, Mode=OneWay}" Width="96" Height="96" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 <Border x:Name="Page" Background="Transparent" Padding="20,18,18,0" Visibility="Collapsed">
