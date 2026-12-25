@@ -1,0 +1,548 @@
+using System.Text.RegularExpressions;
+using Stifinder.Core.Model;
+using Stifinder.Core.Text;
+
+namespace Stifinder.Core.Search;
+
+/// <summary>
+/// Reads a question in plain Danish or English. Time, places and kinds of files become filters; the words that are
+/// left become groups, each with the other ways the same thing may be written.
+/// <see cref="SearchQuery.FromUtc"/> is included in the period and <see cref="SearchQuery.ToUtc"/> is not.
+/// </summary>
+/// <param name="zone">The user's time zone, which "i går" is understood in. The computer's own when left out.</param>
+public sealed partial class QueryParser(TimeZoneInfo? zone = null)
+{
+    // Weights below 0.7 tell the engine that a word helps the ranking but is not a demand.
+    private const double PeriodWeight = 0.5;
+    private const double NumberWeight = 0.5;
+    private const double QualifierWeight = 0.5;
+    private const int LongestWord = 40;
+    private const int MostGroups = 16;
+
+    /// <summary>Which edition of a thing, not what it is. "Den endelige rapport" is still the report when nothing is called final.</summary>
+    private static readonly HashSet<string> Qualifiers = new(
+        "endelig endelige final faerdig faerdige gammel gamle old kladde kladden udkast udkastet draft underskrevet underskrevne signed original originale kopi kopien copy scan scannet scanning".Split(' '),
+        StringComparer.Ordinal);
+
+    private static readonly Dictionary<string, string> Ordinals = new(StringComparer.Ordinal)
+    {
+        ["foerste"] = "1", ["first"] = "1", ["anden"] = "2", ["andet"] = "2", ["second"] = "2", ["tredje"] = "3", ["third"] = "3", ["fjerde"] = "4", ["fourth"] = "4",
+        ["femte"] = "5", ["fifth"] = "5", ["sjette"] = "6", ["sixth"] = "6", ["syvende"] = "7", ["seventh"] = "7", ["ottende"] = "8", ["eighth"] = "8",
+        ["niende"] = "9", ["ninth"] = "9", ["tiende"] = "10", ["tenth"] = "10",
+    };
+
+    private readonly TimeZoneInfo _zone = zone ?? TimeZoneInfo.Local;
+
+    public SearchQuery Parse(string question, DateTime nowLocal)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        var mapped = TextNormalizer.NormalizeWithMap(question);
+        var text = mapped.Text;
+        var groups = new List<TermGroup>();
+
+        var folder = TakeQuotedFolder(ref text, question, mapped);
+        TakeQuotes(ref text, question, mapped, groups);
+        var time = TimeWords.Read(text, nowLocal);
+        text = time.Text;
+        folder ??= TakeFolder(ref text, question, mapped);
+
+        var tokens = Tokenize(text);
+        var kinds = new HashSet<FileKind>();
+        var extensions = new HashSet<string>(StringComparer.Ordinal);
+        ReadWords(tokens, question, mapped, groups, kinds, extensions, ref folder);
+
+        var query = new SearchQuery(
+            question,
+            Distinct(groups),
+            kinds,
+            extensions,
+            ToUtc(time.Period.From),
+            ToUtc(time.Period.To),
+            folder,
+            time.Sort);
+
+        if (query.IsEmpty && query.Sort == SortOrder.Relevance && tokens.Count > 0)
+        {
+            // Nothing but filler, so take the words as they are.
+            query = query with
+            {
+                Groups = Distinct([.. tokens.Select(token => new TermGroup(Original(question, mapped, token.Start, token.Length), Expand(token.Text)))]),
+            };
+        }
+
+        return query;
+    }
+
+    /// <summary>Turns Claude's reading into a query. The first way to write a thing also gets the search's own synonyms.</summary>
+    public SearchQuery FromInterpretation(string raw, Interpretation interpretation)
+    {
+        ArgumentNullException.ThrowIfNull(raw);
+        ArgumentNullException.ThrowIfNull(interpretation);
+        var groups = new List<TermGroup>();
+        foreach (var words in interpretation.Groups)
+        {
+            var clean = words
+                .Select(word => (Label: word.Trim(), Text: string.Join(' ', TextNormalizer.Words(word))))
+                .Where(word => word.Text.Length > 0)
+                .ToList();
+            if (clean.Count == 0 || clean.All(word => FillerWords.Contains(word.Text)))
+            {
+                continue;
+            }
+
+            var alternatives = new Alternatives();
+            alternatives.Add(Expand(clean[0].Text), 1);
+            foreach (var other in clean.Skip(1))
+            {
+                alternatives.Add(other.Text, 0.85);
+            }
+
+            groups.Add(new TermGroup(clean[0].Label, alternatives.ToList()));
+        }
+
+        var from = interpretation.From;
+        var to = interpretation.To;
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        var last = to is null || to == DateOnly.MaxValue ? null : to?.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        return new SearchQuery(
+            raw,
+            Distinct(groups),
+            interpretation.Kinds.ToHashSet(),
+            interpretation.Extensions.Select(extension => extension.Trim().TrimStart('*', '.').ToLowerInvariant()).Where(extension => extension.Length > 0).ToHashSet(StringComparer.Ordinal),
+            ToUtc(from?.ToDateTime(TimeOnly.MinValue)),
+            ToUtc(last),
+            string.IsNullOrWhiteSpace(interpretation.FolderHint) ? null : interpretation.FolderHint.Trim(),
+            interpretation.Sort);
+    }
+
+    // ---- Words ----
+
+    /// <summary>A word in the question, normalized, with its place in the normalized text.</summary>
+    private readonly record struct Token(string Text, int Start, int Length, bool IsExtension, bool NextToPrevious)
+    {
+        public int End => Start + Length;
+    }
+
+    private static void ReadWords(
+        List<Token> tokens, string question, MappedText mapped, List<TermGroup> groups, HashSet<FileKind> kinds, HashSet<string> extensions, ref string? folder)
+    {
+        var wantsFolder = tokens.Any(token => KindWords.Find(token.Text)?.Kind == FileKind.Folder);
+        var documentsOnly = false;
+        for (var i = 0; i < tokens.Count && groups.Count < MostGroups; i++)
+        {
+            var token = tokens[i];
+            if (token.IsExtension)
+            {
+                extensions.UnionWith(KindWords.Siblings(token.Text));
+                continue;
+            }
+
+            if (Phrase(tokens, i) is { } phrase)
+            {
+                groups.Add(new TermGroup(Original(question, mapped, token.Start, tokens[i + phrase.Count - 1].End - token.Start), phrase.Alternatives));
+                i += phrase.Count - 1;
+                continue;
+            }
+
+            var next = i + 1 < tokens.Count && tokens[i + 1].NextToPrevious ? tokens[i + 1].Text : "";
+            if (KindWords.Language(token.Text) is { } language && (KindWords.IsCodeWord(next) || (tokens.Count == 1 && token.Text[^1] is '#' or '+')))
+            {
+                extensions.UnionWith(language);
+                i++;
+                continue;
+            }
+
+            if (KindWords.Find(token.Text) is { } kind && (!wantsFolder || kind.Kind == FileKind.Folder))
+            {
+                if (kind.Kind is { } fileKind)
+                {
+                    kinds.Add(fileKind);
+                }
+
+                extensions.UnionWith(kind.Extensions ?? []);
+                i += KindWords.IsFileWord(next) && kind.Kind != FileKind.Folder ? 1 : 0;
+                if (kind.KeepWord)
+                {
+                    groups.Add(new TermGroup(Original(question, mapped, token.Start, token.Length), Expand(token.Text)));
+                }
+
+                continue;
+            }
+
+            if (KindWords.IsDocumentWord(token.Text) && !(next.Length > 0 && char.IsAsciiDigit(next[0])))
+            {
+                documentsOnly = true;
+                continue;
+            }
+
+            if (token.Text is "downloads" or "download" or "overfoersler" && folder is null)
+            {
+                folder = "Downloads";
+                continue;
+            }
+
+            // "Andet semester" is number two, but "noget andet" is nothing.
+            var isFiller = Ordinals.ContainsKey(token.Text) ? next.Length == 0 || FillerWords.Contains(next) : FillerWords.Contains(token.Text);
+            if (!isFiller)
+            {
+                groups.Add(new TermGroup(Original(question, mapped, token.Start, token.Length), [.. Expand(token.Text), .. WithNoun(tokens, i)]));
+            }
+        }
+
+        if (documentsOnly && groups.Count == 0 && kinds.Count == 0 && extensions.Count == 0)
+        {
+            kinds.UnionWith([FileKind.Document, FileKind.Pdf, FileKind.Text, FileKind.Spreadsheet, FileKind.Presentation]);
+        }
+    }
+
+    /// <summary>"3. semester", "third semester" and "uge 47" are one thing, so the number is also looked for together with its noun.</summary>
+    private static IEnumerable<SearchTerm> WithNoun(List<Token> tokens, int at)
+    {
+        var token = tokens[at];
+        var isOrdinal = Ordinals.TryGetValue(token.Text, out var number);
+        number ??= token.Text;
+        if (number.Length > 2 || !number.All(char.IsAsciiDigit))
+        {
+            yield break;
+        }
+
+        var after = at + 1 < tokens.Count && tokens[at + 1].NextToPrevious ? tokens[at + 1] : default;
+        var before = at > 0 && token.NextToPrevious ? tokens[at - 1] : default;
+        if (after.Text is not null && (isOrdinal || after.Start > token.End + 1) && IsNoun(after.Text))
+        {
+            yield return new SearchTerm($"{number} {DanishWords.KnownBase(after.Text) ?? after.Text}", 0.9);
+        }
+        else if (!isOrdinal && before.Text is not null && IsNoun(before.Text))
+        {
+            yield return new SearchTerm($"{DanishWords.KnownBase(before.Text) ?? before.Text} {number}", 0.9);
+        }
+
+        static bool IsNoun(string word) => word.Length >= 3 && !FillerWords.Contains(word) && !word.AsSpan().ContainsAnyInRange('0', '9');
+    }
+
+    /// <summary>Two or three words that are one thing: "cover letter", or a compound written apart, "leje kontrakt".</summary>
+    private static (int Count, IReadOnlyList<SearchTerm> Alternatives)? Phrase(List<Token> tokens, int at)
+    {
+        for (var count = Math.Min(3, tokens.Count - at); count >= 2; count--)
+        {
+            var part = tokens.GetRange(at, count);
+            if (part.Skip(1).Any(token => !token.NextToPrevious || token.IsExtension))
+            {
+                continue;
+            }
+
+            var spaced = string.Join(' ', part.Select(token => token.Text));
+            if (Synonyms.Knows(spaced))
+            {
+                return (count, Expand(spaced));
+            }
+
+            if (count == 2 && !part.Any(token => FillerWords.Contains(token.Text) || token.Text.Length < 3) && DanishWords.KnownBase(part[0].Text + part[1].Text) is { } joined)
+            {
+                var alternatives = new Alternatives();
+                alternatives.Add(spaced, 1);
+                alternatives.Add(Expand(joined), 0.95);
+                return (count, alternatives.ToList());
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The word itself first, then its other forms, synonyms and the parts of a compound.</summary>
+    internal static IReadOnlyList<SearchTerm> Expand(string word)
+    {
+        var terms = ExpandFully(word);
+        return Qualifiers.Contains(word) ? [.. terms.Select(term => term with { Weight = term.Weight * QualifierWeight })] : terms;
+    }
+
+    private static List<SearchTerm> ExpandFully(string word)
+    {
+        var alternatives = new Alternatives();
+        if (NumberOrPeriod(word, alternatives))
+        {
+            return alternatives.ToList();
+        }
+
+        alternatives.Add(word, 1);
+        if (word.Contains(' ', StringComparison.Ordinal))
+        {
+            alternatives.Add(Synonyms.For(word), 1);
+            return alternatives.ToList();
+        }
+
+        if (KindWords.Language(word) is { } language)
+        {
+            foreach (var extension in language)
+            {
+                alternatives.Add("." + extension, 0.5);
+            }
+
+            if (word == "c#")
+            {
+                alternatives.Add("csharp", 0.9);
+            }
+        }
+
+        if (word.Length > LongestWord)
+        {
+            return alternatives.ToList();
+        }
+
+        foreach (var stem in DanishWords.Stems(word))
+        {
+            alternatives.Add(stem, 0.95);
+        }
+
+        var known = DanishWords.KnownBase(word);
+        alternatives.Add(Synonyms.For(known ?? word), 1);
+        if (DanishWords.SplitCompound(word) is not { } parts)
+        {
+            return alternatives.ToList();
+        }
+
+        alternatives.Add(parts.Modifier + " " + parts.Head, 0.85);
+        if (known is null || Synonyms.For(known).Count == 0)
+        {
+            // The last word says what the thing is, so it counts more the more of the word it is.
+            var share = 0.35 + (0.45 * parts.Head.Length / word.Length);
+            alternatives.Add(parts.Head, share);
+            alternatives.Add(Synonyms.For(parts.Head), share);
+            alternatives.Add(parts.Modifier, 0.4);
+        }
+
+        return alternatives.ToList();
+    }
+
+    /// <summary>A year, a month or a small number says which one of several files, not what the file is.</summary>
+    private static bool NumberOrPeriod(string word, Alternatives alternatives)
+    {
+        if (word.Length <= 4 && word.All(char.IsAsciiDigit))
+        {
+            // A long number that is not a year is a name in itself: "faktura 1012".
+            alternatives.Add(word, word.Length <= 2 ? NumberWeight : word.Length == 4 && word[..2] is "19" or "20" ? PeriodWeight : 1);
+            return true;
+        }
+
+        if (Ordinals.TryGetValue(word, out var ordinal))
+        {
+            alternatives.Add(word, NumberWeight);
+            alternatives.Add(ordinal, NumberWeight * 0.95);
+            return true;
+        }
+
+        var names = TimeWords.MonthNames(word);
+        if (names.Count == 0 || word is "jul" or "mar" or "sep")
+        {
+            return false;
+        }
+
+        alternatives.Add(word, PeriodWeight);
+        foreach (var name in names.Where(name => name.Length > 3))
+        {
+            alternatives.Add(name, PeriodWeight * 0.95);
+        }
+
+        foreach (var name in names)
+        {
+            alternatives.Add(name, PeriodWeight * 0.8);
+        }
+
+        return true;
+    }
+
+    private static List<Token> Tokenize(string text)
+    {
+        var tokens = new List<Token>();
+        foreach (Match match in Word().Matches(text))
+        {
+            var start = match.Index;
+            var word = match.Value;
+            var isExtension = false;
+            if (match.Groups["ext"].Success)
+            {
+                isExtension = true;
+                word = match.Groups["ext"].Value;
+            }
+            else if (start > 1 && text[start - 1] == '.' && !char.IsWhiteSpace(text[start - 2]) && text[start - 2] != QueryText.Barrier)
+            {
+                // The end of a file name, but not of "node.js".
+                isExtension = word is not "js" && FileKinds.FromExtension(word) != FileKind.Other;
+            }
+
+            var apostrophe = word.IndexOfAny(['\'', '’', '´', '`']);
+            var length = match.Length;
+            if (apostrophe > 0)
+            {
+                word = word[..apostrophe]; // pdf'er, cv'et
+            }
+
+            var between = tokens.Count == 0 ? "|" : text[tokens[^1].End..start];
+            var near = between.All(c => char.IsWhiteSpace(c) || c == '-') || (between == ". " && char.IsAsciiDigit(tokens[^1].Text[0]));
+            tokens.Add(new Token(word, start, length, isExtension, near));
+        }
+
+        return tokens;
+    }
+
+    // ---- Quotes and places ----
+
+    private static void TakeQuotes(ref string text, string question, MappedText mapped, List<TermGroup> groups)
+    {
+        foreach (Match match in Quoted().Matches(text))
+        {
+            var inner = match.Groups["q"];
+            var phrase = string.Join(' ', TextNormalizer.Words(inner.Value));
+            if (phrase.Length > 0)
+            {
+                // The engine takes a label in quotes to mean exactly these words in this order.
+                groups.Add(new TermGroup($"\"{Original(question, mapped, inner.Index, inner.Length).Trim()}\"", [new SearchTerm(phrase)]));
+            }
+
+            text = QueryText.Blank(text, match.Index, match.Length);
+        }
+    }
+
+    private static string? TakeQuotedFolder(ref string text, string question, MappedText mapped)
+    {
+        var match = QuotedFolder().Match(text);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var inner = match.Groups["q"];
+        text = QueryText.Blank(text, match.Index, match.Length);
+        var name = Original(question, mapped, inner.Index, inner.Length).Trim();
+        return name.Length > 0 ? name : null;
+    }
+
+    private static string? TakeFolder(ref string text, string question, MappedText mapped)
+    {
+        if (KnownPlace().Match(text) is { Success: true } known)
+        {
+            text = QueryText.Blank(text, known.Index, known.Length);
+            return known.Groups["p"].Value switch
+            {
+                "github" => "GitHub",
+                "onedrive" => "OneDrive",
+                "skrivebordet" or "skrivebord" or "desktop" => "Skrivebord",
+                "dokumenter" or "documents" => "Dokumenter",
+                "billeder" or "pictures" => "Billeder",
+                "musik" or "music" => "Musik",
+                "videoer" or "videos" => "Videoer",
+                _ => "Downloads",
+            };
+        }
+
+        if (FolderAfter().Match(text) is { Success: true } after)
+        {
+            var name = after.Groups["f"];
+            if (!FillerWords.Contains(name.Value))
+            {
+                // More words belong to the name when they are written like one: "i mappen Fjordby Cykler", "i mappen 3. semester".
+                var end = name.Index + name.Length;
+                while (NextWord().Match(text, end) is { Success: true } next &&
+                    !FillerWords.Contains(next.Groups["w"].Value) &&
+                    (char.IsAsciiDigit(name.Value[0]) ? end == name.Index + name.Length : IsCapital(question, mapped, next.Groups["w"].Index)))
+                {
+                    end = next.Index + next.Length;
+                }
+
+                text = QueryText.Blank(text, after.Index, end - after.Index);
+                return Original(question, mapped, name.Index, end - name.Index);
+            }
+        }
+
+        if (FolderBefore().Match(text) is { Success: true } before && !FillerWords.Contains(before.Groups["f"].Value))
+        {
+            var name = before.Groups["f"];
+            text = QueryText.Blank(text, before.Index, before.Length);
+            return Original(question, mapped, name.Index, name.Length);
+        }
+
+        return null;
+    }
+
+    private static bool IsCapital(string question, MappedText mapped, int index)
+    {
+        var span = mapped.ToOriginal(index, 1);
+        return span.Length > 0 && char.IsUpper(question[span.Start]);
+    }
+
+    private static string Original(string question, MappedText mapped, int start, int length)
+    {
+        var span = mapped.ToOriginal(start, length);
+        return question.Substring(span.Start, span.Length);
+    }
+
+    private DateTime? ToUtc(DateTime? local)
+    {
+        if (local is not { } time)
+        {
+            return null;
+        }
+
+        time = DateTime.SpecifyKind(time, DateTimeKind.Unspecified);
+        return TimeZoneInfo.ConvertTimeToUtc(_zone.IsInvalidTime(time) ? time.AddHours(1) : time, _zone);
+    }
+
+    private static List<TermGroup> Distinct(List<TermGroup> groups) =>
+        [.. groups.DistinctBy(group => group.Alternatives[0].Text)];
+
+    /// <summary>Keeps the highest weight for each word, and the order they came in.</summary>
+    private sealed class Alternatives
+    {
+        private readonly List<SearchTerm> _terms = [];
+
+        public void Add(string text, double weight)
+        {
+            var at = _terms.FindIndex(term => term.Text == text);
+            if (at < 0)
+            {
+                _terms.Add(new SearchTerm(text, weight));
+            }
+            else if (_terms[at].Weight < weight)
+            {
+                _terms[at] = _terms[at] with { Weight = weight };
+            }
+        }
+
+        public void Add(IEnumerable<SearchTerm> terms, double factor)
+        {
+            foreach (var term in terms)
+            {
+                Add(term.Text, term.Weight * factor);
+            }
+        }
+
+        public List<SearchTerm> ToList() => _terms;
+    }
+
+    private const string Owner = "(?:(?:min|mit|mine|my|the|den|denne|this) )*";
+
+    [GeneratedRegex(@"(?<![\p{L}\p{N}.)])\*?\.(?<ext>[a-z0-9]{1,10})(?![\p{L}\p{N}])|[\p{L}\p{N}]+(?:\+\+|#)?(?:['’´`]\p{L}+)?", RegexOptions.CultureInvariant)]
+    private static partial Regex Word();
+
+    [GeneratedRegex("[\"“”„»«](?<q>[^\"“”„»«]*)[\"“”„»«]", RegexOptions.CultureInvariant)]
+    private static partial Regex Quoted();
+
+    [GeneratedRegex(@"\b(?:(?:i|fra|under|in|from|inside) )?" + Owner + "(?:mappen|mappe|folderen|folder) (?:med navnet |der hedder |kaldet |called |named )?[\"“”„»«](?<q>[^\"“”„»«]*)[\"“”„»«]", RegexOptions.CultureInvariant)]
+    private static partial Regex QuotedFolder();
+
+    [GeneratedRegex(@"\b(?:i|fra|under|in|from|inside) " + Owner + @"(?:mappen|mappe|folderen|folder) (?:med navnet |der hedder |kaldet |called |named )?(?<f>[\p{L}\p{N}#+_-]+)\.?", RegexOptions.CultureInvariant)]
+    private static partial Regex FolderAfter();
+
+    [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside) " + Owner + @"(?<f>[\p{L}\p{N}#+_]+)[ -](?:mappen|folderen|folder)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex FolderBefore();
+
+    [GeneratedRegex(@"\b(?:(?:i|fra|paa|in|from|on|under) " + Owner + "(?:(?:mappen|the folder) )?(?<p>downloads|download|overfoersler|skrivebordet|skrivebord|desktop|github|onedrive)(?:[ -](?:mappen|folder|folderen))?|(?:i|in) " + Owner + "(?:(?:mappen|the folder) )?(?<p>dokumenter|documents|billeder|pictures|musik|music|videoer|videos))" + @"(?![\w-])", RegexOptions.CultureInvariant)]
+    private static partial Regex KnownPlace();
+
+    [GeneratedRegex(@"\G[. ]+(?<w>[\p{L}\p{N}]+)", RegexOptions.CultureInvariant)]
+    private static partial Regex NextWord();
+}

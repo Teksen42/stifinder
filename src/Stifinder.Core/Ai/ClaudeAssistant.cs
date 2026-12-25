@@ -1,0 +1,323 @@
+using System.Globalization;
+using System.Text.Json;
+using Anthropic;
+using Anthropic.Exceptions;
+using Anthropic.Models.Messages;
+using Stifinder.Core.Model;
+using Stifinder.Core.Settings;
+
+namespace Stifinder.Core.Ai;
+
+/// <summary>
+/// Claude through the official SDK. Every failure becomes an <see cref="AssistantException"/> with a short Danish
+/// message, so the caller can go on without Claude. Nothing that is sent or received is logged or put in an exception.
+/// </summary>
+public sealed class ClaudeAssistant : IAssistant, IDisposable
+{
+    private const int MaxCandidates = 60;
+    private static readonly TimeSpan PauseBeforeRetry = TimeSpan.FromMilliseconds(400);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly IKeyStore _keys;
+    private readonly Func<AppSettings> _settings;
+    private readonly Func<string?> _environmentKey;
+    private readonly TimeSpan? _timeLimit;
+    private readonly HttpClient _http;
+
+    public ClaudeAssistant(IKeyStore keys, Func<AppSettings> settings)
+        : this(
+            keys,
+            settings,
+            new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) },
+            () => Environment.GetEnvironmentVariable("ANTHROPIC_API_KEY"))
+    {
+    }
+
+    /// <summary>For tests: another end of the wire, and a stand-in for the environment.</summary>
+    internal ClaudeAssistant(IKeyStore keys, Func<AppSettings> settings, HttpMessageHandler handler, Func<string?> environmentKey, TimeSpan? timeLimit = null)
+    {
+        _keys = keys;
+        _settings = settings;
+        _environmentKey = environmentKey;
+        _timeLimit = timeLimit;
+        _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan }; // Each call has its own limit instead.
+    }
+
+    public bool IsReady => _settings().AiEnabled && Key() is not null;
+
+    public async Task<Interpretation> InterpretAsync(string question, DateOnly today, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        var answer = await AskAsync<InterpretationAnswer>(
+            Prompts.Interpret, Prompts.InterpretInput(question, today), Prompts.InterpretSchema, 2000, TimeSpan.FromSeconds(15), cancellationToken).ConfigureAwait(false);
+
+        var groups = (answer.Groups ?? [])
+            .Select(group => (IReadOnlyList<string>)[.. Words(group, 60).Take(10)])
+            .Where(group => group.Count > 0)
+            .Take(6)
+            .ToList();
+        var kinds = (answer.Kinds ?? [])
+            .Select(kind => Enum.TryParse<FileKind>(kind, ignoreCase: true, out var known) && Enum.IsDefined(known) ? known : FileKind.Other)
+            .Where(kind => kind != FileKind.Other)
+            .Distinct()
+            .ToList();
+        var extensions = Words(answer.Extensions, 12)
+            .Select(extension => extension.TrimStart('.').ToLowerInvariant())
+            .Where(extension => extension.Length is > 0 and <= 10 && extension.All(char.IsLetterOrDigit))
+            .Distinct()
+            .ToList();
+        var (from, to) = (Date(answer.From), Date(answer.To));
+        if (from > to)
+        {
+            (from, to) = (to, from);
+        }
+
+        var folder = Prompts.Line(answer.Folder, 100);
+        var sort = answer.Sort switch
+        {
+            "newest" => SortOrder.Newest,
+            "oldest" => SortOrder.Oldest,
+            "largest" => SortOrder.Largest,
+            _ => SortOrder.Relevance,
+        };
+        return new Interpretation(groups, kinds, extensions, from, to, folder.Length == 0 ? null : folder, sort);
+    }
+
+    /// <summary>
+    /// Every candidate comes back in <see cref="RankedAnswer.OrderedIds"/>: Claude's order first, then the rest as they were.
+    /// Excerpts are left out here too when the setting is off, whatever the caller filled in.
+    /// </summary>
+    public async Task<RankedAnswer> RankAsync(string question, IReadOnlyList<RankCandidate> candidates, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(question);
+        ArgumentNullException.ThrowIfNull(candidates);
+        if (candidates.Count == 0)
+        {
+            return new RankedAnswer([], null, "");
+        }
+
+        IReadOnlyList<RankCandidate> shown = [.. candidates.Take(MaxCandidates)];
+        var answer = await AskAsync<RankAnswer>(
+            Prompts.Rank, Prompts.RankInput(question, shown, _settings().AiMaySeeExcerpts), Prompts.RankSchema, 2000, TimeSpan.FromSeconds(20), cancellationToken).ConfigureAwait(false);
+
+        var best = answer.Best is { } number && number >= 1 && number <= shown.Count ? shown[number - 1].Id : (long?)null;
+        var order = (answer.Order ?? []).Where(position => position >= 1 && position <= shown.Count).Select(position => shown[position - 1].Id);
+        if (best is { } first)
+        {
+            order = order.Prepend(first);
+        }
+
+        return new RankedAnswer([.. order.Concat(candidates.Select(candidate => candidate.Id)).Distinct()], best, Prompts.Line(answer.Explanation, 240));
+    }
+
+    /// <summary>Folder names come back as Claude wrote them. The caller checks them before they are used.</summary>
+    public async Task<TidySuggestion> SuggestTidyAsync(string folderName, IReadOnlyList<TidyFile> files, IReadOnlyList<string> existingFolders, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(folderName);
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(existingFolders);
+        IReadOnlyList<TidyFile> shown = [.. files.Where(file => !CprNumbers.In(file.Name))];
+        if (shown.Count == 0)
+        {
+            return new TidySuggestion([], "");
+        }
+
+        // The answer holds a number per file, so it grows slowly. The rest is room for thinking.
+        var maxTokens = Math.Min(16_000, 4_000 + (shown.Count * 10));
+        var input = Prompts.TidyInput(folderName, shown, [.. existingFolders.Where(name => !CprNumbers.In(name))]);
+        var answer = await AskAsync<TidyAnswer>(Prompts.Tidy, input, Prompts.TidySchema, maxTokens, TimeSpan.FromSeconds(90), cancellationToken).ConfigureAwait(false);
+
+        var moves = new List<TidySuggestedMove>();
+        var used = new HashSet<int>();
+        foreach (var folder in answer.Folders ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(folder?.Name))
+            {
+                continue;
+            }
+
+            var reason = Prompts.Line(folder.Reason, 120);
+            foreach (var number in folder.Files ?? [])
+            {
+                if (number >= 1 && number <= shown.Count && used.Add(number))
+                {
+                    moves.Add(new TidySuggestedMove(shown[number - 1].Name, folder.Name, reason));
+                }
+            }
+        }
+
+        return new TidySuggestion(moves, Prompts.Line(answer.Summary, 240));
+    }
+
+    /// <summary>Works while AI is switched off, so the key can be tried before the switch is turned on.</summary>
+    public async Task TestAsync(CancellationToken cancellationToken = default)
+    {
+        // Any answer shows that the key works, also one that was cut off.
+        await SendAsync(
+            new MessageCreateParams
+            {
+                Model = Model(),
+                MaxTokens = 200,
+                OutputConfig = new OutputConfig { Effort = Effort.Low },
+                Messages = [new UserMessageParam { Content = "Svar kun: ok" }],
+            },
+            TimeSpan.FromSeconds(20),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    public void Dispose() => _http.Dispose();
+
+    private async Task<T> AskAsync<T>(
+        string system, string input, IReadOnlyDictionary<string, JsonElement> schema, int maxTokens, TimeSpan limit, CancellationToken cancellationToken)
+        where T : class
+    {
+        if (!_settings().AiEnabled)
+        {
+            throw new AssistantException(AssistantError.Other, "Claude er slået fra i indstillingerne.");
+        }
+
+        // Only what all three models accept: no sampling settings, no thinking setting, no forced tool and no prefill.
+        // Effort is what holds the thinking, and with it the price and the wait, down.
+        var request = new MessageCreateParams
+        {
+            Model = Model(),
+            MaxTokens = maxTokens,
+            System = system,
+            OutputConfig = new OutputConfig { Effort = Effort.Low, Format = new JsonOutputFormat { Schema = schema } },
+            Messages = [new UserMessageParam { Content = input }],
+        };
+
+        var message = await SendAsync(request, limit, cancellationToken).ConfigureAwait(false);
+        if (StopReasonOf(message) == "schema_enforcement_failed")
+        {
+            message = await SendAsync(request, limit, cancellationToken).ConfigureAwait(false); // Asking again can succeed.
+        }
+
+        return StopReasonOf(message) switch
+        {
+            "end_turn" => Read<T>(message),
+            "refusal" => throw new AssistantException(AssistantError.Refused, "Claude ville ikke svare på det her."),
+            "max_tokens" => throw new AssistantException(AssistantError.BadAnswer, "Claudes svar blev for langt og nåede ikke at blive færdigt."),
+            _ => throw BadAnswer(),
+        };
+    }
+
+    /// <summary>One call with one more try when the service is busy. The time limit covers both.</summary>
+    private async Task<Message> SendAsync(MessageCreateParams request, TimeSpan limit, CancellationToken cancellationToken)
+    {
+        var key = Key() ?? throw new AssistantException(AssistantError.NoKey, "Der er ingen nøgle til Claude. Læg en ind under Indstillinger.");
+        using var timer = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timer.CancelAfter(_timeLimit ?? limit);
+
+        // The address is fixed, so a variable in the environment cannot send file names somewhere else. The SDK's own
+        // retries are off because they wait as long as the service asks, while the user sits and looks. Its traces are
+        // off because they can hold what was asked.
+        var client = new AnthropicClient { ApiKey = key, BaseUrl = "https://api.anthropic.com", HttpClient = _http, MaxRetries = 0, OpenTelemetry = false };
+        try
+        {
+            try
+            {
+                return await client.Messages.Create(request, timer.Token).ConfigureAwait(false);
+            }
+            catch (Anthropic5xxException)
+            {
+                await Task.Delay(PauseBeforeRetry, timer.Token).ConfigureAwait(false);
+                return await client.Messages.Create(request, timer.Token).ConfigureAwait(false);
+            }
+        }
+        catch (Exception e)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw Translate(e);
+        }
+    }
+
+    private static AssistantException Translate(Exception exception) => exception switch
+    {
+        AssistantException known => known,
+        AnthropicApiException e when IsAboutMoney(e) =>
+            new AssistantException(AssistantError.NoCredit, "Der er ikke flere penge på din konto hos Anthropic, eller grænsen for forbrug er nået."),
+        AnthropicUnauthorizedException => new AssistantException(AssistantError.InvalidKey, "Nøglen til Claude virker ikke. Læg en ny ind under Indstillinger."),
+        AnthropicForbiddenException => new AssistantException(AssistantError.InvalidKey, "Nøglen til Claude har ikke lov til det her."),
+        AnthropicRateLimitException => new AssistantException(AssistantError.RateLimited, "Du har spurgt Claude for mange gange på kort tid. Vent et minut og prøv igen."),
+        AnthropicNotFoundException => new AssistantException(AssistantError.Other, "Modellen findes ikke længere. Vælg en anden under Indstillinger."),
+        Anthropic5xxException => new AssistantException(AssistantError.Other, "Claude har travlt lige nu. Prøv igen om lidt."),
+        AnthropicApiException e => new AssistantException(AssistantError.Other, $"Claude kunne ikke bruge spørgsmålet (fejl {(int)e.StatusCode})."),
+        OperationCanceledException => new AssistantException(AssistantError.Offline, "Claude svarede ikke i tide."),
+        AnthropicIOException or HttpRequestException or IOException => new AssistantException(AssistantError.Offline, "Der er ingen forbindelse til Claude."),
+        AnthropicException or JsonException => BadAnswer(),
+        _ => new AssistantException(AssistantError.Other, "Der gik noget galt i samtalen med Claude."),
+    };
+
+    /// <summary>
+    /// An empty account has been seen both as a 402 and as a 400 that only the text tells apart, so the text is looked
+    /// at last. A spending limit comes as a 429 with a code of its own and does not go away by waiting a minute.
+    /// </summary>
+    private static bool IsAboutMoney(AnthropicApiException e) =>
+        (int)e.StatusCode == 402 ||
+        e.ErrorCode is "enforced_spend_limit_reached" or "contract_spend_limit_reached" ||
+        (e is AnthropicBadRequestException && e.ApiMessage?.Contains("credit balance", StringComparison.OrdinalIgnoreCase) == true);
+
+    private static T Read<T>(Message message)
+        where T : class
+    {
+        try
+        {
+            // The last text block: thinking can come before it.
+            var text = message.Content.Select(block => block.Value).OfType<TextBlock>().LastOrDefault()?.Text;
+            return (text is null ? null : JsonSerializer.Deserialize<T>(text, Json)) ?? throw BadAnswer();
+        }
+        catch (Exception e) when (e is JsonException or AnthropicException)
+        {
+            throw BadAnswer();
+        }
+    }
+
+    private static string? StopReasonOf(Message message)
+    {
+        try
+        {
+            return message.StopReason?.Raw();
+        }
+        catch (AnthropicException)
+        {
+            return null;
+        }
+    }
+
+    private static AssistantException BadAnswer() => new(AssistantError.BadAnswer, "Claudes svar kunne ikke læses.");
+
+    /// <summary>The saved key first. The variable is for those who already have one set up.</summary>
+    private string? Key()
+    {
+        if (_keys.Read() is { Length: > 0 } saved)
+        {
+            return saved;
+        }
+
+        var fromEnvironment = _environmentKey()?.Trim();
+        return string.IsNullOrEmpty(fromEnvironment) ? null : fromEnvironment;
+    }
+
+    /// <summary>The settings file can be old or edited by hand, so only the models the program knows are used.</summary>
+    private string Model()
+    {
+        var chosen = _settings().AiModel;
+        return AiModels.All.Any(model => model.Id == chosen) ? chosen : AiModels.Default;
+    }
+
+    private static List<string> Words(IEnumerable<string?>? words, int maxLength) =>
+        [.. (words ?? []).Select(word => Prompts.Line(word, maxLength)).Where(word => word.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+
+    private static DateOnly? Date(string? text) =>
+        DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+
+    private sealed record InterpretationAnswer(
+        List<List<string?>?>? Groups, List<string?>? Kinds, List<string?>? Extensions, string? From, string? To, string? Folder, string? Sort);
+
+    private sealed record RankAnswer(List<int>? Order, int? Best, string? Explanation);
+
+    private sealed record TidyAnswer(List<TidyAnswerFolder?>? Folders, string? Summary);
+
+    private sealed record TidyAnswerFolder(string? Name, string? Reason, List<int>? Files);
+}
