@@ -1,0 +1,195 @@
+using System.Windows;
+using System.Windows.Threading;
+using Stifinder.App.Controls;
+using Stifinder.App.Shell;
+using Stifinder.App.Theme;
+using Stifinder.App.ViewModels;
+using Stifinder.App.Views;
+using Stifinder.Core.Model;
+
+namespace Stifinder.App;
+
+/// <summary>The program around the window: tray icon, hotkey, second starts, and what happens when something goes wrong.</summary>
+internal sealed partial class App : Application, IAppShell, IDisposable
+{
+    private readonly StartArguments _arguments;
+    private readonly SingleInstance _instance;
+    private AppParts? _parts;
+    private MainViewModel? _main;
+    private MainWindow? _window;
+    private MessageWindow? _messages;
+    private GlobalHotkey? _hotkey;
+    private TrayIcon? _tray;
+    private int _errorsInARow;
+
+    public App(StartArguments arguments, SingleInstance instance)
+    {
+        _arguments = arguments;
+        _instance = instance;
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        DispatcherUnhandledException += OnError;
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Error("Uventet fejl", e.ExceptionObject as Exception ?? new InvalidOperationException("Ukendt"));
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error("Fejl i baggrunden", e.Exception);
+            e.SetObserved();
+        };
+        InitializeComponent();
+    }
+
+    public string? ActiveHotkey => _hotkey?.Active;
+
+    public string ApplicationPath => Environment.ProcessPath!;
+
+    internal MainWindow? Shown => _window;
+
+    internal MainViewModel? MainModel => _main;
+
+    internal AppParts? Parts => _parts;
+
+    public bool TryUseHotkey(string gesture) => _hotkey?.TryUse(gesture) == true;
+
+    public void Dispose()
+    {
+        _tray?.Dispose();
+        _hotkey?.Dispose();
+        _messages?.Dispose();
+        _main?.Dispose();
+        (_parts?.Icons as IDisposable)?.Dispose();
+    }
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        ThemeManager.Start();
+        _parts = _arguments.Demo ? Composition.CreateDemo(message => _main?.Tell(message)) : Composition.CreateReal();
+        FileIcon.Icons = _parts.Icons;
+        _messages = new MessageWindow();
+        _hotkey = new GlobalHotkey(_messages);
+        _hotkey.Pressed += (_, _) => _window?.BringToFront(focusSearch: true);
+        if (!_arguments.Demo)
+        {
+            // The demo leaves the keyboard and the tray to the real program.
+            _hotkey.TryUse(_parts.Services.Settings.Load().Hotkey);
+            _tray = new TrayIcon(_messages, "Stifinder");
+            _tray.Opened += (_, _) => _window?.BringToFront(focusSearch: false);
+            _tray.ExitChosen += (_, _) => Quit();
+        }
+
+        _main = new MainViewModel(_parts, this, action => Dispatcher.InvokeAsync(action));
+        _window = new MainWindow(_main, _parts.State);
+        _window.HideRequested += (_, _) => OnWindowClosed();
+        _instance.Received += (_, arguments) => Dispatcher.InvokeAsync(() => OnSecondStart(CommandLine.Parse(arguments)));
+        _instance.Listen();
+        SessionEnding += (_, _) => Quit();
+#if DEBUG
+        Debugging.Pictures.Requested?.Prepare(_window);
+#endif
+        if (_arguments.Mode != StartMode.Background)
+        {
+            _window.Show();
+            if (ActiveHotkey is null && !_arguments.Demo)
+            {
+                _main.Tell($"{HotkeyGesture.DisplayName(_parts.Services.Settings.Load().Hotkey)} bruges af et andet program.", "Vælg en anden", () => _main.Go(Navigation.Location.Settings));
+            }
+        }
+
+        await _main.StartAsync(_arguments);
+#if DEBUG
+        if (Debugging.Pictures.Requested is { } pictures)
+        {
+            await pictures.TakeAsync(this);
+            return;
+        }
+#endif
+        await StartIndexAsync(_parts.Services.Index);
+    }
+
+    private static async Task StartIndexAsync(IIndexControl index)
+    {
+        try
+        {
+            await Task.Run(() => index.StartAsync());
+        }
+        catch (Exception e)
+        {
+            Log.Error("Indekset", e);
+        }
+    }
+
+    private void OnSecondStart(StartArguments arguments)
+    {
+        if (arguments.Mode == StartMode.Background)
+        {
+            return;
+        }
+
+        _window!.BringToFront(focusSearch: arguments.Path is null);
+        _main!.Start(arguments);
+    }
+
+    private void OnWindowClosed()
+    {
+        if (_arguments.Demo || !_parts!.Services.Settings.Load().KeepInTray)
+        {
+            Quit();
+            return;
+        }
+
+        _window!.Hide();
+    }
+
+    internal async void Quit()
+    {
+        if (_window is not null)
+        {
+            _window.IsClosingForGood = true;
+            _window.Close();
+        }
+
+        // The icon goes first, so it does not stay behind while the index is closed.
+        _tray?.Dispose();
+        _tray = null;
+        if (_parts is not null)
+        {
+            try
+            {
+                await _parts.Services.Index.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            catch (Exception e)
+            {
+                Log.Error("Lukning af indekset", e);
+            }
+        }
+
+        Shutdown();
+    }
+
+    private void OnError(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        Log.Error("Vindue", e.Exception);
+#if DEBUG
+        if (Debugging.Pictures.Requested is not null)
+        {
+            Environment.Exit(3); // the pictures are taken while the user works, so nothing may appear on his screen
+        }
+#endif
+        if (_window is not { IsLoaded: true } || ++_errorsInARow > 8)
+        {
+            // Nothing to show the message in, or an error that keeps coming back.
+            e.Handled = true;
+            NativeMessage.Show("Stifinder måtte stoppe. Hvad der skete, står i loggen:\n" + (_parts?.Services.Paths.LogFile ?? "%LOCALAPPDATA%\\Stifinder\\log.txt"));
+            Environment.Exit(1);
+        }
+
+        e.Handled = true;
+        _main?.Tell("Noget gik galt. Dine filer er ikke rørt, og fejlen er skrevet i loggen.");
+        Dispatcher.InvokeAsync(
+            async () =>
+            {
+                await Task.Delay(5000);
+                _errorsInARow = 0;
+            },
+            DispatcherPriority.Background);
+    }
+}

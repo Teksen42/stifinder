@@ -1,0 +1,66 @@
+<UserControl x:Class="Stifinder.App.Views.SidebarView" x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="clr-namespace:Stifinder.App.Controls"
+             xmlns:t="clr-namespace:Stifinder.App.Theme"
+             xmlns:vm="clr-namespace:Stifinder.App.ViewModels"
+             Focusable="False" AllowDrop="True" Background="Transparent">
+    <UserControl.Resources>
+        <Style x:Key="PlaceRow" TargetType="Button" BasedOn="{StaticResource RowButton}">
+            <Setter Property="Height" Value="34" />
+            <Setter Property="Padding" Value="12,0,10,0" />
+            <Setter Property="Command" Value="{Binding DataContext.OpenCommand, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+            <Setter Property="CommandParameter" Value="{Binding}" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+            <Setter Property="Margin" Value="0,1" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StartsSection}" Value="True">
+                    <Setter Property="Margin" Value="0,15,0,1" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter Property="AutomationProperties.ItemStatus" Value="Valgt" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <DataTemplate DataType="{x:Type vm:SidebarItem}">
+            <Button Style="{StaticResource PlaceRow}" ContextMenuOpening="OnContextMenu" ToolTip="{Binding Detail}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="28" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="Icon" Style="{StaticResource Glyph}" HorizontalAlignment="Left" Text="{Binding Glyph}" />
+                    <TextBlock x:Name="Label" Grid.Column="1" Style="{StaticResource Body}" FontSize="13.5" Text="{Binding Name}" Foreground="{DynamicResource Ink2}" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                    <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource Ink}" />
+                    <Setter TargetName="Icon" Property="Foreground" Value="{DynamicResource Accent}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <Grid Margin="10,4,4,8">
+                <!-- The pill glides to the place the user goes to. -->
+                <Border x:Name="Pill" Height="34" VerticalAlignment="Top" CornerRadius="9" Background="{DynamicResource Selected}" Visibility="Collapsed">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="PillPlace" />
+                    </Border.RenderTransform>
+                    <Border Width="3" Height="16" CornerRadius="1.5" Background="{DynamicResource Accent}" HorizontalAlignment="Left" />
+                </Border>
+                <ItemsControl x:Name="Places" ItemsSource="{Binding Items}" Focusable="False" AutomationProperties.Name="Steder" />
+            </Grid>
+        </ScrollViewer>
+        <Border Grid.Row="1" Margin="10,0,4,10" Padding="12,10" CornerRadius="10" Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}" BorderThickness="1"
+                Visibility="{Binding IsPinTarget, Converter={x:Static c:ShowWhen.Instance}}">
+            <TextBlock Style="{StaticResource Soft}" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Text="Slip for at fastgøre mappen her" />
+        </Border>
+    </Grid>
+</UserControl>

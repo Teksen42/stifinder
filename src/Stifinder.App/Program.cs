@@ -1,7 +1,51 @@
+using System.Runtime.CompilerServices;
+using Stifinder.App.Shell;
+using Stifinder.Core.Model;
+
 namespace Stifinder.App;
 
 internal static class Program
 {
     [STAThread]
-    public static int Main() => 0;
+    public static int Main(string[] args)
+    {
+#if DEBUG
+        args = Debugging.Pictures.TakeArguments(args);
+#endif
+        var arguments = CommandLine.Parse(args);
+        return arguments.Mode == StartMode.Editor ? OpenEditor(arguments) : RunWindow(arguments, args);
+    }
+
+    /// <summary>The right-click menu in Windows comes this way. WPF is not loaded, so the editor opens at once.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int OpenEditor(StartArguments arguments)
+    {
+        try
+        {
+            Composition.CreateEditors().Open(arguments.EditorId!, arguments.Path!);
+            return 0;
+        }
+        catch (Exception e)
+        {
+            NativeMessage.Show(e is InvalidOperationException or IOException ? e.Message : "Editoren kunne ikke åbnes.");
+            return 1;
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunWindow(StartArguments arguments, string[] args)
+    {
+        var name = arguments.Demo ? "Stifinder-demo" : "Stifinder";
+#if DEBUG
+        name += Debugging.Pictures.Requested is null ? "" : "-billeder-" + Environment.ProcessId;
+#endif
+        using var instance = SingleInstance.TryBecomeFirst(name);
+        if (instance is null)
+        {
+            return SingleInstance.HandOver(name, args) ? 0 : 1;
+        }
+
+        using var app = new App(arguments, instance);
+        return app.Run();
+    }
 }

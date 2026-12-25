@@ -22,6 +22,12 @@
     <ProjectReference Include="..\Stifinder.Core\Stifinder.Core.csproj" />
   </ItemGroup>
 
+  <!-- As a plain page, App.xaml does not get a Main of its own. Program.Main is the one that is used. -->
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+  </ItemGroup>
+
   <ItemGroup>
     <Resource Include="Assets\Stifinder.ico" />
   </ItemGroup>
