@@ -115,6 +115,27 @@ public sealed class ReadingProcessTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_reading_process_that_was_closed_from_outside_does_not_cost_the_next_file()
+    {
+        _files.Write("første.txt", "tekst");
+        await StartAsync();
+        foreach (var id in Readers())
+        {
+            using var reader = Process.GetProcessById(id);
+            reader.Kill();
+            await reader.WaitForExitAsync(Token);
+        }
+
+        _files.Write("anden.txt", "mere tekst");
+        for (var i = 0; i < 400 && _index.Find(_files.Combine("anden.txt"))?.Content != ContentState.Indexed; i++)
+        {
+            await Task.Delay(50, Token);
+        }
+
+        Assert.Equal(["anden.txt", "første.txt"], Names(ContentState.Indexed));
+    }
+
+    [Fact]
     public async Task The_reading_processes_end_with_the_index()
     {
         _files.Write("noter.txt", "tekst");

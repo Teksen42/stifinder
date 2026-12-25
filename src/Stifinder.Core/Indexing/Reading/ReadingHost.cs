@@ -19,6 +19,7 @@ internal sealed class ReadingHost : IDisposable
     private const long JobMemory = 4096 * Megabyte;
     private const int MostProcesses = 12;
     private const int ReadsBeforeRenewal = 500;
+    private const int Attempts = 2;
     private static readonly TimeSpan IdleTime = TimeSpan.FromSeconds(30);
 
     private readonly string _program;
@@ -82,30 +83,38 @@ internal sealed class ReadingHost : IDisposable
     /// <summary>Null when no reading process can be started here, and the file has to be read in the program itself.</summary>
     private ReadingReply? Ask(ReadingRequest request, CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (_cannotStart || Take() is not { } worker)
+        // A process can also stop for reasons that have nothing to do with the file: it was closed from outside, or
+        // another file took the memory. So the file gets one more go in a new process before it is written off.
+        ReadingReply? reply = null;
+        for (var attempt = 1; reply is null; attempt++)
         {
-            return null;
-        }
-
-        ReadingReply reply;
-        try
-        {
-            // Given up on from outside: the process is stopped, and the wait below ends at once.
-            using var stop = cancellationToken.Register(worker.Kill);
-            ReadingProtocol.Write(worker.Input, request);
-            reply = ReadingProtocol.ReadReply(worker.Output, request.Limits.MaxCharacters);
-        }
-        catch (Exception e) when (e is IOException or InvalidDataException or ObjectDisposedException or InvalidOperationException)
-        {
-            // It stopped in the middle of the file, by itself or because Windows held it to its limit of memory, or it
-            // answered something that is not an answer. Either way this process is not used again.
-            worker.Dispose();
             cancellationToken.ThrowIfCancellationRequested();
-            throw new ReadingFailedException("LaeseprocesStoppede", 0);
+            if (_cannotStart || Take() is not { } worker)
+            {
+                return null;
+            }
+
+            try
+            {
+                // Given up on from outside: the process is stopped, and the wait below ends at once.
+                using var stop = cancellationToken.Register(worker.Kill);
+                ReadingProtocol.Write(worker.Input, request);
+                reply = ReadingProtocol.ReadReply(worker.Output, request.Limits.MaxCharacters);
+                Return(worker);
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or ObjectDisposedException or InvalidOperationException)
+            {
+                // It stopped in the middle of the file, by itself or because Windows held it to its limit of memory, or
+                // it answered something that is not an answer. Either way this process is not used again.
+                worker.Dispose();
+                cancellationToken.ThrowIfCancellationRequested();
+                if (attempt == Attempts || _isDisposed)
+                {
+                    throw new ReadingFailedException("LaeseprocesStoppede", 0);
+                }
+            }
         }
 
-        Return(worker);
         return reply.Status switch
         {
             ReadingStatus.Read => reply,
