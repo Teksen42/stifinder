@@ -13,6 +13,8 @@ namespace Stifinder.App.ViewModels;
 /// </summary>
 internal sealed partial class SearchViewModel : ObservableObject, IDisposable
 {
+    private const string WentWrong = "Søgningen gik galt. Prøv at skrive det på en anden måde.";
+
     private readonly ISmartSearch _search;
     private readonly IAssistant _assistant;
     private readonly IWindowHost _host;
@@ -260,7 +262,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             Log.Error("Søgning", e);
-            Notice = "Søgningen gik galt. Prøv at skrive det på en anden måde.";
+            Notice = WentWrong;
             return;
         }
 
@@ -322,7 +324,7 @@ internal sealed partial class SearchViewModel : ObservableObject, IDisposable
             Log.Error("Spørgsmål", e);
             if (!token.IsCancellationRequested)
             {
-                Notice = "Claude kunne ikke svare. Her er det, din egen computer fandt.";
+                Notice = _assistant.IsReady ? "Claude kunne ikke svare. Her er det, din egen computer fandt." : WentWrong;
                 IsUnsure = FitsBadly;
             }
         }
