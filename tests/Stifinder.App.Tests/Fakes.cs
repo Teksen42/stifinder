@@ -15,11 +15,19 @@ internal static class Make
 
     public static SearchResult Result(string question, params long[] ids) =>
         new(SearchQuery.Empty with { Raw = question }, [.. ids.Select(id => Hit(id))], ids.Length, TimeSpan.FromMilliseconds(3));
+
+    public static SearchResult WithFit(this SearchResult result, double? fit) => result with { Hits = [.. result.Hits.Select(hit => hit with { Fit = fit })] };
 }
 
 internal sealed class FakeSearch : ISmartSearch
 {
     public Dictionary<string, long[]> Local { get; } = [];
+
+    /// <summary>How well the first file answers the question. Null when it does not matter.</summary>
+    public double? Fit { get; set; }
+
+    /// <summary>How the questions are understood, when it matters.</summary>
+    public SearchQuery? Query { get; set; }
 
     public ConcurrentDictionary<string, ManualResetEventSlim> Gates { get; } = [];
 
@@ -41,7 +49,8 @@ internal sealed class FakeSearch : ISmartSearch
             gate.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
         }
 
-        return Make.Result(question, Local.GetValueOrDefault(question, []));
+        var result = Make.Result(question, Local.GetValueOrDefault(question, [])).WithFit(Fit);
+        return Query is null ? result : result with { Query = Query with { Raw = question } };
     }
 
     public Task<SmartAnswer> AskAsync(string question, CancellationToken cancellationToken = default)
@@ -63,7 +72,9 @@ internal sealed class FakeAssistant : IAssistant
 
     public Task<TidySuggestion> SuggestTidyAsync(string folderName, IReadOnlyList<TidyFile> files, IReadOnlyList<string> existingFolders, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-    public Task TestAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Exception? TestError { get; set; }
+
+    public Task TestAsync(CancellationToken cancellationToken = default) => TestError is null ? Task.CompletedTask : Task.FromException(TestError);
 }
 
 internal sealed class FakeHost : IWindowHost
@@ -83,6 +94,10 @@ internal sealed class FakeHost : IWindowHost
     public void Open(string path) => Opened.Add(path);
 
     public void Tell(string message, string? actionText = null, Action? action = null) => Messages.Add(message);
+
+    public Action LetGo { get; init; } = () => { };
+
+    public void LetGoOfFiles() => LetGo();
 
     public void OnUiThread(Action action) => action();
 

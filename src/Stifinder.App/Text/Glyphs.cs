@@ -34,4 +34,5 @@ internal static class Glyphs
     public const string Pin = "\uE718";
     public const string Unpin = "\uE77A";
     public const string Eye = "\uE7B3";
+    public const string Preview = "\uE90D";
 }

@@ -13,7 +13,11 @@ internal enum PathKind
 internal sealed record PathTarget(string? Folder, string? Select, string? Error);
 
 /// <summary>One step of a path. Steps above the nearest known folder are kept in a menu to save room.</summary>
-internal sealed record Crumb(string Name, string Path, bool IsAbove, bool IsLast);
+internal sealed record Crumb(string Name, string Path, bool IsAbove, bool IsLast)
+{
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
+}
 
 internal static class PathText
 {

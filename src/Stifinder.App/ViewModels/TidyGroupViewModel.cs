@@ -33,6 +33,9 @@ internal sealed partial class TidyGroupViewModel : ObservableObject
 
     public string SpokenName => IsRecycle ? $"Papirkurv, {CountText}" : $"Mappen {Name}, {CountText}";
 
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => SpokenName;
+
     /// <summary>Null when some, but not all, are chosen. A click then chooses all.</summary>
     public bool? IsSelected
     {
@@ -77,6 +80,9 @@ internal sealed partial class TidyItemViewModel(TidyItem item, Action changed) :
 
     public string Reason => item.Reason;
 
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => $"{Name}, {Reason}";
+
     [ObservableProperty]
     public partial bool IsSelected { get; set; } = item.SelectedByDefault;
 
@@ -86,6 +92,8 @@ internal sealed partial class TidyItemViewModel(TidyItem item, Action changed) :
 internal sealed partial class TidyHistoryViewModel(TidyHistoryItem item, string folderText) : ObservableObject
 {
     public string JournalId => item.JournalId;
+
+    public string Root => item.Root;
 
     public string FolderText => folderText;
 
@@ -99,4 +107,7 @@ internal sealed partial class TidyHistoryViewModel(TidyHistoryItem item, string 
     public partial bool IsUndone { get; private set; } = item.Undone;
 
     public void Update(TidyHistoryItem newer) => IsUndone = newer.Undone;
+
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => $"{FolderText}, {WhenText}, {WhatText}";
 }

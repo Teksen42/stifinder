@@ -40,6 +40,9 @@ internal sealed partial class SidebarItem(SidebarSection section, string name, s
 
     [ObservableProperty]
     public partial bool IsActive { get; set; }
+
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
 }
 
 /// <summary>The places on the left. Folders dragged here are pinned; nothing is ever moved by dropping it here.</summary>

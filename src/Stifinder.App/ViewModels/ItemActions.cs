@@ -13,6 +13,7 @@ internal sealed class ItemActions(
     IShellActions shell,
     IEditors editors,
     IFileClipboard clipboard,
+    Action<Uri> browse,
     IWindowHost host)
 {
     public IReadOnlyList<EditorInfo> Editors => editors.Installed;
@@ -24,7 +25,13 @@ internal sealed class ItemActions(
 
     public event EventHandler? CutChanged;
 
-    public Task OpenFileAsync(string path) => TryAsync("Åbn", () => shell.Open(path));
+    public Task OpenFileAsync(string path)
+    {
+        host.LetGoOfFiles();
+        return TryAsync("Åbn", () => shell.Open(path));
+    }
+
+    public Task OpenLinkAsync(Uri address) => TryAsync("Åbn link", () => browse(address));
 
     public Task OpenInEditorAsync(string editorId, string path) => TryAsync("Editor", () => editors.Open(editorId, path));
 
@@ -48,7 +55,12 @@ internal sealed class ItemActions(
 
     public void Copy(IReadOnlyList<string> paths) => ToClipboard(paths, cut: false);
 
-    public void Cut(IReadOnlyList<string> paths) => ToClipboard(paths, cut: true);
+    public void Cut(IReadOnlyList<string> paths)
+    {
+        // Whoever pastes them moves them, and that may be Windows' own Stifinder.
+        host.LetGoOfFiles();
+        ToClipboard(paths, cut: true);
+    }
 
     public bool CanPaste()
     {
@@ -101,6 +113,11 @@ internal sealed class ItemActions(
             return Task.FromResult(false);
         }
 
+        if (move)
+        {
+            host.LetGoOfFiles();
+        }
+
         return TryAsync(move ? "Flyt" : "Kopiér", () =>
         {
             if (move)
@@ -117,12 +134,14 @@ internal sealed class ItemActions(
     public Task<bool> RecycleAsync(IReadOnlyList<string> paths)
     {
         var owner = host.Handle;
+        host.LetGoOfFiles();
         return TryAsync("Papirkurv", () => files.RecycleAll(paths, owner));
     }
 
     public async Task<string?> RenameAsync(string path, string newName)
     {
         string? renamed = null;
+        host.LetGoOfFiles();
         await TryAsync("Omdøb", () => renamed = files.Rename(path, newName));
         return renamed;
     }

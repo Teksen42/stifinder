@@ -1,3 +1,4 @@
+using Stifinder.App.Navigation;
 using Stifinder.App.ViewModels;
 using Stifinder.Core.Model;
 
@@ -86,6 +87,81 @@ public sealed class TidyViewModelTests
         Assert.Equal(["j1"], _tidy.Undone);
         Assert.False(tidy.CanUndo);
         Assert.True(tidy.History[0].IsUndone);
+        Assert.Equal("Fortrudt. Filerne ligger, hvor de lå før.", tidy.OutcomeText);
+        Assert.Empty(tidy.Failures);
+    });
+
+    [Fact]
+    public void An_undo_that_misses_a_file_says_so_and_can_be_tried_again() => UiThread.Run(async () =>
+    {
+        var tidy = await Planned(Move("a.pdf", "Studie"), Move("b.pdf", "Studie"));
+        await tidy.ExecuteCommand.ExecuteAsync(null);
+        _tidy.UndoAnswers.Enqueue((new(1, [new(Root + @"\Studie\a.pdf", "Filen ligger ikke længere i Studie.")]), false));
+
+        await tidy.UndoCommand.ExecuteAsync(null);
+
+        Assert.Equal("Ikke alt er lagt tilbage endnu", tidy.OutcomeText);
+        Assert.Equal("a.pdf: Filen ligger ikke længere i Studie.", tidy.Failures.Single());
+        Assert.True(tidy.UndoCommand.CanExecute(null));
+        Assert.Equal("Fortryd igen", tidy.UndoText);
+        Assert.False(tidy.History[0].IsUndone);
+
+        await tidy.UndoCommand.ExecuteAsync(null);
+
+        Assert.Equal(["j1", "j1"], _tidy.Undone);
+        Assert.Equal("Fortrudt. Filerne ligger, hvor de lå før.", tidy.OutcomeText);
+        Assert.Empty(tidy.Failures);
+        Assert.False(tidy.UndoCommand.CanExecute(null));
+    });
+
+    [Fact]
+    public void What_the_user_should_know_after_an_undo_is_shown_and_there_is_nothing_more_to_undo() => UiThread.Run(async () =>
+    {
+        var tidy = await Planned(Move("a.pdf", "Studie"));
+        await tidy.ExecuteCommand.ExecuteAsync(null);
+        _tidy.UndoAnswers.Enqueue((new(1, [new(Root + @"\a (2).pdf", "Lagt tilbage som a (2).pdf.")]), true));
+
+        await tidy.UndoCommand.ExecuteAsync(null);
+
+        Assert.Equal("Fortrudt, men læs lige det her:", tidy.OutcomeText);
+        Assert.Single(tidy.Failures);
+        Assert.False(tidy.CanUndo);
+    });
+
+    [Fact]
+    public void An_earlier_tidy_up_shows_its_answer_too() => UiThread.Run(async () =>
+    {
+        _tidy.Earlier("gammel", Root);
+        var tidy = Create();
+        await tidy.OpenAsync(null);
+        _tidy.UndoAnswers.Enqueue((new(3, [new(Root + @"\Studie\a.pdf", "Mappen Studie er væk.")]), false));
+
+        await tidy.UndoEarlierCommand.ExecuteAsync(tidy.History[0]);
+
+        Assert.True(tidy.HasOutcome);
+        Assert.Equal("a.pdf: Mappen Studie er væk.", tidy.Failures.Single());
+        Assert.True(tidy.CanUndo);
+
+        tidy.ShowFolderCommand.Execute(null);
+        Assert.Equal(Location.Folder(Root), _host.Visited.Single());
+
+        await tidy.UndoCommand.ExecuteAsync(null);
+        Assert.Equal(["gammel", "gammel"], _tidy.Undone);
+        Assert.False(tidy.CanUndo);
+    });
+
+    [Fact]
+    public void An_undo_that_breaks_down_can_be_tried_again() => UiThread.Run(async () =>
+    {
+        var tidy = await Planned(Move("a.pdf", "Studie"));
+        await tidy.ExecuteCommand.ExecuteAsync(null);
+        _tidy.UndoError = new IOException("Disken er væk.");
+
+        await tidy.UndoCommand.ExecuteAsync(null);
+
+        Assert.True(tidy.CanUndo);
+        Assert.Equal("1 fil er flyttet", tidy.OutcomeText);
+        Assert.Contains("Disken er væk.", _host.Messages.Single(), StringComparison.Ordinal);
     });
 
     [Fact]
@@ -175,6 +251,13 @@ public sealed class TidyViewModelTests
 
         public Exception? ExecuteError { get; set; }
 
+        public Exception? UndoError { get; set; }
+
+        /// <summary>What the next undos answer, and whether everything is back then. Without any, everything is.</summary>
+        public Queue<(UndoOutcome Outcome, bool IsUndone)> UndoAnswers { get; } = [];
+
+        public void Earlier(string id, string root) => _history.Add(new(id, root, DateTime.UtcNow.AddDays(-2), 4, 0, false));
+
         public Task<TidyPlan> PlanAsync(string folder, bool useAi, CancellationToken cancellationToken = default) => Plan(useAi);
 
         public async Task<TidyOutcome> ExecuteAsync(string root, IReadOnlyList<TidyItem> items, IProgress<int>? progress = null, CancellationToken cancellationToken = default)
@@ -196,9 +279,16 @@ public sealed class TidyViewModelTests
 
         public Task<UndoOutcome> UndoAsync(string journalId, CancellationToken cancellationToken = default)
         {
+            if (UndoError is not null)
+            {
+                return Task.FromException<UndoOutcome>(UndoError);
+            }
+
             Undone.Add(journalId);
-            _history[0] = _history[0] with { Undone = true };
-            return Task.FromResult(new UndoOutcome(1, []));
+            var (outcome, isUndone) = UndoAnswers.TryDequeue(out var next) ? next : (new UndoOutcome(1, []), true);
+            var at = _history.FindIndex(item => item.JournalId == journalId);
+            _history[at] = _history[at] with { Undone = isUndone };
+            return Task.FromResult(outcome);
         }
     }
 }

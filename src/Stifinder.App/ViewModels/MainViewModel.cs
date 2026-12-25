@@ -22,7 +22,7 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         _parts = parts;
         _onUiThread = onUiThread;
         var services = parts.Services;
-        Actions = new ItemActions(services.Files, services.Shell, services.Editors, parts.Clipboard, this);
+        Actions = new ItemActions(services.Files, services.Shell, services.Editors, parts.Clipboard, parts.Browse, this);
         Search = new SearchViewModel(services.Search, services.Assistant, this);
         Folder = new FolderViewModel(parts.Folders, Actions, this)
         {
@@ -33,8 +33,11 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         Tidy = new TidyViewModel(services.Tidy, services.Assistant, this);
         Settings = new SettingsViewModel(services, shell, this);
         Sidebar = new SidebarViewModel(parts.Folders, parts.KnownFolders, parts.State, this);
+        Preview = new PreviewViewModel(Actions, this, parts.State);
         Search.PropertyChanged += OnSearchChanged;
         Folder.PropertyChanged += OnFolderViewChanged;
+        Folder.SelectionChanged += OnChoiceChanged;
+        Search.HitsChanged += OnChoiceChanged;
     }
 
     /// <summary>Raised when the keyboard focus belongs in the search field.</summary>
@@ -53,6 +56,8 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
     public SettingsViewModel Settings { get; }
 
     public SidebarViewModel Sidebar { get; }
+
+    public PreviewViewModel Preview { get; }
 
     public ToastViewModel Toast { get; } = new();
 
@@ -125,8 +130,12 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
 
     public void Open(string path) => _ = OpenAsync(path);
 
+    public void LetGoOfFiles() => Preview.Release();
+
     private async Task OpenAsync(string path)
     {
+        Preview.CloseQuick();
+
         // A network drive that is not there can take half a minute to say so.
         switch (await Task.Run(() => _parts.Folders.Look(path)))
         {
@@ -154,7 +163,11 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
     /// <summary>Esc: closes the nearest thing first.</summary>
     public void Escape()
     {
-        if (IsEditingPath)
+        if (Preview.IsQuickOpen)
+        {
+            Preview.CloseQuick();
+        }
+        else if (IsEditingPath)
         {
             IsEditingPath = false;
         }
@@ -168,6 +181,8 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
     {
         Search.PropertyChanged -= OnSearchChanged;
         Folder.PropertyChanged -= OnFolderViewChanged;
+        Folder.SelectionChanged -= OnChoiceChanged;
+        Search.HitsChanged -= OnChoiceChanged;
         Search.Dispose();
         Folder.Dispose();
         Home.Dispose();
@@ -330,6 +345,7 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
     private void ShowPage(Location place)
     {
         Page = place.Page;
+        ShowInPreview();
         Sidebar.Mark(place);
         Title = place.Page switch
         {
@@ -342,6 +358,36 @@ internal sealed partial class MainViewModel : ObservableObject, IWindowHost, IDi
         BackCommand.NotifyCanExecuteChanged();
         ForwardCommand.NotifyCanExecuteChanged();
         UpCommand.NotifyCanExecuteChanged();
+    }
+
+    private void OnChoiceChanged(object? sender, EventArgs e) => ShowInPreview();
+
+    private void ShowInPreview()
+    {
+        switch (Page)
+        {
+            case Page.Folder when Folder.Selection is [var only]:
+                Preview.Show(new(only.Item, Crumbs is [] ? "" : Crumbs[^1].Name), null, isPicked: true);
+                break;
+            case Page.Folder when Folder.Selection.Count > 1:
+                Preview.Show(null, Folder.StatusText, isPicked: false);
+                break;
+            case Page.Folder when Folder is { Folder: { } path, Error: null } && Crumbs.Count > 0:
+                Preview.Show(new(path, Crumbs[^1].Name, IsFolder: true, FriendlyPath(PathText.Parent(path) ?? path), "Mappe", Folder.StatusText, ""), null, isPicked: false);
+                break;
+            case Page.Search when (Search.Selected ?? Search.Best ?? (Search.FitsBadly ? null : Search.Hits.FirstOrDefault())) is { } hit:
+                Preview.Show(new(hit.Hit.Entry, hit.FolderText), null, Search.IsPicked);
+                break;
+            case Page.Search when Search.Hits.Count > 0:
+                Preview.Show(null, "Vælg en fil for at se den her", isPicked: false);
+                break;
+            case Page.Folder or Page.Search:
+                Preview.Show(null, null, isPicked: false);
+                break;
+            default:
+                Preview.Leave();
+                break;
+        }
     }
 
     private void ShowCrumbs(string path)

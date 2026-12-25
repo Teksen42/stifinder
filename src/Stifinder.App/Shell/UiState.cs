@@ -21,6 +21,11 @@ internal sealed record UiState
     public SortColumn SortColumn { get; init; } = SortColumn.Name;
 
     public bool SortDescending { get; init; }
+
+    public bool PreviewClosed { get; init; }
+
+    /// <summary>The width the user has given the preview, or null as long as the window decides.</summary>
+    public double? PreviewWidth { get; init; }
 }
 
 internal sealed class UiStateStore(AppPaths paths)

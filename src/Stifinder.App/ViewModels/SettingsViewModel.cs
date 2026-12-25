@@ -8,11 +8,23 @@ using Stifinder.Core.Settings;
 
 namespace Stifinder.App.ViewModels;
 
-internal sealed record ModelChoice(string Id, string Name);
+internal sealed record ModelChoice(string Id, string Name)
+{
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
+}
 
-internal sealed record HotkeyChoice(string Gesture, string Name);
+internal sealed record HotkeyChoice(string Gesture, string Name)
+{
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
+}
 
-internal sealed record IndexedFolder(string Path, string Name);
+internal sealed record IndexedFolder(string Path, string Name)
+{
+    /// <summary>What a screen reader says about the row.</summary>
+    public override string ToString() => Name;
+}
 
 /// <summary>Every change is saved at once. There is no OK button to forget.</summary>
 internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
@@ -54,6 +66,13 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool HasKey { get; private set; }
 
+    /// <summary>True when a question or a tidy-up can leave the computer.</summary>
+    [ObservableProperty]
+    public partial bool SendsToClaude { get; private set; }
+
+    [ObservableProperty]
+    public partial string NothingSentText { get; private set; } = "";
+
     [ObservableProperty]
     public partial string? KeyHint { get; private set; }
 
@@ -74,12 +93,19 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public partial ModelChoice? Model { get; set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PrivacyText))]
+    [NotifyPropertyChangedFor(nameof(ExcerptText), nameof(SentOnEnterText), nameof(NeverSentText))]
     public partial bool AiMaySeeExcerpts { get; set; }
 
-    public string PrivacyText => AiMaySeeExcerpts
-        ? "Claude får dit spørgsmål, filnavne, mapper, datoer og korte uddrag af teksten i de filer, der ligner svaret. CPR-numre er skjult i uddragene."
-        : "Claude får dit spørgsmål og filernes navne, mapper og datoer. Teksten inde i filerne bliver på computeren.";
+    public string ExcerptText => AiMaySeeExcerpts
+        ? "Claude får også korte uddrag af teksten i de filer, der ligner mest."
+        : "Teksten inde i filerne bliver på computeren.";
+
+    // What is sent, in plain words. It has to match SmartSearch, AiSorter and Prompts.
+
+    public string SentOnEnterText => "Dit spørgsmål, og navn, mappe, type og dato på de filer, der ligner mest."
+        + (AiMaySeeExcerpts ? " Også korte uddrag af teksten i dem." : "");
+
+    public string NeverSentText => (AiMaySeeExcerpts ? "Hele filer." : "Teksten inde i filerne.") + " CPR-numre fjernes, før noget sendes.";
 
     // Index
 
@@ -121,6 +147,9 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool ClassicMenuChanged { get; private set; }
 
+    /// <summary>Completes when the index has looked at the folders after the latest change.</summary>
+    public Task Idle { get; private set; } = Task.CompletedTask;
+
     /// <summary>Reads everything again, for when the page opens.</summary>
     public void Load()
     {
@@ -137,6 +166,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         KeepInTray = _saved.KeepInTray;
         ShellMenuInstalled = Ask(() => _services.ShellMenu.IsInstalled, false);
         ClassicMenu = Ask(() => _services.ShellMenu.ClassicMenuEnabled, false);
+        UpdateClaude();
         ShowFolders();
         UpdateIndex();
         _isLoading = false;
@@ -157,9 +187,14 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
             LoadKey();
             ShowKeyMessage("Nøglen er gemt og krypteret.", isBad: false);
         }
+        catch (FormatException e)
+        {
+            // The key store explains what a key looks like, and never repeats what was typed.
+            ShowKeyMessage(e.Message, isBad: true);
+        }
         catch (Exception e)
         {
-            Log.Error("Gem nøgle", e);
+            Log.ErrorKind("Gem nøgle", e);
             ShowKeyMessage("Nøglen kunne ikke gemmes.", isBad: true);
         }
     }
@@ -177,13 +212,25 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public void Dispose() => _services.Index.Changed -= OnIndexChanged;
 
-    partial void OnAiEnabledChanged(bool value) => Save(settings => settings with { AiEnabled = value });
+    partial void OnAiEnabledChanged(bool value)
+    {
+        Save(settings => settings with { AiEnabled = value });
+        UpdateClaude();
+    }
 
     partial void OnModelChanged(ModelChoice? value) => Save(settings => value is null ? settings : settings with { AiModel = value.Id });
 
     partial void OnAiMaySeeExcerptsChanged(bool value) => Save(settings => settings with { AiMaySeeExcerpts = value });
 
-    partial void OnReadTextInImagesChanged(bool value) => Save(settings => settings with { ReadTextInImages = value });
+    partial void OnReadTextInImagesChanged(bool value)
+    {
+        if (!_isLoading)
+        {
+            // The index only looks at the setting when it goes through the folders.
+            Save(settings => settings with { ReadTextInImages = value });
+            Idle = RescanAsync();
+        }
+    }
 
     partial void OnKeepInTrayChanged(bool value) => Save(settings => settings with { KeepInTray = value });
 
@@ -253,7 +300,7 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
         catch (Exception e)
         {
-            Log.Error("Prøv nøgle", e);
+            Log.ErrorKind("Prøv nøgle", e);
             ShowKeyMessage("Kunne ikke få svar fra Claude.", isBad: true);
         }
         finally
@@ -273,10 +320,20 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private Task RemoveFolderAsync(IndexedFolder folder) => ChangeFoldersAsync(settings => settings with
+    private Task RemoveFolderAsync(IndexedFolder folder)
     {
-        IndexedFolders = [.. settings.IndexedFolders.Where(path => !SamePath(path, folder.Path))],
-    });
+        if (IndexedFolders.Count == 1)
+        {
+            // An empty list means the usual folders, so taking away the last one would bring them all back.
+            _host.Tell("Der skal være mindst én mappe at søge i. Tilføj en anden først.");
+            return Task.CompletedTask;
+        }
+
+        return ChangeFoldersAsync(settings => settings with
+        {
+            IndexedFolders = [.. settings.IndexedFolders.Where(path => !SamePath(path, folder.Path))],
+        });
+    }
 
     [RelayCommand]
     private Task IncludeFolderAsync(IndexedFolder folder) => ChangeFoldersAsync(settings => settings with
@@ -308,10 +365,15 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenDataFolder() => _host.Go(Navigation.Location.Folder(DataFolder));
 
-    private async Task ChangeFoldersAsync(Func<AppSettings, AppSettings> change)
+    private Task ChangeFoldersAsync(Func<AppSettings, AppSettings> change)
     {
         Save(change);
         ShowFolders();
+        return Idle = RescanAsync();
+    }
+
+    private async Task RescanAsync()
+    {
         try
         {
             await Task.Run(() => _services.Index.RescanAsync());
@@ -384,6 +446,13 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         KeyHint = HasKey ? $"•••• {Ask(() => _services.Keys.Hint, null)}" : null;
         KeyMessage = null;
         KeyIsBad = false;
+        UpdateClaude();
+    }
+
+    private void UpdateClaude()
+    {
+        SendsToClaude = AiEnabled && HasKey;
+        NothingSentText = AiEnabled ? "Der er ingen nøgle. Der sendes ingenting." : "Claude er slået fra. Der sendes ingenting.";
     }
 
     private void ShowKeyMessage(string message, bool isBad)
@@ -399,9 +468,25 @@ internal sealed partial class SettingsViewModel : ObservableObject, IDisposable
         var progress = _services.Index.Progress;
         IsIndexRunning = progress.IsRunning;
         IndexShare = progress is { IsRunning: true, ContentTotal: > 0 } ? (double)progress.ContentDone / progress.ContentTotal : 0;
-        IndexText = HomeViewModel.Describe(progress) ?? (progress.LastFullScanUtc is { } scanned
-            ? $"{Danish.Count(progress.FilesSeen, "fil og mappe", "filer og mapper")} er klar til søgning. Senest gennemgået: {Lower(Danish.When(scanned))}."
-            : "Mapperne er ikke gennemgået endnu.");
+        IndexText = Describe(progress);
+    }
+
+    internal static string Describe(IndexProgress progress)
+    {
+        if (HomeViewModel.Describe(progress) is { } running)
+        {
+            return running;
+        }
+
+        if (progress.LastFullScanUtc is not { } scanned)
+        {
+            return "Mapperne er ikke gennemgået endnu.";
+        }
+
+        var found = progress.FilesSeen == 0
+            ? "Der er ingen filer i mapperne."
+            : $"{Danish.Count(progress.FilesSeen, "fil eller mappe", "filer og mapper")} er klar til søgning.";
+        return $"{found} Senest gennemgået: {Lower(Danish.When(scanned))}.";
     }
 
     private static string Lower(string text) => char.ToLowerInvariant(text[0]) + text[1..];
