@@ -25,18 +25,22 @@ The pictures come from the built-in demo. The files, the company and Claude's an
 
 ## How well does it search?
 
-Measured on 150 invented questions about three invented people's computers. The search was tuned on
-other questions, and only the totals for these were looked at between rounds. This is the local search alone, without
-Claude:
+Measured on 200 invented questions about three invented people's computers. The search was tuned on other questions. 50 of
+the 200 were locked away and asked once, after the last change to the search. This is the local search alone, without Claude:
 
-| 135 questions that have an answer | Right file first | Right file in the top three |
-|---|---:|---:|
-| File names only | 10 % | 10 % |
-| **Stifinder** | **74 %** | **84 %** |
+| | Questions with an answer | Right file first | Right file in the top three |
+|---|---:|---:|---:|
+| **Locked questions** | 45 | **78 %** (64-89) | **91 %** (82-98) |
+| Open questions | 135 | 76 % (68-83) | 84 % (78-90) |
+| File names only, locked | 45 | 2 % | 2 % |
+| File names only, open | 135 | 10 % | 10 % |
 
-It is strong on names, contents, dates and sizes. It is weak when a question shares no words with the file: 7 % right
-first on those, which is where Claude is meant to help. In 11 of the 15 questions without an answer, it says that
-nothing fits.
+The numbers in brackets are the 95 % range. Between rounds, only the totals for the open questions were looked at. Files and
+questions were written by Claude, so expect lower numbers on a real computer.
+
+It is strong on names, contents, dates and sizes. It is weak when a question shares no words with the file: 7 % right first
+on those, which is where Claude is meant to help. In 14 of the 20 questions without an answer, it says that nothing fits.
+The reports are in [evals/blind](evals/blind).
 
 ## Rules it must never break
 
