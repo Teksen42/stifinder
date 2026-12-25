@@ -28,7 +28,7 @@ internal sealed class Ranking : IDisposable
 
     /// <summary>How long a word must be, and how many names may have it, to be the name of the file more or less.</summary>
     private const int KeyLength = 10;
-    private const int FewNames = 5;
+    private const int FewNames = 5; // and one more for every thousand files
     private const double Excused = 0.5; // a word the file may do without
 
     private const double OnlyRelated = 0.6; // for how sure a hit is, when the name has no more than that
@@ -864,13 +864,14 @@ internal sealed class Ranking : IDisposable
             return null;
         }
 
+        var most = FewNames + (_count / 1000);
         var whole = 0;
-        for (var i = 0; i < _count && whole <= FewNames; i++)
+        for (var i = 0; i < _count && whole <= most; i++)
         {
             whole += HasWholeWord(longest, i) ? 1 : 0;
         }
 
-        return whole is > 0 and <= FewNames ? longest : null;
+        return whole > 0 && whole <= most ? longest : null;
     }
 
     private static bool HasWholeWord(Evidence evidence, int entry) => evidence.Name[entry] >= WordMatch.Inflected * 0.95 * evidence.TopWeight;
