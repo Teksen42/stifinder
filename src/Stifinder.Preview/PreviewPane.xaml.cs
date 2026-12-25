@@ -10,7 +10,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Stifinder.Core.Drawing;
 using Stifinder.Core.Indexing;
-using Stifinder.Core.Model;
 using Stifinder.Preview.Content;
 using Stifinder.Preview.Files;
 using Stifinder.Preview.Views;
@@ -29,9 +28,6 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
 
     public static readonly DependencyProperty OpenCommandProperty = DependencyProperty.Register(
         nameof(OpenCommand), typeof(ICommand), typeof(PreviewPane));
-
-    public static readonly RoutedEvent OpenRequestedEvent = EventManager.RegisterRoutedEvent(
-        nameof(OpenRequested), RoutingStrategy.Bubble, typeof(EventHandler<OpenRequestedEventArgs>), typeof(PreviewPane));
 
     public static readonly RoutedEvent LinkRequestedEvent = EventManager.RegisterRoutedEvent(
         nameof(LinkRequested), RoutingStrategy.Bubble, typeof(EventHandler<LinkRequestedEventArgs>), typeof(PreviewPane));
@@ -81,17 +77,11 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         set => SetValue(PathProperty, value);
     }
 
-    /// <summary>Runs with the path when the user presses "Åbn", next to <see cref="OpenRequested"/>. Use one of them.</summary>
+    /// <summary>Runs with the path when the user presses "Åbn". The pane never opens a file itself.</summary>
     public ICommand? OpenCommand
     {
         get => (ICommand?)GetValue(OpenCommandProperty);
         set => SetValue(OpenCommandProperty, value);
-    }
-
-    public event EventHandler<OpenRequestedEventArgs> OpenRequested
-    {
-        add => AddHandler(OpenRequestedEvent, value);
-        remove => RemoveHandler(OpenRequestedEvent, value);
     }
 
     public event EventHandler<LinkRequestedEventArgs> LinkRequested
@@ -142,7 +132,6 @@ public sealed partial class PreviewPane : UserControl, IPreviewScreen
         }
 
         Release();
-        RaiseEvent(new OpenRequestedEventArgs(OpenRequestedEvent, item.Path));
         if (OpenCommand?.CanExecute(item.Path) == true)
         {
             OpenCommand.Execute(item.Path);
