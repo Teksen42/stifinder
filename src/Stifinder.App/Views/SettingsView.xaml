@@ -181,7 +181,7 @@
                         <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Punkterne kommer i Windows' egen Stifinder. Windows 11 lægger dem under “Vis flere indstillinger”." />
                         <Rectangle Style="{StaticResource Divider}" />
                         <CheckBox Style="{StaticResource Switch}" Content="Brug den klassiske højrekliksmenu" IsChecked="{Binding ClassicMenu}" />
-                        <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så ligger punkterne fremme med det samme. Det skifter hele menuen for alle programmer, ikke kun for Stifinder, og kan slås fra igen her." />
+                        <TextBlock Style="{StaticResource Note}" Margin="0,2,60,8" Text="Så ligger punkterne fremme uden et ekstra klik. Det skifter hele menuen for alle programmer, ikke kun for Stifinder, og virker først, når Windows' Stifinder er genstartet. Kan slås fra igen her." />
                         <TextBlock Style="{StaticResource Note}" Foreground="{DynamicResource Accent}" Margin="0,0,60,8" AutomationProperties.LiveSetting="Polite"
                                    Text="Det sker, når Windows' Stifinder er genstartet: log ud og ind, eller vælg “Windows Stifinder” og “Genstart” i Jobliste."
                                    Visibility="{Binding ClassicMenuChanged, Converter={x:Static c:ShowWhen.Instance}}" />
