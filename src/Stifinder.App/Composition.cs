@@ -16,13 +16,14 @@ namespace Stifinder.App;
 /// <summary>Puts the parts together: the real ones, or the made-up ones for --demo.</summary>
 internal static class Composition
 {
-    public static AppParts CreateReal()
+    /// <param name="files">Instead of the real file work, for a try-out that must not do everything.</param>
+    public static AppParts CreateReal(IDesktopFiles? files = null)
     {
         var paths = AppPaths.Default();
         Log.Use(paths.LogFile);
         var settings = new SettingsStore(paths);
         return new(
-            CreateRealServices(paths, settings),
+            CreateRealServices(paths, settings, files ?? new DesktopFiles()),
             new DiskFolderSource(),
             new WindowsFileClipboard(),
             new FileIcons(filesExist: true),
@@ -73,7 +74,7 @@ internal static class Composition
         return new(services, world, new DemoClipboard(), new FileIcons(filesExist: false), DemoWorld.KnownFolders, LoadState(paths));
     }
 
-    private static AppServices CreateRealServices(AppPaths paths, SettingsStore store)
+    private static AppServices CreateRealServices(AppPaths paths, SettingsStore store, IDesktopFiles files)
     {
         // Asked for on every search and by the index all the time, so the file is only read once.
         var current = store.Load();
@@ -83,7 +84,6 @@ internal static class Composition
         var index = new FileIndexer(paths, Settings);
         var keys = new KeyStore(paths);
         var assistant = new ClaudeAssistant(keys, Settings);
-        var files = new DesktopFiles();
         var editors = new Editors();
         var engine = new SearchEngine(index);
         PrepareWhenLoaded(index, engine);

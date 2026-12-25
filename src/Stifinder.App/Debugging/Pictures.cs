@@ -301,9 +301,14 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
     private void Save(string name)
     {
         var suffix = $"{(theme == ThemeKind.Dark ? "" : "-" + theme.ToString().ToLowerInvariant())}{(size.Width == 1240 ? "" : $"-{size.Width:0}")}{(scale == 1 ? "" : $"-{scale * 100:0}pct")}";
-        var picture = Draw();
-        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(picture) } };
-        using var file = File.Create(Path.Combine(folder, name + suffix + ".png"));
+        Save(Window, theme, scale, Path.Combine(folder, name + suffix + ".png"), _menu);
+        _menu = null;
+    }
+
+    internal static void Save(Window window, ThemeKind theme, double scale, string path, System.Windows.Controls.ContextMenu? menu = null)
+    {
+        var encoder = new PngBitmapEncoder { Frames = { BitmapFrame.Create(Draw((FrameworkElement)window.Content, theme, scale, menu)) } };
+        using var file = File.Create(path);
         encoder.Save(file);
     }
 
@@ -311,31 +316,29 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
     /// Draws the window without the screen, so it also works on a desktop nobody looks at. What is missing is the wallpaper
     /// that Mica lets through; its usual grey is put in instead. An open menu would be a window of its own, so it is laid on top.
     /// </summary>
-    private RenderTargetBitmap Draw()
+    private static RenderTargetBitmap Draw(FrameworkElement root, ThemeKind theme, double scale, System.Windows.Controls.ContextMenu? menu)
     {
-        var root = (FrameworkElement)Window.Content;
         var area = new Rect(0, 0, root.ActualWidth, root.ActualHeight);
         var visual = new DrawingVisual();
         using (var context = visual.RenderOpen())
         {
             context.DrawRectangle(theme == ThemeKind.Dark ? new SolidColorBrush(Color.FromRgb(0x20, 0x21, 0x24)) : Brushes.WhiteSmoke, null, area);
-            context.DrawImage(DrawElement(root), area);
-            if (_menu is { } menu)
+            context.DrawImage(DrawElement(root, scale), area);
+            if (menu is not null)
             {
                 menu.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 menu.Arrange(new Rect(menu.DesiredSize));
                 menu.UpdateLayout();
-                context.DrawImage(DrawElement(menu), new Rect(380, 150, menu.ActualWidth, menu.ActualHeight));
-                _menu = null;
+                context.DrawImage(DrawElement(menu, scale), new Rect(380, 150, menu.ActualWidth, menu.ActualHeight));
             }
         }
 
-        return DrawVisual(visual, area.Width, area.Height);
+        return DrawVisual(visual, area.Width, area.Height, scale);
     }
 
-    private RenderTargetBitmap DrawElement(FrameworkElement element) => DrawVisual(element, element.ActualWidth, element.ActualHeight);
+    private static RenderTargetBitmap DrawElement(FrameworkElement element, double scale) => DrawVisual(element, element.ActualWidth, element.ActualHeight, scale);
 
-    private RenderTargetBitmap DrawVisual(Visual visual, double width, double height)
+    private static RenderTargetBitmap DrawVisual(Visual visual, double width, double height, double scale)
     {
         var target = new RenderTargetBitmap((int)Math.Ceiling(width * scale), (int)Math.Ceiling(height * scale), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         target.Render(visual);
