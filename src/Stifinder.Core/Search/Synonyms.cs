@@ -170,7 +170,7 @@ internal static class Synonyms
         fremleje, fremlejekontrakt, sublet, sublease ~ lejekontrakt, udlejning
         udlejer, landlord ~ lejekontrakt, lejeaftale
         lejemål, tenancy ~ lejekontrakt, lejeaftale, lejlighed
-        lejlighed, apartment, flat, bolig ~ værelse, lejemål, lejekontrakt, husleje
+        lejlighed, apartment, flat, bolig ~ værelse, lejemål, lejekontrakt
         værelse, room, kollegieværelse ~ kollegium, lejlighed, bolig
         kollegium, dorm, dormitory, student housing ~ værelse, kollegieværelse
         hus, house, parcelhus ~ bolig, ejendom
