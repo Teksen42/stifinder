@@ -10,6 +10,9 @@ internal static class CliApp
     [
         IndexCommand.Spec,
         FindCommand.Spec,
+        TidyCommands.Tidy,
+        TidyCommands.Undo,
+        TidyCommands.History,
     ];
 
     public static async Task<int> RunAsync(IReadOnlyList<string> arguments, CliEnvironment environment, CancellationToken cancellationToken)
