@@ -22,6 +22,12 @@ public static class RawData
         var found = new List<string>();
         foreach (var (name, file) in Tree.Files(paths.Root))
         {
+            // The lock of the running index: always empty, and nobody else may open it, so there is nothing to look in.
+            if (name.EndsWith(".laas", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var memory = new MemoryStream();
             stream.CopyTo(memory);

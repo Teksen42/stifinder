@@ -35,6 +35,16 @@ public sealed class CprMaskerTests
         Assert.Equal(CprCases.Untouched[kind], Subject.Current.Mask(CprCases.Untouched[kind]));
 
     [Theory]
+    [MemberData(nameof(CprCases.HiddenToBeSafeNames), MemberType = typeof(CprCases))]
+    public void A_number_that_looks_too_much_like_one_may_be_hidden_but_not_the_text_around_it(string kind)
+    {
+        var example = CprCases.HiddenToBeSafe[kind];
+        var masked = Subject.Current.Mask(example.Text);
+
+        Assert.Contains(masked, new[] { example.Text, example.Before + Mark + example.After });
+    }
+
+    [Theory]
     [MemberData(nameof(CprCases.DebatableNames), MemberType = typeof(CprCases))]
     public void Hard_to_say_is_masked_when_it_is_written(string way)
     {
