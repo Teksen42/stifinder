@@ -71,6 +71,34 @@ public sealed class TidyPlanTests : IDisposable
         Assert.Equal("Dokumenter", moves["manual.pdf"]);
     }
 
+    [Fact]
+    public async Task The_users_own_name_is_not_a_topic()
+    {
+        var user = Environment.UserName;
+        _h.AddAll($"CV {user} kort.pdf", $"CV {user} lang.pdf", $"{user} engelsk.pdf", "a.xlsx", "b.xlsx");
+
+        Assert.Equal(["Dokumenter", "Regneark"], (await _h.Plan()).Moves().Values.Distinct().Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Every_kind_gets_its_folder_also_when_there_are_many_topics()
+    {
+        foreach (var topic in new[] { "Novafikt", "Rambøll", "P3", "Tyrkiet" })
+        {
+            _h.AddAll($"{topic} 1.pdf", $"{topic} 2.docx", $"{topic} 3.png");
+        }
+
+        foreach (var extension in new[] { "png", "pdf", "xlsx", "pptx", "mp4", "mp3", "zip", "exe", "py" })
+        {
+            _h.AddAll("en." + extension, "to." + extension);
+        }
+
+        var moves = (await _h.Plan()).Moves();
+
+        Assert.Equal(30, moves.Count);
+        Assert.Equal(13, moves.Values.Distinct().Count());
+    }
+
     [Theory]
     [InlineData("dokument", "docx")]
     [InlineData("final", "pdf")]
@@ -219,6 +247,17 @@ public sealed class TidyPlanTests : IDisposable
         _h.Add("tom2.pdf", content: "");
 
         Assert.Equal(["brev (1).pdf"], (await _h.Plan()).ToBin());
+    }
+
+    [Fact]
+    public async Task Half_a_download_is_never_the_copy_to_keep()
+    {
+        _h.Add("film.mkv", content: "ens", daysOld: 5);
+        _h.Add("film.mkv.part", content: "ens", daysOld: 9);
+        _h.Add("film.tmp", content: "ens", daysOld: 9);
+        _h.AddAll("a.png", "b.png");
+
+        Assert.Empty((await _h.Plan()).ToBin());
     }
 
     [Fact]

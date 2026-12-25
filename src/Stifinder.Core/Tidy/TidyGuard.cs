@@ -77,8 +77,14 @@ internal sealed record ProtectedPlaces(IReadOnlyList<ProtectedPlace> Inside, IRe
 }
 
 /// <summary>Says no to folders where moving files would break something.</summary>
-internal sealed class TidyGuard(ProtectedPlaces places)
+internal sealed class TidyGuard(ProtectedPlaces protectedPlaces)
 {
+    // A place can itself be a link, for example a Downloads folder that was moved to another drive.
+    private readonly ProtectedPlaces _places = new(
+        [.. protectedPlaces.Inside, .. protectedPlaces.Inside.Select(place => place with { Path = NativeFiles.RealPath(place.Path) })],
+        [.. protectedPlaces.Exactly, .. protectedPlaces.Exactly.Select(place => place with { Path = NativeFiles.RealPath(place.Path) })],
+        [.. protectedPlaces.Personal, .. protectedPlaces.Personal.Select(NativeFiles.RealPath)]);
+
     private static readonly HashSet<string> Repository = new(StringComparer.OrdinalIgnoreCase) { ".git", ".hg", ".svn" };
 
     private static readonly HashSet<string> ProjectFiles = new(StringComparer.OrdinalIgnoreCase)
@@ -107,12 +113,12 @@ internal sealed class TidyGuard(ProtectedPlaces places)
                 return "Et helt drev kan ikke ryddes op. Vælg en mappe på det.";
             }
 
-            if (places.Inside.FirstOrDefault(place => IsSameOrInside(path, place.Path)) is { } inside)
+            if (_places.Inside.FirstOrDefault(place => IsSameOrInside(path, place.Path)) is { } inside)
             {
                 return inside.Reason;
             }
 
-            if (places.Exactly.FirstOrDefault(place => IsSame(path, place.Path)) is { } exactly)
+            if (_places.Exactly.FirstOrDefault(place => IsSame(path, place.Path)) is { } exactly)
             {
                 return exactly.Reason;
             }
@@ -144,12 +150,12 @@ internal sealed class TidyGuard(ProtectedPlaces places)
         for (var current = folder; current is not null && !IsDriveRoot(current); current = Path.GetDirectoryName(current))
         {
             // Settings kept in git in the user's own folder do not make everything the user has a project.
-            if (places.Exactly.Any(place => IsSame(current, place.Path)))
+            if (_places.Exactly.Any(place => IsSame(current, place.Path)))
             {
                 return null;
             }
 
-            if (HasMarker(current, repositoryOnly: places.Personal.Any(personal => IsSame(current, personal))))
+            if (HasMarker(current, repositoryOnly: _places.Personal.Any(personal => IsSame(current, personal))))
             {
                 return current;
             }

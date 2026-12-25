@@ -86,22 +86,28 @@ internal sealed partial class JournalFile : IDisposable
         {
             // The number keeps two tidy-ups in the same second apart, and in order.
             var id = string.Create(CultureInfo.InvariantCulture, $"{nowUtc:yyyyMMdd-HHmmss}-{number:000}");
+            if (number < 999 && File.Exists(PathOf(folder, id)))
+            {
+                continue;
+            }
+
+            var journal = new JournalFile(id, new FileStream(PathOf(folder, id), FileMode.CreateNew, FileAccess.Write, FileShare.Read, bufferSize: 0));
             try
             {
-                var journal = new JournalFile(id, new FileStream(PathOf(folder, id), FileMode.CreateNew, FileAccess.Write, FileShare.Read));
                 journal.Write(new JournalLine(Start, Root: root, TimeUtc: nowUtc), toDisk: true);
                 return journal;
             }
-            catch (IOException) when (number < 999 && File.Exists(PathOf(folder, id)))
+            catch
             {
-                // Taken. Try the next number.
+                journal.Dispose();
+                throw;
             }
         }
     }
 
     public static JournalFile Append(string folder, string id)
     {
-        var stream = new FileStream(PathOf(folder, id), FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
+        var stream = new FileStream(PathOf(folder, id), FileMode.Open, FileAccess.ReadWrite, FileShare.Read, bufferSize: 0);
         if (stream.Length > 0)
         {
             // A line that was cut off must not swallow the next one.
@@ -119,8 +125,30 @@ internal sealed partial class JournalFile : IDisposable
     /// <param name="toDisk">Waits until the line is on the disk itself, so it survives a power cut.</param>
     public void Write(JournalLine line, bool toDisk = false)
     {
-        _stream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(line, Json) + "\n"));
-        _stream.Flush(toDisk);
+        var end = _stream.Position;
+        try
+        {
+            _stream.Write(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(line, Json) + "\n"));
+            _stream.Flush(toDisk);
+        }
+        catch (IOException)
+        {
+            _stream.SetLength(end); // Half a line, from a full disk, would spoil the next one.
+            throw;
+        }
+    }
+
+    /// <summary>For what the disk also shows. The file has been moved, so a journal that cannot be written is no failure.</summary>
+    public void TryWrite(JournalLine line)
+    {
+        try
+        {
+            Write(line);
+        }
+        catch (IOException)
+        {
+            // The undo looks at the files themselves when a line is missing.
+        }
     }
 
     public void Dispose() => _stream.Dispose();

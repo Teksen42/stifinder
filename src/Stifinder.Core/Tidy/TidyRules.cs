@@ -11,7 +11,7 @@ internal sealed record Placement(LooseFile File, string Folder, string Reason);
 internal static partial class TidyRules
 {
     private const int FilesForTopic = 3;
-    private const int MaxNewTopics = 5;
+    private const int MaxNewTopics = 6;
     private const int FilesWorthSorting = 4;
 
     /// <summary>Words that many unrelated files have in their names. In normalized form.</summary>
@@ -127,11 +127,13 @@ internal static partial class TidyRules
         IReadOnlyList<LooseFile> files, Dictionary<LooseFile, Dictionary<string, NameWord>> words, int total, string rootName)
     {
         var left = files.Where(HasTopic).ToList();
-        var inRoot = Tokens(rootName).Select(token => FolderNames.Stem(Normal(token))).ToHashSet(StringComparer.Ordinal);
+        
+        // What the folder is about already, and whose computer it is, tells no files apart.
+        var given = Tokens(rootName).Concat(Tokens(Environment.UserName)).Select(token => FolderNames.Stem(Normal(token))).ToHashSet(StringComparer.Ordinal);
         for (var i = 0; i < MaxNewTopics; i++)
         {
             var best = left
-                .SelectMany(file => words[file].Values.Where(word => word.CanBeTopic && !inRoot.Contains(word.Stem)).Select(word => (File: file, Word: word)))
+                .SelectMany(file => words[file].Values.Where(word => word.CanBeTopic && !given.Contains(word.Stem)).Select(word => (File: file, Word: word)))
                 .GroupBy(pair => pair.Word.Stem)
                 .Where(group => group.Count() >= FilesForTopic && group.Count() < total)
                 .OrderByDescending(group => group.Count() * (group.Any(pair => pair.Word.IsName) ? 1.5 : 1))

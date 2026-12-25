@@ -126,7 +126,7 @@ internal static partial class Prompts
             }
         }
 
-        return text.Append("</files>").ToString();
+        return text.Append("</files>").Replace("\r", "").ToString();
     }
 
     public static string TidyInput(string folderName, IReadOnlyList<TidyFile> files, IReadOnlyList<string> existingFolders)
@@ -140,7 +140,7 @@ internal static partial class Prompts
             text.AppendLine(CultureInfo.InvariantCulture, $"{i + 1} | {Line(file.Name, 160)} | {Kind(file.Kind)} | {Size(file.Size)} | {file.Modified:yyyy-MM-dd}");
         }
 
-        return text.Append("</files>").ToString();
+        return text.Append("</files>").Replace("\r", "").ToString();
     }
 
     /// <summary>

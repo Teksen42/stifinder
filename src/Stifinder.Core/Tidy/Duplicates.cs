@@ -17,7 +17,7 @@ internal static partial class Duplicates
     public static async Task<IReadOnlyList<Duplicate>> FindAsync(IEnumerable<LooseFile> files, CancellationToken cancellationToken)
     {
         var found = new List<Duplicate>();
-        foreach (var sameSize in files.Where(file => file.Size > 0 && !file.CloudOnly).GroupBy(file => file.Size).Where(group => group.Count() > 1))
+        foreach (var sameSize in files.Where(file => file.IsWhole && file.Size > 0 && !file.CloudOnly).GroupBy(file => file.Size).Where(group => group.Count() > 1))
         {
             foreach (var sameStart in await GroupByHashAsync(sameSize, FirstPart, cancellationToken).ConfigureAwait(false))
             {

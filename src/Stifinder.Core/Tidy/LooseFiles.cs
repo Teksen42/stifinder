@@ -2,8 +2,11 @@ using Stifinder.Core.Model;
 
 namespace Stifinder.Core.Tidy;
 
-/// <summary>A file directly in the folder. <paramref name="CanMove"/> is false for files that must stay where they are.</summary>
-internal sealed record LooseFile(string Path, string Name, FileKind Kind, long Size, DateTime ModifiedUtc, DateTime CreatedUtc, bool CloudOnly, bool CanMove)
+/// <summary>
+/// A file directly in the folder. <paramref name="IsWhole"/> is false for shortcuts and downloads that are not done,
+/// <paramref name="CanMove"/> for everything that must stay where it is.
+/// </summary>
+internal sealed record LooseFile(string Path, string Name, FileKind Kind, long Size, DateTime ModifiedUtc, bool CloudOnly, bool IsWhole, bool CanMove)
 {
     /// <summary>The day the user sees in the window.</summary>
     public DateOnly Modified => DateOnly.FromDateTime(ModifiedUtc.ToLocalTime());
@@ -70,13 +73,16 @@ internal static class LooseFiles
     {
         var cloudOnly = IsCloudOnly(file.Attributes);
         var kind = FileKinds.FromExtension(file.Extension);
+        var isWhole =
+            !ExtensionsThatStay.Contains(file.Extension) &&
+            !file.Name.StartsWith('.') &&
+            !file.Name.StartsWith("~$", StringComparison.Ordinal) && // Office's own mark for an open document
+            file.Name[^1] is not ('.' or ' ') && // Windows drops these, and could then take another file for this one.
+            file.LinkTarget is null;
         var stays =
-            ExtensionsThatStay.Contains(file.Extension) ||
-            file.Name.StartsWith('.') ||
-            file.Name.StartsWith("~$", StringComparison.Ordinal) || // Office's own mark for an open document
-            file.LinkTarget is not null ||
+            !isWhole ||
             nowUtc - file.LastWriteTimeUtc < TimeSpan.FromDays(1) ||
             (!cloudOnly && !NativeFiles.CanBeMoved(file.FullName)); // A file that is not here cannot be open in a program.
-        return new LooseFile(file.FullName, file.Name, kind, file.Length, file.LastWriteTimeUtc, file.CreationTimeUtc, cloudOnly, !stays);
+        return new LooseFile(file.FullName, file.Name, kind, file.Length, file.LastWriteTimeUtc, cloudOnly, isWhole, !stays);
     }
 }

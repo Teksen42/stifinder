@@ -154,7 +154,7 @@ public sealed class TidyService : ITidyService, IDisposable
         var placements = ai is null
             ? TidyRules.Sort(files, content.Targets, rootName, files.Count)
             : [.. ai.Placements, .. TidyRules.Sort(ai.Left, [.. content.Targets, .. ai.Folders], rootName, files.Count)];
-        placements = OnlySensible(placements, content, rootName, files.Count);
+        placements = OnlySensible(placements, content, rootName, files.Count, ai is null ? int.MaxValue : AiSorter.MaxNewFolders);
 
         var items = placements
             .OrderBy(placement => placement.Folder, StringComparer.CurrentCultureIgnoreCase)
@@ -199,7 +199,7 @@ public sealed class TidyService : ITidyService, IDisposable
             name.Equals(Path.GetFileNameWithoutExtension(file.Name) + "-filer", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Takes out what would not make the folder tidier, whoever suggested it.</summary>
-    private static List<Placement> OnlySensible(IReadOnlyList<Placement> placements, FolderContent content, string rootName, int files)
+    private static List<Placement> OnlySensible(IReadOnlyList<Placement> placements, FolderContent content, string rootName, int files, int maxNewFolders)
     {
         var existing = content.Targets.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var groups = placements
@@ -207,7 +207,7 @@ public sealed class TidyService : ITidyService, IDisposable
             .Where(group => existing.Contains(group.Key) ||
                 (group.Count() > 1 && !content.Taken.Contains(group.Key) && !FolderNames.MeansTheSame(group.Key, rootName)))
             .ToList();
-        var tooMany = groups.Where(group => !existing.Contains(group.Key)).OrderByDescending(group => group.Count()).Skip(AiSorter.MaxNewFolders).ToHashSet();
+        var tooMany = groups.Where(group => !existing.Contains(group.Key)).OrderByDescending(group => group.Count()).Skip(maxNewFolders).ToHashSet();
         groups.RemoveAll(tooMany.Contains);
 
         // Everything into one new folder is the same mess one level down.
@@ -385,7 +385,7 @@ public sealed class TidyService : ITidyService, IDisposable
         {
             file = null;
             var path = Path.GetFullPath(item.SourcePath);
-            if (!TidyGuard.IsSame(Path.GetDirectoryName(path) ?? "", root))
+            if (!TidyGuard.IsSame(Path.GetDirectoryName(path) ?? "", root) || Path.GetFileName(path) != Path.GetFileName(item.SourcePath))
             {
                 return "Filen ligger ikke direkte i mappen, så den er ikke rørt.";
             }
@@ -450,11 +450,11 @@ public sealed class TidyService : ITidyService, IDisposable
                 }
                 catch (Exception)
                 {
-                    journal.Write(new JournalLine(JournalFile.Failed, Handled));
+                    journal.TryWrite(new JournalLine(JournalFile.Failed, Handled));
                     throw;
                 }
 
-                journal.Write(new JournalLine(JournalFile.Done, Handled));
+                journal.TryWrite(new JournalLine(JournalFile.Done, Handled));
                 Moved++;
                 return null;
             }
@@ -479,11 +479,11 @@ public sealed class TidyService : ITidyService, IDisposable
             }
             catch (Exception e)
             {
-                journal.Write(new JournalLine(JournalFile.Failed, Handled));
+                journal.TryWrite(new JournalLine(JournalFile.Failed, Handled));
                 return TidyMessages.Explain(e, "Filen kunne ikke lægges i Papirkurven og er blevet liggende.");
             }
 
-            journal.Write(new JournalLine(JournalFile.Done, Handled));
+            journal.TryWrite(new JournalLine(JournalFile.Done, Handled));
             Recycled++;
             return null;
         }
@@ -537,7 +537,7 @@ public sealed class TidyService : ITidyService, IDisposable
                     open |= !isDone;
                     if (isDone)
                     {
-                        log.Write(new JournalLine(JournalFile.Closed, entry.Number));
+                        log.TryWrite(new JournalLine(JournalFile.Closed, entry.Number));
                     }
 
                     if (message is not null)

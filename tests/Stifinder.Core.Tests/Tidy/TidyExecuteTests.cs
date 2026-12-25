@@ -250,6 +250,18 @@ public sealed class TidyExecuteTests : IDisposable
     }
 
     [Fact]
+    public async Task A_name_windows_reads_as_another_file_is_not_followed()
+    {
+        _h.Add("brev", content: "et andet");
+        _h.Add("brev.pdf");
+
+        var outcome = await _h.Execute([Move("brev.", "Dokumenter"), Move("brev ", "Dokumenter")]);
+
+        Assert.Equal(2, outcome.Failures.Count);
+        Assert.Equal(["brev", "brev.pdf"], _h.Tree());
+    }
+
+    [Fact]
     public async Task Without_a_journal_nothing_is_moved()
     {
         _h.Add("a.pdf");

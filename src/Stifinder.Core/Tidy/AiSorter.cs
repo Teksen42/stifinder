@@ -62,7 +62,7 @@ internal static class AiSorter
 
     private static IEnumerable<Placement> Check(TidySuggestion suggestion, IReadOnlyList<LooseFile> sent, IReadOnlyList<string> existing, List<string> made)
     {
-        var waiting = sent.ToDictionary(file => file.Name, StringComparer.OrdinalIgnoreCase);
+        var waiting = sent.DistinctBy(file => file.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(file => file.Name, StringComparer.OrdinalIgnoreCase);
         foreach (var move in suggestion.Moves)
         {
             if (move.FileName is null || !waiting.TryGetValue(move.FileName, out var file))

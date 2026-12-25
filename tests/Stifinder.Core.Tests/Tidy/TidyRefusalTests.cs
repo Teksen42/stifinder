@@ -141,6 +141,18 @@ public sealed class TidyRefusalTests : IDisposable
     }
 
     [Fact]
+    public void A_protected_place_that_is_itself_a_link_is_known_by_both_names()
+    {
+        var real = _h.Temp.Combine("flyttet");
+        var link = _h.Junction("Programmer", real);
+        var guard = new TidyGuard(new ProtectedPlaces([new(link, "programmer")], [new(_h.Temp.Path, "")], []));
+
+        Assert.NotNull(guard.Refuse(link));
+        Assert.NotNull(guard.Refuse(Path.Combine(real, "spil")));
+        Assert.Null(guard.Refuse(_h.Temp.Combine("andet")));
+    }
+
+    [Fact]
     public async Task What_is_refused_as_a_plan_is_refused_when_carried_out_too()
     {
         var file = Path.Combine(_h.Paths.Root, "indeks.db");
