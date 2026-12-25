@@ -1,4 +1,5 @@
 using System.IO.Enumeration;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Indexing;
 

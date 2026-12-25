@@ -1,14 +1,11 @@
 using System.IO.Enumeration;
 using Stifinder.App.Navigation;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.App.Files;
 
 internal sealed class DiskFolderSource : IFolderSource
 {
-    // OneDrive marks files that are only in the cloud. Asking for the attributes does not download them.
-    private const FileAttributes RecallOnDataAccess = (FileAttributes)0x00400000;
-    private const FileAttributes RecallOnOpen = (FileAttributes)0x00040000;
-
     public IReadOnlyList<FolderItem> Read(string folder, CancellationToken cancellationToken = default)
     {
         // FileSystemEnumerable reads names, sizes and times in one go, without opening a single file.
@@ -59,7 +56,7 @@ internal sealed class DiskFolderSource : IFolderSource
         entry.IsDirectory ? 0 : entry.Length,
         entry.LastWriteTimeUtc.UtcDateTime,
         IsHidden: (entry.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0,
-        IsCloudOnly: (entry.Attributes & (RecallOnDataAccess | RecallOnOpen | FileAttributes.Offline)) != 0);
+        IsCloudOnly: CloudFiles.IsCloudOnly(entry.Attributes));
 
     private sealed class Watcher : IDisposable
     {

@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Tidy;
 
@@ -64,7 +65,7 @@ internal static partial class Duplicates
         try
         {
             // OneDrive can have let go of the file since the folder was read.
-            if (LooseFiles.IsCloudOnly(File.GetAttributes(path)))
+            if (CloudFiles.IsCloudOnly(File.GetAttributes(path)))
             {
                 return null;
             }

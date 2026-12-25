@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Stifinder.Core.Indexing;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Tests.Indexing;
 
@@ -221,16 +222,6 @@ public sealed class FolderScannerTests : IDisposable
 
         Assert.Empty(result.Items);
         Assert.Empty(result.Unreadable);
-    }
-
-    [Theory]
-    [InlineData(0x400000)] // recall on data access
-    [InlineData(0x40000)] // recall on open
-    [InlineData(0x1000)] // offline
-    public void Knows_a_file_that_is_only_in_the_cloud(int attributes)
-    {
-        Assert.True(CloudFiles.IsCloudOnly((FileAttributes)attributes | FileAttributes.ReparsePoint));
-        Assert.False(CloudFiles.IsCloudOnly(FileAttributes.Archive | FileAttributes.ReparsePoint));
     }
 
     [Theory]

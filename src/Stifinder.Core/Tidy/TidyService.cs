@@ -494,7 +494,7 @@ public sealed class TidyService : ITidyService, IDisposable
 
         private string? Recycle(TidyItem item, FileInfo file)
         {
-            if (LooseFiles.IsCloudOnly(file.Attributes))
+            if (CloudFiles.IsCloudOnly(file.Attributes))
             {
                 return "Filen ligger kun i OneDrive og ville blive slettet uden om Papirkurven, så den er blevet liggende.";
             }

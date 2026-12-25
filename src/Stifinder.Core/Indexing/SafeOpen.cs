@@ -1,17 +1,7 @@
 using Microsoft.Win32.SafeHandles;
+using Stifinder.Core.Windows;
 
 namespace Stifinder.Core.Indexing;
-
-/// <summary>A file OneDrive only has in the cloud. Opening it would download it, so it is never opened.</summary>
-internal static class CloudFiles
-{
-    // Not in FileAttributes. See FILE_ATTRIBUTE_RECALL_ON_* in winnt.h.
-    private const FileAttributes RecallOnOpen = (FileAttributes)0x40000;
-    private const FileAttributes RecallOnDataAccess = (FileAttributes)0x400000;
-
-    public static bool IsCloudOnly(FileAttributes attributes) =>
-        (attributes & (RecallOnOpen | RecallOnDataAccess | FileAttributes.Offline)) != 0;
-}
 
 /// <summary>Thrown instead of opening a file that is only in the cloud.</summary>
 internal sealed class CloudOnlyException : IOException;

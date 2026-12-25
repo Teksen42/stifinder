@@ -51,17 +51,6 @@ public sealed class DiskFilesTests : IDisposable
     [InlineData("   ")]
     public void Look_gives_null_for_what_is_not_there_or_not_a_file(string path) => Assert.Null(_files.Look(path));
 
-    [Theory]
-    [InlineData(0x400000, true)]
-    [InlineData(0x40000, true)]
-    [InlineData(0x1000, true)]
-    [InlineData(0x80 | 0x400000, true)]
-    [InlineData(0x80, false)]
-    [InlineData(0x80000, false)] // pinned: always kept on this computer
-    [InlineData(0x100000, false)] // unpinned, but still here
-    public void Cloud_only_is_read_from_the_attributes(int attributes, bool expected) =>
-        Assert.Equal(expected, CloudFiles.IsCloudOnly((FileAttributes)attributes));
-
     [Fact]
     public void An_offline_file_is_seen_but_never_opened()
     {
