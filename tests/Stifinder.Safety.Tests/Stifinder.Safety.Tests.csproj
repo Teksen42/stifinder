@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>$(NoWarn);CA1707;CA1861;CA1859;CA2007</NoWarn>
     <!--
       Stand-ins for the parts other people are writing (Standins.cs). Set to false, or delete the file and this

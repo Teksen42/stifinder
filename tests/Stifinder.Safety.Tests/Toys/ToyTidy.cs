@@ -10,13 +10,13 @@ namespace Stifinder.Safety.Tests.Toys;
 /// <summary>Moves with a journal line before each move, so whatever happens in between can be sorted out afterwards.</summary>
 internal sealed partial class ToyTidy(AppPaths paths, IFileOperations files, IAssistant assistant) : ITidyService
 {
-    private static readonly string[] ProjectFiles = ["*.csproj", "*.sln", "*.slnx", "package.json", "pom.xml", "build.gradle", "pyproject.toml"];
+    private static readonly string[] ProjectFiles = ["*.csproj", "*.sln", "*.slnx", "package.json", "pom.xml", "build.gradle", "build.gradle.kts", "pyproject.toml"];
 
     private sealed record Line(string Kind, string From, string To, DateTime Time);
 
     public async Task<TidyPlan> PlanAsync(string folder, bool useAi, CancellationToken cancellationToken = default)
     {
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder.EndsWith(':') ? folder + "\\" : folder));
         if (Refusal(root) is { } refusal)
         {
             return new TidyPlan(root, [], false, null, refusal, null);
