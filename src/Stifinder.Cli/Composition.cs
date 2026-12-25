@@ -1,5 +1,6 @@
 using Stifinder.Core;
 using Stifinder.Core.Ai;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Core.Search;
 using Stifinder.Core.Settings;
@@ -16,9 +17,7 @@ internal sealed class Composition(string? dataFolder) : ICliServices
 
     public SettingsStore Settings => field ??= new SettingsStore(Paths);
 
-    // The indexer is not on this branch yet. When it is: new FileIndexer(Paths, settings)
-    public IIndexControl CreateIndex(Func<AppSettings> settings) =>
-        throw new CliException("FileIndexer er ikke koblet på stifinder-cli endnu. Det sker i src/Stifinder.Cli/Composition.cs.");
+    public IIndexControl CreateIndex(Func<AppSettings> settings) => new FileIndexer(Paths, settings);
 
     // The key belongs to the user and not to --data, so it is always read from Stifinder's own folder.
     public IAssistant CreateAssistant(Func<AppSettings> settings) => new ClaudeAssistant(new KeyStore(AppPaths.Default()), settings);
