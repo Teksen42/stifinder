@@ -1,0 +1,176 @@
+using Stifinder.Core.Settings;
+
+namespace Stifinder.Core.Tidy;
+
+internal sealed record ProtectedPlace(string Path, string Reason);
+
+/// <summary>
+/// Places the tidy-up stays out of. <paramref name="Inside"/> covers everything below a place, <paramref name="Exactly"/>
+/// only the place itself. <paramref name="Personal"/> are folders where all sorts of files land, so a stray package.json
+/// there does not make the folder a project.
+/// </summary>
+internal sealed record ProtectedPlaces(IReadOnlyList<ProtectedPlace> Inside, IReadOnlyList<ProtectedPlace> Exactly, IReadOnlyList<string> Personal)
+{
+    private const string Programs = "Her ligger programmerne på computeren. Flyttes deres filer, holder de op med at virke.";
+    private const string ProgramData = "Her gemmer programmerne deres egne filer. Flyttes de, kan programmerne gå i stykker.";
+
+    public static ProtectedPlaces OnThisComputer(AppPaths paths)
+    {
+        var user = ForUser(
+            KnownFolders.UserProfile,
+            [.. OneDriveRoots()],
+            [KnownFolders.Desktop, KnownFolders.Downloads, KnownFolders.Documents, KnownFolders.Pictures]);
+        return user with
+        {
+            Inside =
+            [
+                new(paths.Root, "Her gemmer Stifinder sine egne filer."),
+                .. user.Inside,
+                .. Special(Environment.SpecialFolder.Windows, "Det er Windows' egne filer. De skal blive, hvor de er."),
+                .. Special(Environment.SpecialFolder.ProgramFiles, Programs),
+                .. Special(Environment.SpecialFolder.ProgramFilesX86, Programs),
+                .. Special(Environment.SpecialFolder.CommonApplicationData, ProgramData),
+                .. Special(Environment.SpecialFolder.ApplicationData, ProgramData),
+                .. Special(Environment.SpecialFolder.LocalApplicationData, ProgramData),
+            ],
+        };
+    }
+
+    public static ProtectedPlaces ForUser(string profile, IReadOnlyList<string> oneDriveRoots, IReadOnlyList<string> personal) => new(
+        [new(Path.Combine(profile, "AppData"), ProgramData)],
+        [
+            new(profile, "Det er din brugermappe. Vælg en af mapperne i den, for eksempel Overførsler."),
+            new(Path.GetDirectoryName(profile) ?? profile, "Her ligger alle brugernes mapper. Vælg en af dine egne."),
+            .. oneDriveRoots.Select(root => new ProtectedPlace(root, "Det er hele dit OneDrive. Vælg en af mapperne i det.")),
+        ],
+        personal);
+
+    private static IEnumerable<string> OneDriveRoots()
+    {
+        foreach (var name in (string[])["OneDrive", "OneDriveCommercial", "OneDriveConsumer"])
+        {
+            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } root)
+            {
+                yield return root;
+            }
+        }
+
+        // The variables only name one account of each sort. The folders follow a pattern.
+        string[] found = [];
+        try
+        {
+            found = Directory.GetDirectories(KnownFolders.UserProfile, "OneDrive*");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Then the variables have to do.
+        }
+
+        foreach (var root in found)
+        {
+            yield return root;
+        }
+    }
+
+    private static IEnumerable<ProtectedPlace> Special(Environment.SpecialFolder folder, string reason) =>
+        Environment.GetFolderPath(folder) is { Length: > 0 } path ? [new(path, reason)] : [];
+}
+
+/// <summary>Says no to folders where moving files would break something.</summary>
+internal sealed class TidyGuard(ProtectedPlaces places)
+{
+    private static readonly HashSet<string> Repository = new(StringComparer.OrdinalIgnoreCase) { ".git", ".hg", ".svn" };
+
+    private static readonly HashSet<string> ProjectFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".idea", "pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "package.json", "tsconfig.json",
+        "pyproject.toml", "setup.py", "requirements.txt", "Cargo.toml", "go.mod", "composer.json", "Gemfile", "CMakeLists.txt", "Makefile",
+        "pubspec.yaml", "Package.swift",
+    };
+
+    private static readonly HashSet<string> ProjectExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".sln", ".slnx", ".csproj", ".fsproj", ".vbproj", ".vcxproj", ".xcodeproj", ".iml",
+    };
+
+    private static readonly EnumerationOptions Everything = new() { AttributesToSkip = 0, IgnoreInaccessible = true };
+
+    /// <summary>A Danish reason why this folder must be left alone, or null when it is fine. The folder does not have to exist.</summary>
+    public string? Refuse(string folder)
+    {
+        var given = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        var real = Path.TrimEndingDirectorySeparator(NativeFiles.RealPath(given));
+        foreach (var path in (string[])[given, real])
+        {
+            if (IsDriveRoot(path))
+            {
+                return "Et helt drev kan ikke ryddes op. Vælg en mappe på det.";
+            }
+
+            if (places.Inside.FirstOrDefault(place => IsSameOrInside(path, place.Path)) is { } inside)
+            {
+                return inside.Reason;
+            }
+
+            if (places.Exactly.FirstOrDefault(place => IsSame(path, place.Path)) is { } exactly)
+            {
+                return exactly.Reason;
+            }
+
+            if (path.Split(Path.DirectorySeparatorChar).Any(part => part.Equals("$Recycle.Bin", StringComparison.OrdinalIgnoreCase) || part.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)))
+            {
+                return "Det er Windows' egne filer. De skal blive, hvor de er.";
+            }
+        }
+
+        return ProjectAround(real) is { } project
+            ? $"Mappen hører til kodeprojektet \"{Path.GetFileName(project)}\". Filerne i et projekt skal blive, hvor de er."
+            : null;
+    }
+
+    /// <summary>True for a folder with a repository or a project file directly in it.</summary>
+    public static bool IsProject(string folder) => HasMarker(folder, repositoryOnly: false);
+
+    public static bool IsSame(string one, string other) =>
+        string.Equals(Path.TrimEndingDirectorySeparator(one), Path.TrimEndingDirectorySeparator(other), StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSameOrInside(string path, string place) =>
+        IsSame(path, place) || path.StartsWith(Path.TrimEndingDirectorySeparator(place) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsDriveRoot(string path) => IsSame(path, Path.GetPathRoot(path) ?? "");
+
+    private string? ProjectAround(string folder)
+    {
+        for (var current = folder; current is not null && !IsDriveRoot(current); current = Path.GetDirectoryName(current))
+        {
+            // Settings kept in git in the user's own folder do not make everything the user has a project.
+            if (places.Exactly.Any(place => IsSame(current, place.Path)))
+            {
+                return null;
+            }
+
+            if (HasMarker(current, repositoryOnly: places.Personal.Any(personal => IsSame(current, personal))))
+            {
+                return current;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool HasMarker(string folder, bool repositoryOnly)
+    {
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(folder, "*", Everything).Any(entry =>
+            {
+                var name = Path.GetFileName(entry);
+                return Repository.Contains(name) || (!repositoryOnly && (ProjectFiles.Contains(name) || ProjectExtensions.Contains(Path.GetExtension(name))));
+            });
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}
