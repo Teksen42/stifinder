@@ -13,7 +13,6 @@ internal static class WordMatch
     private const double LongWord = 0.03;
     private const double MostForLongWord = 0.18;
 
-    /// <param name="term">What is looked for.</param>
     /// <param name="word">The word in the name, which has the term at <paramref name="at"/>.</param>
     /// <param name="at">Where the term is in the word.</param>
     /// <param name="wholeOnly">Only the word itself and its endings, not longer words that contain it.</param>

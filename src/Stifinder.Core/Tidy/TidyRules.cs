@@ -35,9 +35,7 @@ internal static partial class TidyRules
             "jan feb mar apr jun jul aug sep sept okt oct nov dec uge week dag day dage days maaned month aar year dato date time kl").Split(' '),
     ];
 
-    /// <param name="files">The files to sort.</param>
     /// <param name="existing">Folders that can be used as they are, whatever they hold.</param>
-    /// <param name="rootName">The name of the folder that is tidied.</param>
     /// <param name="total">All files that may move, also those Claude has sorted. A handful of files does not need new folders.</param>
     public static IReadOnlyList<Placement> Sort(IReadOnlyList<LooseFile> files, IReadOnlyList<string> existing, string rootName, int total)
     {

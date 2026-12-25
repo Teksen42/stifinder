@@ -49,7 +49,6 @@ public sealed partial class ShellMenu : IShellMenu
     }
 
     /// <param name="currentUser">HKEY_CURRENT_USER. Tests hand in a throwaway key.</param>
-    /// <param name="editors">The editors to make entries for.</param>
     /// <param name="notifyWindows">Called after a change, so Explorer reads the entries again.</param>
     internal ShellMenu(RegistryKey currentUser, IEditors editors, Action notifyWindows)
     {

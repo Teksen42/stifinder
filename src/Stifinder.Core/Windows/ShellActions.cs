@@ -31,8 +31,6 @@ public sealed class ShellActions : IShellActions
     {
     }
 
-    /// <param name="starter">Starts programs.</param>
-    /// <param name="dialogs">Windows' own dialogs.</param>
     /// <param name="terminal">Windows Terminal, or null when it is not installed.</param>
     internal ShellActions(IProcessStarter starter, IShellDialogs dialogs, string? terminal)
     {

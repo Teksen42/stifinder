@@ -175,7 +175,6 @@ internal sealed partial class JournalFile : IDisposable
         return new JournalFile(id, stream);
     }
 
-    /// <param name="line">What to add.</param>
     /// <param name="toDisk">Waits until the line is on the disk itself, so it survives a power cut.</param>
     public void Write(JournalLine line, bool toDisk = false)
     {

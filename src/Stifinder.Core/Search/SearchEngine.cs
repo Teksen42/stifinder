@@ -7,7 +7,6 @@ namespace Stifinder.Core.Search;
 /// Ranks the files in the index against a query. Names and folders are searched in memory; the text inside the
 /// files is searched by the index. Safe to use from several threads.
 /// </summary>
-/// <param name="index">Where the files come from.</param>
 /// <param name="time">The clock used to tell new files from old. The computer's own when left out.</param>
 public sealed class SearchEngine(IFileIndex index, TimeProvider? time = null)
 {

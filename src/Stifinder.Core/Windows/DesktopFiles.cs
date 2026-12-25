@@ -16,7 +16,6 @@ public sealed class DesktopFiles : IDesktopFiles
     {
     }
 
-    /// <param name="engine">Windows' own file work.</param>
     /// <param name="refusal">Why the paths cannot be recycled together, or null when they can.</param>
     internal DesktopFiles(IFileOperationEngine engine, Func<IReadOnlyList<string>, string?> refusal)
     {
