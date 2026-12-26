@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using Stifinder.Core.Indexing;
 using Stifinder.Core.Model;
 using Stifinder.Fixtures;
 using Stifinder.Safety.Tests.Support;
@@ -16,8 +17,11 @@ public sealed class HostileFilesTests(HostileFilesTests.Runs runs) : IClassFixtu
     private const string Word = "kontrolord";
     private const long MostMegabytes = 1000;
 
-    /// <summary>For one file on a busy computer. An indexer that gives up a bad file in time is far below it.</summary>
-    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(60);
+    /// <summary>
+    /// A broken PDF is read first as text and then as a picture by Windows, which sometimes never answers. The indexer
+    /// has to give up by itself, so the limit is its own patience with both and a little for a busy computer.
+    /// </summary>
+    private static readonly TimeSpan Limit = new IndexerOptions().TextTimeout + new IndexerOptions().PictureTimeout + TimeSpan.FromSeconds(30);
 
     private static readonly Dictionary<string, Action<string>> Makers = new(StringComparer.Ordinal)
     {
