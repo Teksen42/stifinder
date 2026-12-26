@@ -5,6 +5,9 @@
     Bygger ikke selv: kør "dotnet build Stifinder.slnx -c Release" først, eller brug tjek.ps1, der gør det hele.
     dotnet-coverage lægger sig uden om "dotnet test". Så er nye testprojekter med af sig selv, og der kommer én
     samlet rapport, uden at hvert projekt skal have en pakke til dækning.
+
+    Projekterne kører efter hinanden. Hvert af dem bruger alle kerner i forvejen, og flere test måler, at programmet
+    svarer eller giver op i tide. Kører projekterne oven i hinanden på GitHubs fire kerner, fejler de på skift.
 #>
 param([string] $Konfiguration = 'Release')
 
@@ -30,7 +33,7 @@ try {
 
     & dotnet dotnet-coverage collect --nologo --settings daekning.config.xml --output-format cobertura --output $daekning -- `
         dotnet test --solution ..\Stifinder.slnx --configuration $Konfiguration --no-build --results-directory $resultater `
-        --report-xunit-trx --no-progress --timeout 10m
+        --max-parallel-test-modules 1 --report-xunit-trx --no-progress --timeout 10m
     $testkode = $LASTEXITCODE
 }
 finally {
