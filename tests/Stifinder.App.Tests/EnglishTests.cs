@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Stifinder.App.Demo;
 using Stifinder.App.Navigation;
 using Stifinder.App.Shell;
 using Stifinder.App.Text;
@@ -61,6 +62,40 @@ public sealed partial class EnglishTests
         Assert.Contains("stays on the computer", setup.Main.Settings.ExcerptText, StringComparison.Ordinal);
         Assert.Equal("Ctrl + Alt + Space", HotkeyGesture.DisplayName("Ctrl+Alt+Space"));
     });
+
+    [Fact]
+    public async Task The_made_up_files_and_the_answer_about_them_are_English()
+    {
+        using var setup = new DemoSetup();
+        Assert.All(setup.World.All(), node => Assert.DoesNotMatch("[æøåÆØÅ]|[Kk]ontrakt|[Ff]orel|[Uu]ge |[Mm]appe", node.Path + node.Text));
+
+        var search = new DemoSearch(setup.Index, new DemoAssistant(setup.Keys, setup.Settings));
+        var answer = await search.AskAsync("find my contract from novafikt", TestContext.Current.CancellationToken);
+        Assert.Equal("Agreement_signed_v2.pdf", answer.Result.Hits.First(hit => hit.Entry.Id == answer.BestFileId).Entry.Name.Replace(" (1)", "", StringComparison.Ordinal));
+        Assert.Contains("employment contract with Novafikt", answer.Explanation, StringComparison.Ordinal);
+        Assert.NotEmpty(search.SearchLocal("contract", cancellationToken: TestContext.Current.CancellationToken).Hits);
+    }
+
+    [Fact]
+    public async Task The_demo_has_the_same_plan_in_both_languages()
+    {
+        var english = await PlanAsync();
+        Speech.Use(Speech.Danish);
+        try
+        {
+            Assert.Equal(await PlanAsync(), english);
+        }
+        finally
+        {
+            Speech.Use(Speech.English);
+        }
+
+        static async Task<List<string>> PlanAsync()
+        {
+            var plan = await new DemoTidy(new DemoWorld()).PlanAsync(DemoSetup.User + @"\Downloads", useAi: true, TestContext.Current.CancellationToken);
+            return [.. plan.Items.GroupBy(item => (item.Action, item.TargetFolder)).Select(group => $"{group.Key.Action} {group.Count()}").Order(StringComparer.Ordinal)];
+        }
+    }
 
     /// <summary>
     /// A text on the screen has to go through Say with both languages. This finds the ones with a Danish letter. The word

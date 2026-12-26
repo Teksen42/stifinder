@@ -11,6 +11,7 @@ using Stifinder.App.Platform;
 using Stifinder.App.Theme;
 using Stifinder.App.ViewModels;
 using Stifinder.App.Views;
+using static Stifinder.Core.Text.Speech;
 
 namespace Stifinder.App.Debugging;
 
@@ -133,7 +134,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         );
         yield return ("mappe-valgt", async () =>
         {
-            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\" + DemoFiles.Housing));
             await Main.Folder.Idle;
             await Settle();
             Window.FolderPage.Mark(1, 2);
@@ -157,7 +158,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         );
         yield return ("omdoeb", async () =>
         {
-            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\Projekter"));
+            Main.Go(Location.Folder(Path.Combine(DemoWorld.User, DemoFiles.ReportFolder)));
             await Main.Folder.Idle;
             await Settle();
             Window.FolderPage.Mark(1);
@@ -167,7 +168,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         );
         yield return ("sti", async () =>
         {
-            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\Studie\3. semester\Databaser"));
+            Main.Go(Location.Folder(Path.Combine(DemoWorld.User, DemoFiles.DatabaseFolder)));
             await Main.Folder.Idle;
             Main.EditPathCommand.Execute(null);
         }
@@ -187,14 +188,14 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         );
         yield return ("tom", async () =>
         {
-            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar\docs"));
+            Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\" + DemoFiles.Housing + @"\docs"));
             await Main.Folder.Idle;
         }
         );
         yield return ("soegning", async () =>
         {
             Main.Go(Location.Home);
-            Main.Search.Question = "kontrakt";
+            Main.Search.Question = Say("kontrakt", "contract");
             await Main.Search.Idle;
             Main.Search.MoveDown();
             Main.Search.MoveDown();
@@ -202,7 +203,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         );
         yield return ("taenker", async () =>
         {
-            Main.Search.Question = "find min kontrakt fra novafikt";
+            Main.Search.Question = Say("find min kontrakt fra novafikt", "find my contract from novafikt");
             await Main.Search.Idle;
             _ = Main.Search.EnterAsync();
             await Task.Delay(300);
@@ -211,13 +212,13 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         yield return ("svar", async () =>
         {
             Main.Search.Question = "";
-            Main.Search.Question = "find min kontrakt fra novafikt";
+            Main.Search.Question = Say("find min kontrakt fra novafikt", "find my contract from novafikt");
             await Main.Search.EnterAsync();
         }
         );
         yield return ("forkert-sti", async () =>
         {
-            Main.Search.Question = DemoWorld.User + @"\Documents\GitHub\boligrader";
+            Main.Search.Question = DemoWorld.User + @"\Documents\GitHub\" + DemoFiles.Housing[..^1] + "t";
             await Main.Search.EnterAsync();
         }
         );
@@ -227,7 +228,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             await Main.Folder.Idle;
             Main.EditPathCommand.Execute(null);
             await Task.Delay(300);
-            Main.PathInput = DemoWorld.User + @"\Dokuments\GitHub\madplen";
+            Main.PathInput = DemoWorld.User + @"\Dokuments\GitHub\" + Say("madplen", "meel-plan");
             await Main.CommitPathCommand.ExecuteAsync(null);
             _menu = Window.Path.GuessMenu;
             _menu?.IsOpen = false; // it is a window of its own
@@ -238,7 +239,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
             _app.Parts!.Services.Keys.Remove();
             Main.AiHintDismissed = false;
             Main.Search.Question = "";
-            Main.Search.Question = "find min kontrakt fra fjordværk";
+            Main.Search.Question = Say("find min kontrakt fra fjordværk", "find my contract from fjordvaerk");
             await Main.Search.EnterAsync();
         }
         );
@@ -246,20 +247,20 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         {
             _app.Parts!.Services.Keys.Save("demo-8K2q");
             Main.Search.Question = "";
-            Main.Search.Question = "find min kontrakt fra fjordværk";
+            Main.Search.Question = Say("find min kontrakt fra fjordværk", "find my contract from fjordvaerk");
             await Main.Search.EnterAsync();
         }
         );
         yield return ("ingen", async () =>
         {
-            Main.Search.Question = "blæksprutte opskrift";
+            Main.Search.Question = Say("blæksprutte opskrift", "octopus recipe");
             await Main.Search.Idle;
         }
         );
         yield return ("uden-noegle", async () =>
         {
             _app.Parts!.Services.Keys.Remove();
-            Main.Search.Question = "lønseddel";
+            Main.Search.Question = Say("lønseddel", "payslip");
             await Main.Search.EnterAsync();
             await Settle();
         }
@@ -288,7 +289,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         );
         yield return ("ryd-op-nej", async () =>
         {
-            Main.Go(Location.Tidy(DemoWorld.User + @"\Documents\GitHub\skakmotor"));
+            Main.Go(Location.Tidy(DemoWorld.User + @"\Documents\GitHub\" + DemoFiles.Chess));
             await Main.Tidy.Idle;
         }
         );
@@ -319,7 +320,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
         {
             Main.Go(Location.Home);
             await Settle();
-            Main.Tell("“boligradar” åbner i VS Code (demo)");
+            Main.Tell(Say("“boligradar” åbner i VS Code (demo)", "“housing-radar” opens in VS Code (demo)"));
         }
         );
         yield return ("afbrudt", async () =>
@@ -339,7 +340,7 @@ internal sealed class Pictures(string folder, string[]? scenes, ThemeKind theme,
 
     private async Task ChooseReadmeAsync()
     {
-        Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\boligradar"));
+        Main.Go(Location.Folder(DemoWorld.User + @"\Documents\GitHub\" + DemoFiles.Housing));
         await Main.Folder.Idle;
         await Settle();
         Window.FolderPage.Mark(Main.Folder.Items.IndexOf(Main.Folder.Items.First(item => item.Name == "README.md")));

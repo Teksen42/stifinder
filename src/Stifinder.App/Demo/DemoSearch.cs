@@ -7,7 +7,7 @@ namespace Stifinder.App.Demo;
 /// <summary>A small stand-in for the real search: enough to try the window, with an invented answer from Claude.</summary>
 internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmartSearch
 {
-    private static readonly HashSet<string> Filler = [.. "find min mit mine en et den det der de fra til i paa med om og for har jeg hvor er ligger vis mig som sidste uge denne uges alle nyeste my the employment".Split(' ')];
+    private static readonly HashSet<string> Filler = [.. "find min mit mine en et den det der de fra til i paa med om og for har jeg hvor er ligger vis mig som sidste uge denne uges alle nyeste my the from where is are in of and with for about last week this latest newest employment".Split(' ')];
 
     private static readonly string[][] Synonyms =
     [
@@ -16,6 +16,10 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
         ["kvittering", "faktura", "regning"],
         ["bolig", "lejekontrakt", "husleje"],
         ["eksamen", "eksamensplan"],
+        ["contract", "agreement", "lease"],
+        ["payslip", "payslips", "salary"],
+        ["receipt", "invoice", "bill"],
+        ["housing", "lease", "rent"],
     ];
 
     public SearchResult SearchLocal(string question, int limit = 200, CancellationToken cancellationToken = default)
@@ -57,8 +61,8 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
             return new(result, true, Say("Ingen af filerne nævner det, du spørger om.", "None of the files mention what you ask about."), null, null);
         }
 
-        var best = result.Hits.FirstOrDefault(hit => index.GetText(hit.Entry.Id)?.StartsWith("Ansættelseskontrakt", StringComparison.Ordinal) == true && (question.Contains("kontrakt", StringComparison.OrdinalIgnoreCase) || question.Contains("contract", StringComparison.OrdinalIgnoreCase))) ?? result.Hits[0];
-        var explanation = best.Entry.Name.StartsWith("Aftale", StringComparison.Ordinal)
+        var best = result.Hits.FirstOrDefault(hit => index.GetText(hit.Entry.Id)?.StartsWith(Say("Ansættelseskontrakt", "Employment contract"), StringComparison.Ordinal) == true && (question.Contains("kontrakt", StringComparison.OrdinalIgnoreCase) || question.Contains("contract", StringComparison.OrdinalIgnoreCase))) ?? result.Hits[0];
+        var explanation = best.Entry.Name.StartsWith(Say("Aftale", "Agreement"), StringComparison.Ordinal)
             ? Say(
                 "Det er din underskrevne ansættelseskontrakt med Novafikt. Filen hedder noget andet, men den ligger i Overførsler sammen med en kopi fra samme dag.",
                 "It is your signed employment contract with Novafikt. The file has another name, but it is in Downloads together with a copy from the same day.")
@@ -81,10 +85,10 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
                 case "pdf" or "pdfer":
                     kinds.Add(FileKind.Pdf);
                     break;
-                case "billede" or "billeder":
+                case "billede" or "billeder" or "picture" or "pictures":
                     kinds.Add(FileKind.Image);
                     break;
-                case "regneark" or "excel":
+                case "regneark" or "excel" or "spreadsheet" or "spreadsheets":
                     kinds.Add(FileKind.Spreadsheet);
                     break;
                 case "er" when kinds.Count > 0:
@@ -100,7 +104,7 @@ internal sealed class DemoSearch(DemoIndex index, IAssistant assistant) : ISmart
             }
         }
 
-        DateTime? from = normalized.Contains("uge", StringComparison.Ordinal) ? DateTime.UtcNow.AddDays(-7) : null;
+        DateTime? from = normalized.Contains("uge", StringComparison.Ordinal) || words.Contains("week") ? DateTime.UtcNow.AddDays(-7) : null;
         return new(question, groups, kinds, new HashSet<string>(), from, null, null, SortOrder.Relevance);
     }
 

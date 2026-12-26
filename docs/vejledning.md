@@ -3,6 +3,7 @@
 ![Forsiden med søgefelt, projekter og de seneste filer](billeder/hjem.png)
 
 Billederne er taget i programmets demo. Filerne og svaret fra Claude er opdigtede.
+Vejledningen findes også [på engelsk](guide.md).
 
 ## Installér
 

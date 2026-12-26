@@ -1,15 +1,15 @@
 # Stifinder
 
-A file explorer for Windows that understands plain Danish. Ask for "find min lejekontrakt" and get the lease, even
-when the file is called `Scan_0042.pdf`. It can also tidy up a messy folder and open any folder in VS Code,
+A file explorer for Windows that understands plain Danish, and English too. Ask for "find min lejekontrakt" and get the
+lease, even when the file is called `Scan_0042.pdf`. It can also tidy up a messy folder and open any folder in VS Code,
 IntelliJ or Claude Code with a right-click.
 
-![The front page with the search field, projects and recent files](docs/billeder/hjem.png)
+![The front page with the search field, projects and recent files](docs/billeder/hjem-en.png)
 
 The pictures come from the built-in demo. The files, the company and Claude's answer in them are invented.
 
-[Website](https://teksen42.github.io/stifinder/) · [Guide in Danish](docs/vejledning.md) · [Design](docs/design.md) · [Threat model](docs/trusselsmodel.md) ·
-[How the code works, in Danish](docs/saadan-virker-koden.md)
+[Website](https://teksen42.github.io/stifinder/) · [Guide](docs/guide.md) ([in Danish](docs/vejledning.md)) · [Design](docs/design.md) · [Threat model](docs/trusselsmodel.md)
+· [How the code works, in Danish](docs/saadan-virker-koden.md)
 
 ## What it does
 
@@ -26,7 +26,7 @@ The pictures come from the built-in demo. The files, the company and Claude's an
 - **Asks Claude, if you want it to.** Claude gets the question and file names, and excerpts only if you switch that on.
   Everything else works without it.
 
-![An answer with Claude's best guess at the top](docs/billeder/svar.png)
+![An answer with Claude's best guess at the top](docs/billeder/svar-en.png)
 
 ## How well does it search?
 

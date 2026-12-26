@@ -123,13 +123,13 @@ internal sealed class DemoTidy(DemoWorld world) : ITidyService
         var words = TextNormalizer.Normalize(name);
         return true switch
         {
-            _ when Has("aftale", "cv", "loenseddel") => ("Job", words.Contains("loen", StringComparison.Ordinal) ? Say("Lønseddel", "Payslip") : Say("Papirer om job", "Papers about work")),
-            _ when Has("oevelse") => (Say("Studie", "Studies"), Say("Øvelsesopgaver", "Exercises")),
-            _ when Has("slides", "praesentation") => (Say("Studie", "Studies"), Say("Slides fra undervisningen", "Slides from the lectures")),
-            _ when Has("projekt") => (Say("Studie", "Studies"), Say("Aflevering i semesterprojektet", "Hand-in for the semester project")),
-            _ when Has("forelaesning", "eksamen", "kursus", "noter") => (Say("Studie", "Studies"), Say("Handler om et kursus", "About a course")),
-            _ when Has("lejekontrakt", "vaskemaskine", "bolig") => (Say("Bolig", "Housing"), Say("Handler om værelset", "About the room")),
-            _ when Has("faktura", "kvittering", "budget", "aarsopgoerelse") => (Say("Økonomi", "Money"), Say("Regninger, budget og skat", "Bills, budget and tax")),
+            _ when Has("aftale", "agreement", "cv", "loenseddel", "payslip") => ("Job", Has("loen", "payslip") ? Say("Lønseddel", "Payslip") : Say("Papirer om job", "Papers about work")),
+            _ when Has("oevelse", "exercise") => (Say("Studie", "Studies"), Say("Øvelsesopgaver", "Exercises")),
+            _ when Has("slides", "praesentation", "presentation") => (Say("Studie", "Studies"), Say("Slides fra undervisningen", "Slides from the lectures")),
+            _ when Has("projekt", "project") => (Say("Studie", "Studies"), Say("Aflevering i semesterprojektet", "Hand-in for the semester project")),
+            _ when Has("forelaesning", "lecture", "eksamen", "exam", "kursus", "course", "noter", "notes") => (Say("Studie", "Studies"), Say("Handler om et kursus", "About a course")),
+            _ when Has("lejekontrakt", "lease", "vaskemaskine", "washing", "bolig", "housing") => (Say("Bolig", "Housing"), Say("Handler om værelset", "About the room")),
+            _ when Has("faktura", "invoice", "kvittering", "receipt", "budget", "aarsopgoerelse", "tax") => (Say("Økonomi", "Money"), Say("Regninger, budget og skat", "Bills, budget and tax")),
             _ when kind == FileKind.Image => (Say("Billeder", "Pictures"), Say("Foto", "Photo")),
             _ when kind == FileKind.Installer => (Say("Programmer", "Programs"), Say("Installationsfil", "Installer")),
             _ => (Say("Andet", "Other"), Say("Passer ikke i de andre mapper", "Does not fit the other folders")),
