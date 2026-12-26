@@ -28,14 +28,15 @@ Et indeks er en liste, der er lavet på forhånd, så programmet ikke skal åbne
 2. **Den lokale søgning.** [SmartSearch.cs:31](../src/Stifinder.Core/Search/SmartSearch.cs#L31) sender spørgsmålet videre. Alt herfra
    til punkt 7 sker på din egen computer.
 3. **Spørgsmålet bliver læst.** [QueryParser.cs:63](../src/Stifinder.Core/Search/QueryParser.cs#L63) skriver alt på én måde (små bogstaver, å
-   som aa), tager tid og størrelse ud og fjerner fyldord. "find" og "min" forsvinder. Tilbage er "lejekontrakt".
-4. **Ordet får slægtninge.** [QueryParser.cs:407](../src/Stifinder.Core/Search/QueryParser.cs#L407) giver det andre ord med
+   som aa), tager tid og størrelse ud og fjerner fyldord. "find" og "min" forsvinder. Tilbage er "lejekontrakt". Er spørgsmålet
+   på engelsk, læser [EnglishQuestion.cs:148](../src/Stifinder.Core/Search/EnglishQuestion.cs#L148) det i stedet og ser på ordenes plads.
+4. **Ordet får slægtninge.** [QueryParser.cs:470](../src/Stifinder.Core/Search/QueryParser.cs#L470) giver det andre ord med
    en vægt: "lejekontrakt" tæller 1, "lejeaftale" og "lease" 0,9, "udlejer" 0,5. Ordene kommer fra
-   [Synonyms.cs:169](../src/Stifinder.Core/Search/Synonyms.cs#L169).
+   [Synonyms.cs:184](../src/Stifinder.Core/Search/Synonyms.cs#L184).
 5. **Beviserne findes.** [SearchEngine.cs:27](../src/Stifinder.Core/Search/SearchEngine.cs#L27) har alle navne i hukommelsen.
    [Ranking.Evidence.cs:79](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L79) leder først i navnene og spørger så databasen om
-   teksten: [Ranking.Evidence.cs:436](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L436). Kun hvis ordet ikke findes, prøver den med
-   stavefejl: [Ranking.Evidence.cs:483](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L483).
+   teksten: [Ranking.Evidence.cs:462](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L462). Kun hvis ordet ikke findes, prøver den med
+   stavefejl: [Ranking.Evidence.cs:509](../src/Stifinder.Core/Search/Ranking.Evidence.cs#L509).
 6. **Filerne får point.** [Ranking.Order.cs:40](../src/Stifinder.Core/Search/Ranking.Order.cs#L40) lægger beviserne
    sammen. Et træf i navnet er mest værd, så mappen, så teksten. Sjældne ord tæller mere end almindelige. Nye filer får lidt
    ekstra. Tallene står samlet i [Ranking.cs:12](../src/Stifinder.Core/Search/Ranking.cs#L12).
@@ -147,12 +148,15 @@ flowchart LR
 
 - **Problem:** Det er let at gøre en søgning god til netop de spørgsmål, man selv prøver med.
 - **Valg:** 200 opdigtede spørgsmål. 50 var låst og blev stillet én gang til sidst. Målingen ligger i [Measurement.cs:6](../src/Stifinder.Cli/Measuring/Measurement.cs#L6).
+  Engelsk har sine egne 120 spørgsmål, og 60 af dem var låst.
 - **Andet valg:** At prøve sig frem og sige, at det føles godt.
 - **Pris:** Claude har skrevet både filer og spørgsmål, så tallene er sikkert lavere på en rigtig computer.
 
 ## Hvad der er svagt
 
 - **Andre ord for det samme.** Når spørgsmålet og filen ikke deler ord, finder den sjældent filen uden Claude.
+- **Hele sætninger på engelsk.** Den rigtige fil kommer først i 15 af 25 låste spørgsmål. Reglerne ser på ordenes plads og
+  kender ikke meningen, så "prove where I live" finder ikke en bopælsattest.
 - **Pointene er valgt i hånden.** Der er omkring 30 faste tal i `Ranking.cs`. De passer til de spørgsmål, der er øvet på.
 - **Ikke prøvet i virkeligheden.** Claude er kun målt på opdigtede filer, og oprydningen med Claude kun prøvet med en stedfortræder.
   Installationen er prøvet på én computer, og OneDrive kun med filer, der er mærket, som om de ligger i skyen.

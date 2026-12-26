@@ -30,7 +30,7 @@ To update the program, download the new version and double-click `Installer.cmd`
 
 Stifinder starts in Danish. Open **Indstillinger**, choose **English** at the top, and press **Open again now**. The
 windows, the right-click menu and Claude's answers are in English from then on. You can ask in both languages whatever
-you choose, but the search is tuned and measured on Danish questions. In English, few and precise words work best.
+you choose, but the search is best in Danish. In English you can ask in whole sentences, and a few precise words work even better.
 
 ## The first time
 

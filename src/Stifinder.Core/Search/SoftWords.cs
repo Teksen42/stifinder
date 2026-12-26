@@ -48,10 +48,14 @@ internal static class SoftWords
         oversigt oversigten liste listen lister list overview oplysning oplysninger oplysningerne information info papir papiret paper papers udskrift udskriften materiale materialer materialet materialerne
         """;
 
+    /// <summary>Forms of Danish verbs, which may be anything in English: a "printer" is not somebody who prints.</summary>
+    private static readonly HashSet<string> OnlyDanish = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, double> Weights = Build();
 
     /// <summary>1 for an ordinary word, and less for one that only helps.</summary>
     public static double Weight(string word) => Weights.GetValueOrDefault(word, 1);
+
+    public static double WeightInEnglish(string word) => OnlyDanish.Contains(word) ? 1 : Weight(word);
 
     private static Dictionary<string, double> Build()
     {
@@ -70,9 +74,11 @@ internal static class SoftWords
             }
         }
 
+        OnlyDanish.UnionWith(weights.Keys);
         foreach (var verb in TextNormalizer.Words(OtherVerbs))
         {
             Add(verb, Action);
+            OnlyDanish.Remove(verb);
         }
 
         foreach (var word in TextNormalizer.Words(EditionWords))
@@ -85,6 +91,7 @@ internal static class SoftWords
             weights[word] = Form;
         }
 
+        OnlyDanish.ExceptWith(TextNormalizer.Words(EditionWords + FormWords));
         return weights;
 
         void Add(string word, double weight)
@@ -134,7 +141,7 @@ internal static class SoftWords
     public static bool IsContent(string word) => ContentWords.Contains(word);
 
     private static readonly HashSet<string> ContentWords = new(
-        "papir papirer papirerne papers paperwork ting tingene sager stuff billede billeder billederne foto fotos photos pictures images noter noterne notes materiale materialer material".Split(' '),
+        "papir papirer papirerne papers paperwork ting tingene sager stuff billede billeder billederne foto fotos photo photos picture pictures image images noter noterne notes materiale materialer material".Split(' '),
         StringComparer.Ordinal);
 
     /// <summary>True for a word that says there are several of the same.</summary>

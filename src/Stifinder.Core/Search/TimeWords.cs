@@ -20,7 +20,8 @@ internal static partial class TimeWords
     private const string Month = "januar|january|februar|february|marts|march|april|maj|may|juni|june|juli|july|august|september|oktober|october|november|december";
     private const string ShortMonth = "jan|feb|mar|apr|jun|jul|aug|sept|sep|okt|oct|nov|dec";
     private const string Weekday = "mandag|tirsdag|onsdag|torsdag|fredag|loerdag|soendag|monday|tuesday|wednesday|thursday|friday|saturday|sunday";
-    private const string Season = "jul|julen|juleferien|juleferie|christmas|nytaar|new year|paaske|paasken|paaskeferien|paaskeferie|easter|sommer|sommeren|sommerferien|sommerferie|sommers|summer|foraar|foraaret|foraars|spring|" +
+    private const string HolidayDay = "christmas eve|christmas day|boxing day|new year['’]?s eve|new year['’]?s day";
+    private const string Season = HolidayDay + "|jul|julen|juleferien|juleferie|christmas|nytaar|new year|paaske|paasken|paaskeferien|paaskeferie|easter|sommer|sommeren|sommerferien|sommerferie|sommers|summer|foraar|foraaret|foraars|spring|" +
         "efteraar|efteraaret|efteraarsferien|efteraarsferie|efteraars|autumn|vinter|vinteren|vinterferien|vinterferie|vinters|winter";
     private const string Number = @"\d{1,4}|en|et|to|tre|fire|fem|seks|syv|otte|ni|ti|elleve|tolv|fjorten|tyve|tredive|a|one|two|three|four|five|six|seven|eight|nine|ten|et par|par|nogle faa|a couple of|a few|few";
     private const string Unit = "dage|dag|dages|days|day|uger|uge|ugers|weeks|week|maaneder|maaned|maaneders|months|month|aars|aar|years|year";
@@ -48,7 +49,8 @@ internal static partial class TimeWords
         "|(?:i )?(?:denne|dette|this|sidste|forrige|last|previous) (?:uge|week|maaned|month|aar|year|semester|weekend|" + Month + "|" + Season + ")(?:['’]?s)?" +
         "|i weekenden|(?:in |on )?the weekend|forleden(?: dag| uge)?|the other day" +
         "|i aar|i fjor" +
-        "|(?:i|sidste|last|on) (?:" + Weekday + ")s?";
+        "|(?:i|sidste|last|on) (?:" + Weekday + ")s?" +
+        "|on (?:" + HolidayDay + @")(?: 20\d\d)?";
 
     /// <summary>How soon a month or a holiday must begin to be the one that is meant.</summary>
     private const int DaysAhead = 92;
@@ -375,10 +377,16 @@ internal static partial class TimeWords
     /// <summary>The latest one that has begun.</summary>
     private static Point? ReadSeason(string word, DateTime today)
     {
+        word = word.StartsWith("on ", StringComparison.Ordinal) ? word[3..] : word;
         var said = SeasonYear().Match(word) is { Success: true } match ? Int(match, "y") : 0;
         word = said > 0 ? word[..^5] : word;
         Func<int, Point>? of = word switch
         {
+            "christmas eve" => year => Point.Day(new(year, 12, 24)),
+            "christmas day" => year => Point.Day(new(year, 12, 25)),
+            "boxing day" => year => Point.Day(new(year, 12, 26)),
+            _ when word.StartsWith("new year", StringComparison.Ordinal) && word.EndsWith("s eve", StringComparison.Ordinal) => year => Point.Day(new(year, 12, 31)),
+            _ when word.StartsWith("new year", StringComparison.Ordinal) && word.EndsWith("s day", StringComparison.Ordinal) => year => Point.Day(new(year, 1, 1)),
             "christmas" => Christmas,
             "nytaar" or "new year" => year => new(new(year - 1, 12, 30), new(year, 1, 3), new(year, 1, 1), new(year, 1, 1)),
             "easter" => Easter,

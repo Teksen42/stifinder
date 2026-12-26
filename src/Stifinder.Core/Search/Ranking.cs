@@ -129,9 +129,10 @@ internal sealed partial class Ranking : IDisposable
             _evidence.Add(Find(group));
         }
 
-        // "Filer jeg har ændret i dag" is all of them from today, unless one is called something with "ændret".
+        // "Filer jeg har ændret i dag" is all of them from today, unless one is called something with "ændret". And in "the
+        // letter I got yesterday" there is nothing to go by but the day.
         if ((_query.HasFilters || _query.Sort != SortOrder.Relevance) &&
-            groups.TrueForAll(group => SoftWords.IsAction(group.Alternatives[0].Text)) &&
+            groups.TrueForAll(group => group.Alternatives.Max(term => term.Weight) < SoftWords.Demand) &&
             !Enumerable.Range(0, _count).Any(i => _evidence.Exists(evidence => HasWholeWord(evidence, i)) && Fit(i) > 0))
         {
             Dispose();

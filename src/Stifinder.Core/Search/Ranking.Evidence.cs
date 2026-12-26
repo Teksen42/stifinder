@@ -121,6 +121,12 @@ internal sealed partial class Ranking
         {
             FindHalves(evidence, halves, group.Alternatives[0].Weight);
         }
+        else if (!evidence.IsPhrase && IsOnlyRelated(evidence) && QueryParser.WordsOf(typed) is { } apart)
+        {
+            // No "knitting pattern" anywhere, but maybe a pattern for something knitted.
+            halves = apart;
+            FindHalves(evidence, apart, group.Alternatives[0].Weight, areWords: true);
+        }
 
         FindPeriod(evidence, typed);
         if (group.IsProject)
@@ -142,11 +148,30 @@ internal sealed partial class Ranking
         return evidence;
     }
 
+    /// <summary>True when neither the word nor another word for the same is anywhere.</summary>
+    private bool IsOnlyRelated(Evidence evidence)
+    {
+        var most = (float)(Synonyms.Related * evidence.TopWeight * 1.001);
+        return Most(evidence.Name, _count) <= most && Most(evidence.Folder, _names.Folders.Length) <= most && Most(evidence.Text, _count) <= most * (InText + InTextRange);
+
+        static float Most(float[] values, int length)
+        {
+            var max = 0f;
+            for (var i = 0; i < length; i++)
+            {
+                max = Math.Max(max, values[i]);
+            }
+
+            return max;
+        }
+    }
+
     /// <summary>
     /// Looks for each half of a compound by itself. The halves may be in different places: "studiepapirer" are the papers
     /// in the folder Studie, and a "skoleaftale" may be called "Aftale" and have the school in the text.
     /// </summary>
-    private void FindHalves(Evidence evidence, QueryParser.CompoundHalves halves, double weight)
+    /// <param name="areWords">True when each half was a word of its own in the question, and may be as short as "job".</param>
+    private void FindHalves(Evidence evidence, QueryParser.CompoundHalves halves, double weight, bool areWords = false)
     {
         var first = FindHalf(halves.First);
         var last = halves.Last.Count == 0 ? null : FindHalf(halves.Last);
@@ -180,7 +205,7 @@ internal sealed partial class Ranking
                 FindInNames(half, term, term.Text);
             }
 
-            FindInText(half, half.Terms);
+            FindInText(half, half.Terms, shortest: areWords ? 3 : 4);
             SpreadToSubfolders(half.Folder);
             return half;
         }
@@ -432,13 +457,14 @@ internal sealed partial class Ranking
         }
     }
 
+    /// <param name="shortest">A word that only helps must have as many letters to be looked for in the texts.</param>
     /// <returns>True when the word as it was written, or one that means the same, is in a text.</returns>
-    private bool FindInText(Evidence evidence, IReadOnlyList<SearchTerm> alternatives)
+    private bool FindInText(Evidence evidence, IReadOnlyList<SearchTerm> alternatives, int shortest = 4)
     {
         // At most three questions to the index instead of one for each word: the word as it was written, other words for
         // the same, and the looser ways to say it. The first is kept apart, as "rent" for "husleje" also finds "renten".
         var words = alternatives.Where(term => !term.Text.StartsWith('.') && (term.Text.Length > 1 || term.Weight >= 1)).ToList();
-        if (words.Count == 0 || (evidence.TopWeight < SoftWords.Demand && words[0].Text.Length < 4))
+        if (words.Count == 0 || (evidence.TopWeight < SoftWords.Demand && words[0].Text.Length < shortest))
         {
             return false; // "3" is in every text
         }

@@ -102,7 +102,7 @@ internal static class KindWords
     {
         var words = new Dictionary<string, KindWord>(StringComparer.Ordinal);
         Add(new(FileKind.Pdf), "pdf pdffil");
-        Add(new(Extensions: ["doc", "docx", "docm", "dotx"]), "word worddokument wordfil");
+        Add(new(Extensions: ["doc", "docx", "docm", "dotx"]), "word worddokument wordfil doc");
         Add(new(FileKind.Spreadsheet), "excel excelark excelfil regneark regnearksfil spreadsheet");
         Add(new(FileKind.Presentation), "powerpoint powerpointfil powerpointpraesentation");
         Add(new(FileKind.Image), "billede billedfil foto fotografi fotografier image picture photo");

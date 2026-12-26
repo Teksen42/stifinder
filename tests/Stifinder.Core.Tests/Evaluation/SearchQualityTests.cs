@@ -1,5 +1,7 @@
 using System.Runtime.CompilerServices;
 using Stifinder.Core.Model;
+using Stifinder.Core.Search;
+using Stifinder.Core.Text;
 
 namespace Stifinder.Core.Tests.Evaluation;
 
@@ -77,6 +79,49 @@ public class SearchQualityTests
 
         int Count(IEnumerable<string> questions) =>
             questions.Count(question => search.SearchLocal(question, 200, TestContext.Current.CancellationToken).NothingFits);
+    }
+
+    /// <summary>
+    /// English questions to a computer with English and Danish files. A whole sentence has many words that say nothing, so
+    /// it is counted by itself. A right file under "nothing fits" does not count, because then nobody believes it.
+    /// </summary>
+    [Theory]
+    [InlineData("sætning", 0.68)]
+    [InlineData("kort", 0.92)]
+    public void English_questions_are_answered_too(string category, double least)
+    {
+        var set = EvalSet.Load(Path.Combine(Folder(), "engelsk"));
+        var search = set.CreateSearch(set.CreateIndex(), new NoAssistant(), () => new());
+        var questions = set.Questions.Where(question => question.Category == category).ToList();
+
+        var right = questions.Count(question =>
+            search.SearchLocal(question.Question, 200, TestContext.Current.CancellationToken) is { NothingFits: false } answer && question.Answers.Contains(answer.Hits[0].Entry.Path));
+
+        Assert.True(right >= least * questions.Count, $"{right} of {questions.Count}");
+    }
+
+    [Fact]
+    public void An_english_question_without_an_answer_gets_none()
+    {
+        var set = EvalSet.Load(Path.Combine(Folder(), "engelsk"));
+        var search = set.CreateSearch(set.CreateIndex(), new NoAssistant(), () => new());
+
+        Assert.InRange(set.Unanswerable.Count(question => search.SearchLocal(question, 200, TestContext.Current.CancellationToken).NothingFits), set.Unanswerable.Count * 9 / 10, set.Unanswerable.Count);
+    }
+
+    /// <summary>English rules are for English questions only, and none of the Danish ones may be taken for one.</summary>
+    [Fact]
+    public void The_language_of_a_question_is_seen()
+    {
+        var english = EvalSet.Load(Path.Combine(Folder(), "engelsk"));
+
+        // A few of the questions about size and folders are in English.
+        Assert.Equal(
+            ["N04", "N07", "N12", "N18", "N25", "N26", "N35", "N48"],
+            Set.Questions.Where(question => question.Category != "engelsk" && IsEnglish(question.Question)).Select(question => question.Id));
+        Assert.All(english.Questions.Where(question => question.Category == "sætning"), question => Assert.True(IsEnglish(question.Question), question.Question));
+
+        static bool IsEnglish(string question) => EnglishQuestion.IsEnglish(TextNormalizer.Words(question));
     }
 
     [Theory]

@@ -8,7 +8,7 @@ namespace Stifinder.Core.Search;
 /// </summary>
 internal static class Synonyms
 {
-    private const double SameMeaning = 0.9;
+    public const double SameMeaning = 0.9;
     public const double Related = 0.5;
 
     /// <summary>
@@ -30,7 +30,7 @@ internal static class Synonyms
         stilling, position, job ~ ansættelse
         opsigelse, resignation, termination ~ opsagt, fratrædelse, fyring, afskedigelse
         fyring, afskedigelse, dismissal, bortvisning ~ opsigelse, fratrædelse
-        opsigelsesvarsel, notice period ~ opsigelse, varsel
+        opsigelsesvarsel, notice period, period of notice ~ opsigelse, varsel
         tavshedspligt, fortrolighed, confidentiality, nda, non disclosure ~ fortrolighedserklæring, tavshedserklæring, fortrolighedsaftale
         fortrolighedserklæring, tavshedserklæring, fortrolighedsaftale, nda, non disclosure agreement, confidentiality agreement ~ fortrolighed, tavshedspligt
         hjemmearbejde, hjemmearbejdsdag, working from home, home office, remote work ~ hjemmefra
@@ -43,17 +43,19 @@ internal static class Synonyms
         fagforening, trade union, union ~ medlemskab, kontingent
         overarbejde, overtid, overtime, afspadsering ~ timer, tillæg
         lønforhandling, lønstigning, lønsamtale, pay rise, salary negotiation ~ løn, lønseddel
-        medarbejderudviklingssamtale, mus samtale, udviklingssamtale, performance review ~ samtale
+        medarbejderudviklingssamtale, mus samtale, udviklingssamtale, performance review, appraisal ~ samtale
         straffeattest, criminal record, børneattest ~ attest
         oplæring, onboarding, introforløb ~ introduktion, tjekliste
         praktik, internship, praktikplads, praktikophold ~ praktikaftale, praktikrapport
         studiejob, studentermedhjælper, student job, student assistant ~ job, arbejde, deltidsjob
-        udlæg, expense, rejseafregning, udlægsafregning ~ kvittering, refusion
+        stillingsbeskrivelse, funktionsbeskrivelse, jobbeskrivelse, job description ~ stilling
+        prøvetid, probation, probation period ~ ansættelseskontrakt
+        udlæg, expense, expense claim, expenses claim, mileage claim, rejseafregning, udlægsafregning ~ kvittering, refusion
         organisationsdiagram, org chart ~ organisation, diagram
         ferie, holiday, vacation ~ rejse, holidays
         vagtplan, vagtskema, rota, shift plan, shift schedule, work schedule, arbejdsplan, arbejdstider ~ vagt, shift, schedule, arbejde
         vagt, shift, på arbejde, at work ~ vagtplan, schedule, arbejde
-        lønseddel, lønspecifikation, lønudskrift, løncheck, payslip, pay slip, pay stub, paycheck, salary slip ~ løn, salary
+        lønseddel, lønspecifikation, lønudskrift, løncheck, payslip, pay slip, pay stub, paycheck, salary slip, got paid, get paid ~ løn, salary
         løn, salary, wage, pay ~ lønseddel, lønspecifikation, payslip, timeløn
         tjener penge, indkomst, income, indtægt ~ løn, lønseddel, lønspecifikation, salary
         tjene, tjener, earn ~ løn, lønseddel, lønspecifikation
@@ -70,6 +72,11 @@ internal static class Synonyms
         transskription, transskribering, interviewudskrift, udskrift af interview, udskrift af interviewet, interview transcript ~ interview, udskrift
         vejledning, guide, instruktion, instructions, how to ~ manual, håndbog, tutorial, trin for trin
         referat, mødereferat, minutes, meeting minutes, meeting notes ~ mødenoter, møde, meeting
+        personalemøde, staff meeting, team meeting ~ møde
+        overtid, overarbejde, overtime ~ løn, timer
+        opsigelsesvarsel, months notice, notice ~ opsigelse, varsel
+        pædagogmedhjælper, nursery assistant ~ børnehave
+        forlag, publisher ~ bog
         møde, meeting ~ referat, mødereferat, meeting notes, mødenoter
         mødenoter, meeting notes ~ referat, møde, noter
         vejleder, supervisor ~ vejledermøde, vejledning
@@ -113,6 +120,14 @@ internal static class Synonyms
         kunde, client, customer ~ kundeliste, kundekartotek
         leverandør, supplier, vendor
         medlem, member ~ medlemskab, membership
+        fagforening, union, trade union ~ kontingent
+        fagforeningskontingent, fagforening kontingent, union fee, union dues ~ fagforening, kontingent
+        a kasse, unemployment fund ~ dagpenge
+        dagpenge, unemployment benefit ~ a kasse
+        1 kvartal, q1, first quarter
+        2 kvartal, q2, second quarter
+        3 kvartal, q3, third quarter
+        4 kvartal, q4, fourth quarter
         medlemskab, membership, medlemskort, membership card ~ medlem, kontingent, abonnement
         kontingent, membership fee ~ medlemskab, opkrævning
         abonnement, subscription ~ medlemskab, fornyelse
@@ -194,6 +209,34 @@ internal static class Synonyms
         varme, varmeregning, fjernvarme, heating, heating bill ~ varmeregnskab, energi
         vandregning, vandforbrug, water bill ~ vand
         gasregning, gas bill ~ varme
+        forbrugsregning, utility bill ~ elregning, vandregning, varmeregning, gasregning
+        fast overførsel, standing order ~ betaling, bank
+        indboliste, inventarliste, inventory ~ indbo
+        flyttefirma, flyttemænd, moving company, removal company, removals, movers ~ flytning
+        opbevaring, depotrum, storage unit
+        ejendomsmægler, mægler, estate agent, real estate agent ~ bolig, salg
+        byggetilladelse, building permit, planning permission ~ kommune, tilladelse
+        tilbygning, house extension, home extension ~ ombygning
+        loftsrum, attic
+        tagrenovering, tagdækker, roof, roofer
+        tagrende, tagrender, gutter, gutters
+        skorsten, skorstensfejer, chimney, chimney sweep
+        bygning, building ~ ejendom, opgang
+        fliser, tiles, tiling
+        maling, wall paint
+        gardin, gardiner, curtain, curtains
+        reol, bogreol, bookcase, bookshelf ~ samlevejledning
+        klædeskab, garderobeskab, wardrobe ~ samlevejledning
+        madras, mattress
+        plæneklipper, græsslåmaskine, lawnmower, lawn mower
+        drivhus, greenhouse
+        symaskine, sewing machine
+        symønster, snitmønster, sewing pattern
+        hækling, hækleopskrift, crochet, crochet pattern
+        mikrobølgeovn, microwave
+        elkedel, kettle
+        tyverialarm, burglar alarm ~ alarm
+        røgalarm, smoke alarm, smoke detector ~ alarm
         forbrug, consumption ~ målerstand, aflæsning, elregning, varmeregning, vandregning
         målerstand, aflæsning, meter reading ~ forbrug, måler
         reparation, repair ~ håndværker, service
@@ -204,9 +247,9 @@ internal static class Synonyms
         samlevejledning, monteringsvejledning, assembly instructions, brugsanvisning, brugervejledning, user manual, user guide ~ vejledning, instruktion, manual
         indbo, contents ~ indboforsikring
         forsikring, insurance, police, forsikringspolice, insurance policy ~ indboforsikring, rejseforsikring, ulykkesforsikring, skadesanmeldelse
-        indboforsikring, contents insurance, home insurance, husforsikring, familieforsikring ~ forsikring, police
-        rejseforsikring, travel insurance ~ forsikring
-        bilforsikring, ansvarsforsikring, kaskoforsikring, car insurance, liability insurance ~ forsikring, police
+        indboforsikring, contents insurance, home insurance, home insurance policy, husforsikring, familieforsikring ~ forsikring, police
+        rejseforsikring, travel insurance, travel insurance policy ~ forsikring
+        bilforsikring, ansvarsforsikring, kaskoforsikring, car insurance, car insurance policy, liability insurance ~ forsikring, police
         ulykkesforsikring, accident insurance ~ forsikring
         skade, skadesanmeldelse, insurance claim, damage report ~ forsikring, anmeldelse
         ulykke, accident, uheld ~ skade, skadesanmeldelse
@@ -225,7 +268,7 @@ internal static class Synonyms
         pakkeliste, packing list ~ bagage, tjekliste
         kuffert, bagage, luggage, suitcase, baggage ~ rejse
         computer, bærbar, laptop, pc, bærbar computer ~ macbook, thinkpad
-        telefon, mobil, phone, mobiltelefon, smartphone ~ iphone, mobilabonnement
+        telefon, mobil, phone, mobiltelefon, mobile phone, cell phone, smartphone ~ iphone, mobilabonnement
         fjernsyn, tv, television
         hund, dog ~ kæledyr, dyrlæge, hundeforsikring
         kat, cat ~ kæledyr, dyrlæge
@@ -236,9 +279,94 @@ internal static class Synonyms
         aftensmad, middag, dinner ~ opskrift, madplan
         frokost, lunch ~ madplan
         menu, menukort ~ mad
-        nøgle, nøgler ~ adgang
+        nøgle, nøgler, key, keys ~ adgang
+        opvaskemaskine, dishwasher
+        vaskemaskine, washing machine ~ vask
+        tørretumbler, tumble dryer
+        køleskab, fridge, refrigerator ~ fryser
+        fryser, dybfryser, freezer ~ køleskab
+        ovn, oven ~ komfur
+        komfur, stove, cooker, kogeplade, hob ~ ovn
+        emhætte, cooker hood, extractor fan
+        støvsuger, vacuum cleaner, vacuum, hoover
+        kaffemaskine, coffee machine, coffee maker
+        varmepumpe, heat pump ~ varme
+        gasfyr, oliefyr, boiler ~ varme
+        badeværelse, bathroom
+        køkken, kitchen
+        soveværelse, bedroom
+        altan, balcony ~ terrasse
+        kælder, basement, cellar
+        vindue, vinduer, window, windows
+        gulv, floor, flooring
+        hegn, stakit, fence
+        hæk, hedge
+        skimmelsvamp, skimmel, mould, mold ~ fugt
+        vandskade, water damage, lækage, leak
+        vand, water ~ vandforsyning
+        affald, skrald, rubbish, garbage, trash ~ renovation, sortering
+        grill, barbecue, bbq
+        værktøj, tools
+        nabo, naboer, neighbour, neighbours, neighbor, neighbors
+        sofa, couch
+        høretelefoner, hovedtelefoner, headphones
+        smykker, jewellery, jewelry
+        morgenmad, breakfast
+        suppe, soup ~ opskrift
+        kylling, chicken
+        linser, lentils, lentil
+        småkager, cookies, biscuits ~ kage
+        strikning, strikkeopskrift, knitting, knitting pattern
+        wifi kode, wifi password, wifi code ~ wifi, kode, adgangskode
+        kommune, municipality, city council
+        bibliotek, library
+
+        # Family
+        mor, mother, mum, mom
+        far, father, dad
+        forældre, parents, parent
+        søster, sister
+        bror, brother
+        datter, daughter
+        bedstemor, mormor, farmor, grandmother, grandma, granny
+        bedstefar, morfar, farfar, grandfather, grandpa, grandad
+        tante, moster, aunt, auntie
+        onkel, farbror, morbror, uncle
+        fætter, kusine, cousin, cousins
+        kæreste, girlfriend, boyfriend
+        babysitter, børnepasning, childcare ~ pasning
 
         # Identity and health
+        tand, tænder, tooth, teeth ~ tandlæge
+        visdomstand, visdomstænder, wisdom tooth, wisdom teeth ~ tandlæge, tand
+        øje, øjne, eye, eyes ~ øjenlæge, synsprøve
+        skulder, skuldre, shoulder
+        knæ, knee
+        rygsmerter, ondt i ryggen, back pain, backache ~ fysioterapi
+        smerte, smerter, pain
+        blodtryk, blood pressure
+        operation, kirurgi, surgery ~ hospital
+        røntgen, røntgenbillede, x ray, xray ~ hospital
+        ultralyd, ultrasound ~ graviditet
+        mr scanning, mri scan, mri ~ hospital
+        høreapparat, hearing aid
+        høreprøve, hearing test
+        synsprøve, eye test, eye exam ~ briller
+        tandbøjle, dental braces ~ tandlæge
+        apotek, pharmacy, chemist ~ medicin, recept
+        indkaldelse, hospital appointment, appointment letter ~ hospital, undersøgelse
+        ældre, elderly
+        voksen, voksne, adult, adults
+        astma, asthma
+        feber, fever
+        syg, sygdom, illness, sick, ill ~ sygemelding, sygedag
+        sygemelding, sygedag, sick leave, sick note, sick day ~ syg, lægeerklæring
+        graviditet, gravid, svangerskab, pregnancy, pregnant ~ jordemoder
+        jordemoder, midwife ~ graviditet
+        barsel, barselsorlov, parental leave, maternity leave, paternity leave ~ orlov
+        orlov, leave of absence
+        bopælsattest, proof of address, proof of residence, residence certificate ~ adresse, folkeregister
+        udløbsdato, expiry date, expiration date ~ gyldig
         pas, passport ~ billedid, id kort
         id kort, legitimation, id card, identity card, billedid ~ pas, kørekort, sygesikringskort
         visum, visa ~ opholdstilladelse, rejse
@@ -258,7 +386,7 @@ internal static class Synonyms
         børnepenge, børneydelse, child benefit ~ barn, udbetaling danmark
         børnebidrag, child support ~ barn, skilsmisse
         samvær, samværsaftale, forældremyndighed, custody ~ barn
-        vaccination, vaccine, vaccinationskort, coronapas
+        vaccination, vaccine, vaccinationskort, coronapas, immunisation, immunization, jabs
         læge, doctor, lægebesøg, praktiserende læge ~ konsultation, klinik, patientjournal, sundhed, helbred
         lægeerklæring, lægeattest, friattest, medical certificate, doctor's note, doctors note ~ læge, doctor, attest
         henvisning, referral ~ læge, speciallæge, hospital
@@ -270,15 +398,15 @@ internal static class Synonyms
         brille, briller, glasses, kontaktlinser, optiker, optician ~ synsprøve
         blodprøve, blood test ~ blodprøvesvar, prøvesvar, laboratorium
         tandlæge, tandklinik, dentist ~ tandlægeregning, tandeftersyn
-        fysioterapi, fysioterapeut, physiotherapy, genoptræning ~ øvelse, træning
-        psykolog, psychologist, terapi, therapy ~ henvisning
+        fysioterapi, fysioterapeut, physiotherapy, physiotherapist, physio, genoptræning ~ øvelse, træning
+        psykolog, psychologist, terapi, therapy, therapist, counselling, counsellor ~ henvisning
         sygesikring, sundhedskort, sygesikringskort, gult kort, gule kort, health card, health insurance card
         træning, workout, træningsprogram, træningsplan, fitness ~ løbeprogram
         maraton, marathon, løbeprogram ~ træning
         bøde, fine, bødeforlæg, parkeringsbøde, fartbøde, parking ticket, speeding ticket ~ parkeringsafgift, politi
         parkering, parking, parkeringstilladelse, p tilladelse, parkeringslicens, parking permit ~ parkeringsafgift, parkeringsbøde
         digital post, e boks, eboks, mit dk ~ brev
-        advokat, lawyer, attorney ~ retssag, stævning
+        advokat, lawyer, attorney, solicitor ~ retssag, stævning
         værnepligt, forsvarets dag, military service ~ forsvaret
         blåt sygesikringskort, blå sygesikring, ehic ~ rejseforsikring, sygesikring
         fysiske øvelser, stretching, udstrækning ~ øvelse, fysioterapi
@@ -321,6 +449,17 @@ internal static class Synonyms
         slides, præsentation, presentation, slideshow, slide deck ~ oplæg, fremlæggelse, .pptx, .ppt, .key, .odp
         fremlæggelse, oplæg ~ præsentation, slides, presentation, .pptx
         forelæsning, lecture ~ slides, undervisning, kursusgang
+        lektion, lektioner, lesson, lessons ~ undervisning, kursus
+        skole, school
+        folkeskole, primary school, elementary school ~ skole
+        karakterbog, school report ~ skole, karakterer
+        fritidsordning, fritidshjem, after school club ~ skole
+        skoleudflugt, lejrskole, school trip, field trip ~ skole, tur
+        madpakke, packed lunch
+        spejder, spejdere, scouts
+        lærer, teacher
+        bibliotekar, librarian
+        forældremøde, parents evening, parent teacher meeting ~ skole
         undervisning, teaching ~ forelæsning, skema
         studieplan, study plan, læseplan, semesterplan ~ pensum, skema, tidsplan
         timetable, class schedule, kursusplan, lektionsplan, semesterplan ~ skema, kalender, undervisning
@@ -411,9 +550,42 @@ internal static class Synonyms
         bestyrelse, board ~ bestyrelsesmøde
         bestyrelsesmøde, board meeting ~ bestyrelse, referat
         cykel, bike, bicycle ~ stelnummer
+        cykelreparation, bike repair, bicycle repair ~ cykel, reparation
+        dæk, vinterdæk, tyre, tyres, tire, tires
+        færge, ferry ~ overfart
+        lufthavn, airport ~ fly
+        båd, boat
+        motorcykel, motorbike, motorcycle
+        campingvogn, caravan ~ camping
+        vejhjælp, breakdown cover, roadside assistance ~ bil, forsikring
+        billeje, lejebil, car hire, car rental, rental car ~ rejse, bil
+        benzin, petrol, fuel, brændstof
+        køreskole, køretime, driving lesson, driving lessons, driving school ~ kørekort
+        køreprøve, teoriprøve, driving test, theory test ~ kørekort
+        vandrerhjem, hostel ~ overnatning
+        campingplads, campsite ~ camping
+        håndbagage, hand luggage, cabin bag ~ bagage
+        rejsekort, travel card
+        bordplan, seating plan, table plan, seating chart ~ bryllup, gæsteliste
+        mindetale, begravelsestale, eulogy ~ begravelse, tale
+        polterabend, hen party, hen do, stag do, bachelorette party ~ bryllup
+        kor, choir ~ sang
+        sejlads, sailing ~ båd
+        cykling, cycling ~ cykel
+        digt, digte, poem, poems
+        novelle, short story
+        krydsord, krydsogtværs, crossword
+        hytte, cabin ~ sommerhus
+        sommerhus, summer house, holiday home, holiday cottage ~ feriebolig
+        svømning, swimming ~ svømmehal
+        svømmehal, swimming pool ~ svømning
+        fodbold, football, soccer
+        klaver, piano
+        maleri, malerier, painting, paintings
+        uge, uger, week, weeks
         bil, car, køretøj, vehicle ~ registreringsattest, nummerplade
         registreringsattest, vehicle registration, car registration, indregistrering, omregistrering ~ bil, nummerplade
-        bilsyn, synsrapport, vehicle inspection ~ bil
+        bilsyn, synsrapport, vehicle inspection, mot test, mot certificate ~ bil
         lejr, sommerlejr, camp, summer camp ~ spejder, deltagerliste
         rute, route, rejserute ~ rejseplan, kort
         fly, flyrejse, flight ~ flybillet, boardingkort
@@ -435,7 +607,7 @@ internal static class Synonyms
         skærmbillede, screenshot, skærmklip, skærmdump, udklip, snip ~ capture
         skærmoptagelse, screen recording ~ optagelse
         optagelse, recording ~ .m4a, .mp4, .wav
-        program, programmer, app ~ installer, setup, .exe, .msi
+        program, programmer, app, programme, software ~ installer, setup, .exe, .msi
         film, movie ~ .mp4, .mkv, .mov, .avi
         klip, clip, videoklip ~ video
         profilbillede, profile picture, headshot, portræt, portrait, selfie
@@ -537,7 +709,8 @@ internal static class Synonyms
         }
     }
 
-    private static string[] Read(string words) =>
+    /// <summary>The words between commas, normalized.</summary>
+    public static string[] Read(string words) =>
     [
         .. words.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
             .Select(word => word.StartsWith('.') ? word : string.Join(' ', TextNormalizer.Words(word))),

@@ -20,6 +20,34 @@ public class SearchEngineTests
 
     private static string[] Marked(string text, IReadOnlyList<TextSpan> spans) => [.. spans.Select(span => text.Substring(span.Start, span.Length))];
 
+    // ---- Two words that belong together ----
+
+    [Theory]
+    [InlineData("knitting pattern", "Free pattern number 2204. The sleeves are for knitting in the round.")]
+    [InlineData("where is the job description", "Here is a description of what the new job is about.")]
+    [InlineData("driving lesson times", "Times for each lesson. We start driving in town.")]
+    public void The_words_of_a_phrase_are_found_apart_when_the_phrase_is_nowhere(string question, string text)
+    {
+        var result = Search(new FakeFiles().Add("scan0012.pdf", text: text).Add("Something else.pdf", text: "A free lesson about birds."), question);
+
+        Assert.Equal("scan0012.pdf", result.Hits[0].Entry.Name);
+        Assert.InRange(result.BestFit ?? 0, SearchResult.LowestFit, 1);
+    }
+
+    [Fact]
+    public void A_phrase_is_not_split_when_it_is_somewhere() =>
+        Assert.Equal(["Job description.pdf"], Names(Search(new FakeFiles().Add("Job description.pdf").Add("Description of the house.pdf"), "job description")));
+
+    [Theory]
+    [InlineData("the letter I got yesterday", "scan0012.pdf")]
+    [InlineData("what was I writing yesterday", "scan0012.pdf")]
+    public void Words_that_only_help_do_not_hide_what_is_from_that_day(string question, string name)
+    {
+        var result = Search(new FakeFiles().Add(name, modified: "2026-11-19").Add("Letter to Ida.docx", modified: "2026-08-20"), question);
+
+        Assert.Equal([name], Names(result));
+    }
+
     // ---- Names ----
 
     [Theory]

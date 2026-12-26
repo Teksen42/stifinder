@@ -18,7 +18,7 @@ Målt uden Claude på 500 opdigtede filer og mapper. De 40 spørgsmål i "test" 
 
 60 af spørgsmålene i "udvikling" kom til senere. De handler om størrelse, mapper, steder, tid og andre ord, for dem klarede søgningen dårligst. De er taget med faste spring fra en bunke på 262, som søgningen er rettet til efter, så også dem, den ikke kan, er med.
 
-Søgningen siger også, når intet passer godt. Det siger den ved 50 af 53 spørgsmål, som ingen af filerne svarer på, og fejlagtigt ved 15 af de 180, der har et svar. Grænsen er sat efter de samme spørgsmål, og på en rigtig computer med mange flere filer er der flere tilfældige træf, så dér vil den oftere tage fejl.
+Søgningen siger også, når intet passer godt. Det siger den ved 51 af 53 spørgsmål, som ingen af filerne svarer på, og fejlagtigt ved 15 af de 180, der har et svar. Grænsen er sat efter de samme spørgsmål, og på en rigtig computer med mange flere filer er der flere tilfældige træf, så dér vil den oftere tage fejl.
 
 "Kun filnavne" kræver, at alle ord i spørgsmålet står i filnavnet, og viser den nyeste først. "Uden fyldord" hjælper den ved at fjerne ord som "find" og "min". Søgefeltet i Windows kan også finde tekst i filer, så det er ikke en måling af Windows.
 

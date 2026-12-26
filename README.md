@@ -21,8 +21,8 @@ The pictures come from the built-in demo. The files, the company and Claude's an
 - **Opens projects** in VS Code, IntelliJ or Claude Code (the app or the terminal), from the program and from Windows'
   own right-click menu.
 - **Forgives a wrong path.** Paste a path with a mistake in it, and it shows the files and folders that look most like it.
-- **Speaks Danish or English.** It starts in Danish, and you can switch under Settings. The search understands both, but it
-  is tuned and measured on Danish questions.
+- **Speaks Danish or English.** It starts in Danish, and you can switch under Settings. The search understands both, and
+  is best in Danish.
 - **Asks Claude, if you want it to.** Claude gets the question and file names, and excerpts only if you switch that on.
   Everything else works without it.
 
@@ -52,6 +52,20 @@ it gets all 16, and 93 % of the open questions.
 
 In 14 of the 20 questions without an answer the local search says that nothing fits. With Claude it is 17.
 The reports are in [evals/blind](evals/blind).
+
+### And in English?
+
+Measured on 120 other questions about two invented people, one with English and Danish files and one with English files
+only. These are the 60 locked ones, asked once to the search before it learned to read English sentences and once after.
+
+| Local search alone, locked | Questions with an answer | Right file first, before | Right file first, now |
+|---|---:|---:|---:|
+| Whole sentences | 25 | 44 % (24-64) | **60 %** (40-80) |
+| A few words | 26 | 73 % (54-88) | **81 %** (65-96) |
+
+The search used to doubt nearly every right answer to a whole sentence, 9 of 11. Now it is 5 of 15. It says that nothing
+fits in 7 of the 9 questions without an answer, as before. With so few questions the numbers are rough, and a few precise
+words still work best. The reports are in [evals/blind-engelsk](evals/blind-engelsk).
 
 ## Rules it must never break
 

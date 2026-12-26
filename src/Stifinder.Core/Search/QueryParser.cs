@@ -75,16 +75,18 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
         folder ??= TakeFolder(ref text, question, mapped);
 
         var sort = time.Sort == SortOrder.Relevance ? size.Sort : time.Sort;
-        var tokens = Tokenize(text);
-        var anywhere = Tokenize(SizeWords.WithoutEverywhere(text));
-        if (sort != SortOrder.Relevance || size.Min is not null || size.Max is not null || anywhere.TrueForAll(token => FillerWords.Contains(token.Text) || SaysOnlyWhatKind(token)))
+        string[] words = [.. Tokenize(mapped.Text).Select(token => token.Text)];
+        var isEnglish = EnglishQuestion.IsEnglish(words);
+        var tokens = WithRoles(Tokenize(text), isEnglish);
+        var anywhere = WithRoles(Tokenize(SizeWords.WithoutEverywhere(text)), isEnglish);
+        if (sort != SortOrder.Relevance || size.Min is not null || size.Max is not null || anywhere.TrueForAll(token => IsFiller(token) || SaysOnlyWhatKind(token)))
         {
             tokens = anywhere;
         }
 
         var kinds = new HashSet<FileKind>();
         var extensions = new HashSet<string>(StringComparer.Ordinal);
-        ReadWords(tokens, question, mapped, groups, kinds, extensions, ref folder);
+        ReadWords(tokens, EnglishQuestion.MayBeEnglish(words), question, mapped, groups, kinds, extensions, ref folder);
 
         if (groups.Count == 0 && Downloaded().IsMatch(text))
         {
@@ -185,15 +187,34 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     private readonly record struct Token(string Text, int Start, int Length, bool IsExtension, bool NextToPrevious)
     {
         public int End => Start + Length;
+
+        /// <summary>What the word does in the question when it is English.</summary>
+        public EnglishRole Role { get; init; }
+
+        /// <summary>"t" in "didn't" and "s" in "Ida's". <see cref="Text"/> ends at the apostrophe.</summary>
+        public string AfterApostrophe { get; init; } = "";
     }
 
+    private static List<Token> WithRoles(List<Token> tokens, bool isEnglish)
+    {
+        if (!isEnglish)
+        {
+            return tokens;
+        }
+
+        var roles = EnglishQuestion.Read([.. tokens.Select(token => token.Text)], [.. tokens.Select(token => token.AfterApostrophe)], [.. tokens.Select(token => !token.NextToPrevious)]);
+        return [.. tokens.Select((token, i) => token with { Role = roles[i] })];
+    }
+
+    private static bool IsFiller(Token token) => token.Role == EnglishRole.None ? FillerWords.Contains(token.Text) : token.Role == EnglishRole.Filler;
+
     private static void ReadWords(
-        List<Token> tokens, string question, MappedText mapped, List<TermGroup> groups, HashSet<FileKind> kinds, HashSet<string> extensions, ref string? folder)
+        List<Token> tokens, bool mayBeEnglish, string question, MappedText mapped, List<TermGroup> groups, HashSet<FileKind> kinds, HashSet<string> extensions, ref string? folder)
     {
         var wantsFolder = tokens.Any(token => KindWords.Find(token.Text)?.Kind == FileKind.Folder);
-        var hasName = tokens.Any(token => !token.IsExtension && !KindWords.IsProjectWord(token.Text) && IsName(token.Text));
+        var hasName = tokens.Any(token => !token.IsExtension && !KindWords.IsProjectWord(token.Text) && IsName(token));
         var documentsOnly = false;
-        bool SaysMore(Token token) => !token.IsExtension && !FillerWords.Contains(token.Text) && !SoftWords.IsContent(token.Text) && KindWords.Find(token.Text) is null;
+        bool SaysMore(Token token) => !token.IsExtension && !IsFiller(token) && token.Role != EnglishRole.Helps && !SoftWords.IsContent(token.Text) && KindWords.Find(token.Text) is null;
         Token? place = null;
         for (var i = 0; i < tokens.Count && groups.Count < MostGroups; i++)
         {
@@ -256,11 +277,13 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             }
 
             // "Andet semester" is number two, but "noget andet" is nothing.
-            var isFiller = Ordinals.ContainsKey(token.Text) ? next.Length == 0 || FillerWords.Contains(next) : FillerWords.Contains(token.Text);
+            var isFiller = Ordinals.ContainsKey(token.Text) ? next.Length == 0 || IsFiller(tokens[i + 1]) : IsFiller(token);
             if (!isFiller)
             {
-                var terms = Expand(token.Text);
-                if (SoftWords.Weight(token.Text) >= 1 && SoftWords.IsActionByPlace(token.Text, [.. tokens.Take(i).Select(before => before.Text)]))
+                var terms = token.Role != EnglishRole.None ? ExpandEnglish(token)
+                    : mayBeEnglish && EnglishWords.IsOnlyEnglish(token.Text) ? WithEnglish(token.Text, Expand(token.Text))
+                    : Expand(token.Text);
+                if (token.Role == EnglishRole.None && SoftWords.Weight(token.Text) >= 1 && SoftWords.IsActionByPlace(token.Text, [.. tokens.Take(i).Select(before => before.Text)]))
                 {
                     terms = Scale(terms, SoftWords.ActionWeight);
                 }
@@ -315,8 +338,9 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     };
 
     /// <summary>True for a word that can be what something is called, and not a year, a kind of file or a word around the question.</summary>
-    private static bool IsName(string word) =>
-        !FillerWords.Contains(word) && SoftWords.Weight(word) >= 1 && TimeWords.MonthNumber(word) == 0 && !word.All(char.IsAsciiDigit) && KindWords.Find(word) is null;
+    private static bool IsName(Token token) =>
+        !IsFiller(token) && token.Role != EnglishRole.Helps && SoftWords.Weight(token.Text) >= 1 &&
+        TimeWords.MonthNumber(token.Text) == 0 && !token.Text.All(char.IsAsciiDigit) && KindWords.Find(token.Text) is null;
 
     private static bool SaysOnlyWhatKind(Token token) =>
         token.IsExtension || KindWords.IsFileWord(token.Text) || KindWords.Find(token.Text) is { KeepWord: false };
@@ -329,7 +353,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             return false;
         }
 
-        for (var i = at - 1; i >= 0 && tokens[i + 1].NextToPrevious && FillerWords.Contains(tokens[i].Text); i--)
+        for (var i = at - 1; i >= 0 && tokens[i + 1].NextToPrevious && IsFiller(tokens[i]); i--)
         {
             if (tokens[i].Text is "fra" or "from")
             {
@@ -377,12 +401,26 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
             }
 
             var spaced = string.Join(' ', part.Select(token => token.Text));
+            if (EnglishWords.For(spaced) is { Count: > 0 } english)
+            {
+                var terms = new Alternatives();
+                terms.Add(Expand(spaced), 1);
+                terms.Add(english, 1);
+                return (count, part.TrueForAll(token => token.Role is EnglishRole.Filler or EnglishRole.Helps) ? Scale(terms.ToList(), SoftWords.ActionWeight) : terms.ToList());
+            }
+
             if (Synonyms.Knows(spaced))
             {
+                if (part.TrueForAll(token => token.Role == EnglishRole.Filler))
+                {
+                    // "What am I supposed to do" is not about a to do list, and "how to clean the oven" may be in a manual.
+                    return spaced == "how to" ? (count, Scale(Expand(spaced), SoftWords.ActionWeight)) : null;
+                }
+
                 return (count, Expand(spaced));
             }
 
-            if (count == 2 && !part.Any(token => FillerWords.Contains(token.Text) || token.Text.Length < 3) && DanishWords.KnownBase(part[0].Text + part[1].Text) is { } joined)
+            if (count == 2 && !part.Exists(token => IsFiller(token) || token.Text.Length < 3) && DanishWords.KnownBase(part[0].Text + part[1].Text) is { } joined)
             {
                 var alternatives = new Alternatives();
                 alternatives.Add(spaced, 1);
@@ -399,6 +437,31 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     {
         var terms = ExpandFully(word);
         return SoftWords.Weight(word) is < 1 and var weight ? Scale(terms, weight) : terms;
+    }
+
+    /// <summary>As <see cref="Expand"/>, but the role says how much the word counts, and it also gets rid of an English ending.</summary>
+    private static List<SearchTerm> ExpandEnglish(Token token)
+    {
+        var alternatives = new Alternatives();
+        alternatives.Add(WithEnglish(token.Text, ExpandFully(token.Text)), 1);
+        if (!DanishWords.IsKnown(token.Text))
+        {
+            foreach (var word in EnglishQuestion.Bases(token.Text))
+            {
+                alternatives.Add(DanishWords.IsKnown(word) ? ExpandFully(word) : [new SearchTerm(word, 1)], 0.9);
+            }
+        }
+
+        var weight = token.Role == EnglishRole.Helps ? SoftWords.ActionWeight : SoftWords.WeightInEnglish(token.Text);
+        return weight < 1 ? Scale(alternatives.ToList(), weight) : alternatives.ToList();
+    }
+
+    private static List<SearchTerm> WithEnglish(string word, IReadOnlyList<SearchTerm> terms)
+    {
+        var alternatives = new Alternatives();
+        alternatives.Add(terms, 1);
+        alternatives.Add(EnglishWords.For(word), 1);
+        return alternatives.ToList();
     }
 
     private static List<SearchTerm> Scale(IEnumerable<SearchTerm> terms, double factor) =>
@@ -472,6 +535,12 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     /// <summary>What each half of a compound is worth alone, with other words for it. A file with both is worth more than either.</summary>
     /// <param name="FirstSaysEnough">True when a file with only the first half may well be the answer.</param>
     internal sealed record CompoundHalves(IReadOnlyList<SearchTerm> First, IReadOnlyList<SearchTerm> Last, bool FirstSaysEnough);
+
+    /// <summary>The two words of a phrase like "job description", or null when it is not two words that mean something.</summary>
+    internal static CompoundHalves? WordsOf(string phrase) =>
+        phrase.Split(' ') is [{ Length: > 2 } first, { Length: > 2 } last] && !FillerWords.Contains(first) && !FillerWords.Contains(last)
+            ? new([.. Scale(WithEnglish(first, ExpandFully(first)), 0.5)], [.. Scale(WithEnglish(last, ExpandFully(last)), 0.5)], false)
+            : null;
 
     /// <summary>Null when the word is not a compound, or is one that has synonyms of its own and needs no guessing.</summary>
     internal static CompoundHalves? Halves(string word)
@@ -562,8 +631,10 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
 
             var apostrophe = word.IndexOfAny(['\'', '’', '´', '`']);
             var length = match.Length;
+            var end = "";
             if (apostrophe > 0)
             {
+                end = word[(apostrophe + 1)..];
                 word = word[..apostrophe]; // pdf'er, cv'et
             }
 
@@ -576,7 +647,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
                 continue;
             }
 
-            tokens.Add(new Token(word, start, length, isExtension, near));
+            tokens.Add(new Token(word, start, length, isExtension, near) { AfterApostrophe = end });
         }
 
         return tokens;
@@ -759,7 +830,7 @@ public sealed partial class QueryParser(TimeZoneInfo? zone = null)
     [GeneratedRegex(@"\b(?:i|fra|paa|under|in|from|inside) " + Owner + @"(?<w>\p{L}{3,}mappen)\b", RegexOptions.CultureInvariant)]
     private static partial Regex FolderInOne();
 
-    [GeneratedRegex(@"^\W*(?:hvor (?:er|ligger|laa|har jeg|gemmer jeg|finder jeg|lagde jeg)(?: jeg)? (?:gemt |lagt |lige |nu )*(?:alle|mine|vores)|where (?:are|did i (?:put|save) (?:all|my)|do i (?:keep|have) (?:all|my)))\b", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\W*(?:hvor (?:er|ligger|laa|har jeg|gemmer jeg|finder jeg|lagde jeg)(?: jeg)? (?:gemt |lagt |lige |nu )*(?:alle|mine|vores)|where (?:are|(?:did|do|have) (?:i|we) (?:been )?(?:put|putting|save|saved|saving|keep|keeping|kept|have|store|stored) (?:all|everything|my|our|(?=(?:the )?\p{L}+s\b))))\b", RegexOptions.CultureInvariant)]
     private static partial Regex WhereAll();
 
     [GeneratedRegex(@"\b(?:hentede|hentet|downloadede|downloadet|downloaded)\b", RegexOptions.CultureInvariant)]

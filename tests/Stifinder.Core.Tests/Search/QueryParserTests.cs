@@ -269,6 +269,10 @@ public class QueryParserTests
         { "pdf fra i går", "2026-11-19", "2026-11-20" },
         { "pdf fra igår", "2026-11-19", "2026-11-20" },
         { "pdf from yesterday", "2026-11-19", "2026-11-20" },
+        { "pdf from christmas eve", "2025-12-24", "2025-12-25" },
+        { "pdf on boxing day", "2025-12-26", "2025-12-27" },
+        { "pdf from new year's eve", "2025-12-31", "2026-01-01" },
+        { "pdf from christmas day 2024", "2024-12-25", "2024-12-26" },
         { "pdf fra i forgårs", "2026-11-18", "2026-11-19" },
         { "pdf fra denne uge", "2026-11-16", "2026-11-23" },
         { "pdf fra i sidste uge", "2026-11-09", "2026-11-16" },
@@ -633,10 +637,20 @@ public class QueryParserTests
         Assert.All(Parse(question).Groups, group => Assert.False(group.IsProject));
 
     [Theory]
+    [InlineData("menu doc", "docx")]
+    [InlineData("the menu doc on my desktop", "docx")]
+    [InlineData("menu doc", "doc")]
+    public void A_doc_is_any_word_document(string question, string extension) => Assert.Contains(extension, Parse(question).Extensions);
+
+    [Theory]
     [InlineData("hvor ligger mine opskrifter", true)]
     [InlineData("where are my recipes", true)]
     [InlineData("hvor har jeg lagt alle opskrifterne", true)]
     [InlineData("hvor ligger min kontrakt", false)]
+    [InlineData("where have I been putting everything for the wedding", true)]
+    [InlineData("where did I save the recipes", true)]
+    [InlineData("where did I save the recipe", false)]
+    [InlineData("where do we keep all the receipts", true)]
     [InlineData("where is my recipe", false)]
     [InlineData("mine opskrifter", false)]
     [InlineData("hvor meget moms", false)]
