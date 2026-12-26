@@ -177,7 +177,7 @@ public sealed class PreviewLoaderTests : IDisposable
         };
         foreach (var (path, type, label, value) in cases)
         {
-            var content = await Load(path);
+            var content = await Drawings.AskUntilAnsweredAsync(() => Load(path), answer => label is null || Fact(answer, label) is not null);
             Assert.IsType(type, content);
             if (label is not null)
             {

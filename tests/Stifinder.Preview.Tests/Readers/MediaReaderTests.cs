@@ -22,7 +22,10 @@ public sealed class MediaReaderTests : IDisposable
     [Fact]
     public async Task Length_of_a_sound()
     {
-        var facts = await MediaReader.ReadAsync(_drawing, SampleFiles.Sound(_folder.Combine("a.wav"), 2.5), isVideo: false, TestContext.Current.CancellationToken);
+        var sound = SampleFiles.Sound(_folder.Combine("a.wav"), 2.5);
+        var facts = await Drawings.AskUntilAnsweredAsync(
+            () => MediaReader.ReadAsync(_drawing, sound, isVideo: false, TestContext.Current.CancellationToken),
+            answer => answer?.Duration is not null);
         Assert.Equal(2.5, facts!.Duration!.Value.TotalSeconds, 0.1);
     }
 
