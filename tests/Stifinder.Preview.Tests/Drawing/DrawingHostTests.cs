@@ -48,6 +48,29 @@ public sealed class DrawingHostTests : IDisposable
         Assert.Equal((1, null), (host.Starts, host.ProcessId));
     }
 
+    /// <summary>
+    /// The process is waited for on a thread, for up to ten seconds. Taken from the ones everybody shares, a few drawings at
+    /// once on a small computer left none for the alarm that stops them.
+    /// </summary>
+    [Fact]
+    public async Task Waiting_for_the_process_does_not_take_a_thread_from_the_others()
+    {
+        using var host = Drawings.Host();
+        var path = SampleFiles.Pdf(_folder.Combine("a.pdf"), "en");
+        await host.OpenPdfAsync(path, None);
+        Assert.False(await host.DrawPageAsync(path, 0, 300, (_, _, _) => Thread.CurrentThread.IsThreadPoolThread, None));
+    }
+
+    /// <summary>The alarm may be late. A process that ran out of memory in the meantime still had its time.</summary>
+    [Theory]
+    [InlineData(true, 10, false, DrawingProblem.TookTooLong)]
+    [InlineData(false, 11, false, DrawingProblem.TookTooLong)]
+    [InlineData(false, 11, true, DrawingProblem.TookTooLong)]
+    [InlineData(false, 3, true, DrawingProblem.Broken)]
+    [InlineData(false, 3, false, null)]
+    public void A_process_that_stops_after_its_time_took_too_long(bool alarmed, int seconds, bool isLast, DrawingProblem? expected) =>
+        Assert.Equal(expected, DrawingHost.WhyItStopped(alarmed, TimeSpan.FromSeconds(seconds), TimeSpan.FromSeconds(10), isLast));
+
     [Fact]
     public async Task A_path_means_the_same_file_in_the_process_as_here()
     {

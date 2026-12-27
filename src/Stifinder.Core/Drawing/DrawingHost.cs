@@ -214,7 +214,9 @@ public sealed class DrawingHost : IDisposable
         request = request with { Path = Path.GetFullPath(request.Path) };
         var closings = Volatile.Read(ref _closings);
         await _turn.WaitAsync(cancellationToken).ConfigureAwait(false);
-        var work = Task.Run(
+
+        // On a thread of its own, as it only waits. The shared ones have to be free for the alarm that stops the process.
+        var work = Task.Factory.StartNew(
             () =>
             {
                 try
@@ -226,7 +228,9 @@ public sealed class DrawingHost : IDisposable
                     _turn.Release();
                 }
             },
-            CancellationToken.None);
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default);
 
         // The one who asked is let go at once. What becomes of the work is then between us and the process.
         _ = work.ContinueWith(static done => _ = done.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
@@ -292,11 +296,13 @@ public sealed class DrawingHost : IDisposable
             Stop(process);
             cancellationToken.ThrowIfCancellationRequested();
             ThrowIfClosed(closings);
-            return limit.IsCancellationRequested ? throw new DrawingException(DrawingProblem.TookTooLong)
-                : isLast ? throw new DrawingException(DrawingProblem.Broken)
-                : null;
+            return WhyItStopped(limit.IsCancellationRequested, clock.Elapsed, _limits.Longest, isLast) is { } problem ? throw new DrawingException(problem) : null;
         }
     }
+
+    /// <summary>Null when it stopped by itself and is worth one more go.</summary>
+    internal static DrawingProblem? WhyItStopped(bool alarmed, TimeSpan took, TimeSpan longest, bool isLast) =>
+        alarmed || took > longest ? DrawingProblem.TookTooLong : isLast ? DrawingProblem.Broken : null;
 
     private static int Whole(double number) => number is >= 0 and <= int.MaxValue ? (int)number : 0;
 

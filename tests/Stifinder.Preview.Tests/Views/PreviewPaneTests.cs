@@ -172,12 +172,17 @@ public sealed partial class PreviewPaneTests : IDisposable
     });
 
     [Fact]
+    public Task A_page_that_takes_long_says_that_it_is_being_drawn() => Ui.RunAsync(() => Ui.WithPaneAsync(
+        HostilePdf.Endless(_folder.Combine("uendelig.pdf")),
+        pane => Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Tegner siden", StringComparison.Ordinal)),
+        limits: DrawingLimits.Usual with { Longest = TimeSpan.FromMinutes(5) }));
+
+    [Fact]
     public Task A_page_that_windows_never_finishes_says_so_and_can_be_opened() => Ui.RunAsync(async () =>
     {
         var bad = HostilePdf.Endless(_folder.Combine("uendelig.pdf"));
         await Ui.WithPaneAsync(bad, async pane =>
         {
-            await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Tegner siden", StringComparison.Ordinal));
             await Ui.WaitForAsync(() => Ui.TextOf(pane).Contains("Siden kunne ikke vises", StringComparison.Ordinal));
             string? opened = null;
             pane.OpenCommand = new Command(path => opened = path);
