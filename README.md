@@ -101,3 +101,8 @@ dotnet test --project tests/Stifinder.Core.Tests
 ## Who made it
 
 The idea and the choices are by Yasir Lokman Teksen.
+
+## License
+
+[MIT](LICENSE). You may use, change and share the code, also in something you sell. In return, my name and the license
+text must stay in every copy and in anything built on a substantial part of it: "Copyright (c) 2026 Yasir Lokman Teksen".

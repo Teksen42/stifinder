@@ -100,7 +100,7 @@ et loft over gratis minutter, og reglerne for `main` og tags nedenfor kræver og
 
 Før koden bliver offentlig:
 
-- [ ] Vælg en licens, og læg den i `LICENSE`. Uden den må ingen bruge koden, og SignPath siger nej.
+- [x] Vælg en licens, og læg den i `LICENSE`. Det er MIT: Alle må bruge og ændre koden, men navnet og licensteksten skal følge med.
 - [ ] Programmet deler pakker med MIT- og Apache-licens ud. Deres licenstekster skal følge med i zip-filen. Det gør de ikke endnu.
 - [ ] Kør `gitleaks` på hele historikken. Når først noget har været offentligt, er det for sent at slette det.
 
